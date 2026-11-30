@@ -1,0 +1,169 @@
+WEBVTT
+
+1
+00:00:03.000 --> 00:00:10.285
+Marguerite Lachance: Thanks everyone for making time. Jamie will present for about 20 minutes and then we'll go aim by aim.
+
+2
+00:00:11.285 --> 00:00:21.785
+Jamie Farrow: Thank you. Aim 1 is finished. On the 12 patch reefs, settlement on the tiles with boat noise playback was 27 percent lower than on the quiet reefs.
+
+3
+00:00:22.785 --> 00:00:29.928
+Jamie Farrow: Aim 2 is the cortisol work. I've run 3 of the 5 batches. Aim 3, the settlement model, isn't started.
+
+4
+00:00:30.928 --> 00:00:32.928
+Stefan Hauge: How many tiles per reef?
+
+5
+00:00:33.928 --> 00:00:37.142
+Jamie Farrow: 20 tiles on each reef, so 240 tiles in total.
+
+6
+00:00:38.142 --> 00:00:48.714
+Stefan Hauge: Then your analysis has a problem. You treated the 240 tiles as independent, but tiles are nested within reefs. Your real sample size is 12, not 240.
+
+7
+00:00:49.714 --> 00:00:56.857
+Stefan Hauge: I'd like you to refit the Aim 1 model with reef as a random effect before this goes into the thesis.
+
+8
+00:00:57.857 --> 00:01:02.857
+Jamie Farrow: Understood. I fit it as a plain linear model, so that's a real change.
+
+9
+00:01:03.857 --> 00:01:08.142
+Stefan Hauge: I'll send Jamie my example code for the mixed model tonight.
+
+10
+00:01:09.142 --> 00:01:14.857
+Amara Nwosu: Is the noise level in your playback comparable to real boat traffic at the site?
+
+11
+00:01:15.857 --> 00:01:21.571
+Jamie Farrow: I have the calibration numbers on a backup slide. Let me find it while we go on.
+
+12
+00:01:22.571 --> 00:01:29.214
+Amara Nwosu: Fine. My other question is whether the person counting the tiles knew which reefs were noisy.
+
+13
+00:01:30.214 --> 00:01:34.214
+Jamie Farrow: Yes, I counted them myself, so the counts weren't blind.
+
+14
+00:01:35.214 --> 00:01:43.285
+Amara Nwosu: That needs to be fixed or at least stated. You should recount a subset blind, say 40 tiles, from the photographs.
+
+15
+00:01:44.285 --> 00:01:52.285
+Jamie Farrow: Here's the slide. The playback was 128 decibels at 1 meter, and boats at that site measured between 125 and 132.
+
+16
+00:01:53.285 --> 00:01:55.285
+Amara Nwosu: Good, that answers it.
+
+17
+00:01:56.285 --> 00:02:06.142
+Marguerite Lachance: On Aim 2, the chapter needs a paragraph on why you chose whole body cortisol instead of a behavioral measure. Right now it's just assumed.
+
+18
+00:02:07.142 --> 00:02:15.214
+Stefan Hauge: And with only 3 batches, what effect could you even detect? I want to see a power analysis in the written update.
+
+19
+00:02:16.214 --> 00:02:26.642
+Jamie Farrow: I can add both. One thing I don't know yet is whether pooling 10 larvae per sample is enough. The first batches were close to the detection limit.
+
+20
+00:02:27.642 --> 00:02:32.357
+Amara Nwosu: That's a real risk. I don't think anyone here can answer it today.
+
+21
+00:02:33.357 --> 00:02:38.285
+Jamie Farrow: I'll run the remaining 2 batches in January and then we'll know more.
+
+22
+00:02:39.285 --> 00:02:47.428
+Marguerite Lachance: Now Aim 3. Jamie's fellowship ends on August 31st, and the full individual based model is at least a year of work.
+
+23
+00:02:48.428 --> 00:02:54.285
+Stefan Hauge: Could Aim 3 be cut down to a sensitivity analysis of the existing Ellingsen model?
+
+24
+00:02:55.285 --> 00:03:00.428
+Marguerite Lachance: I think so. One parameter, the distance at which larvae detect the reef.
+
+25
+00:03:01.428 --> 00:03:06.285
+Amara Nwosu: I agree. A focused sensitivity analysis is better than half a model.
+
+26
+00:03:07.285 --> 00:03:17.071
+Marguerite Lachance: Then that's settled. Aim 3 becomes a sensitivity analysis of the Ellingsen model on one parameter, because the fellowship ends in August.
+
+27
+00:03:18.071 --> 00:03:25.499
+Jamie Farrow: That's a relief, honestly. Should I cite the playback protocol paper as the basis for the field methods?
+
+28
+00:03:26.499 --> 00:03:31.928
+Amara Nwosu: Yes, cite Vasquez and Thorne for the playback protocol, that's the standard.
+
+29
+00:03:32.928 --> 00:03:41.642
+Marguerite Lachance: On timing. We could push the defense to the spring if the cortisol assays slip, but let's see how the next two batches go.
+
+30
+00:03:42.642 --> 00:03:45.285
+Stefan Hauge: So the target stays November for now?
+
+31
+00:03:46.285 --> 00:03:48.285
+Marguerite Lachance: November stays the target.
+
+32
+00:03:49.285 --> 00:03:57.071
+Marguerite Lachance: Jamie, send all of us a one page summary of the changes and the revised timeline. Let's say by December 18th.
+
+33
+00:03:58.071 --> 00:04:00.071
+Jamie Farrow: Will do.
+
+34
+00:04:01.071 --> 00:04:08.999
+Amara Nwosu: I can also connect Jamie with the hydrophone group at my institute. I'll write an introduction email this week.
+
+35
+00:04:09.999 --> 00:04:12.714
+Jamie Farrow: Thank you, that would be very helpful.
+
+36
+00:04:13.714 --> 00:04:20.214
+Marguerite Lachance: One administrative thing. Do we need a replacement for Dr. Ibsen while she's on sabbatical?
+
+37
+00:04:21.214 --> 00:04:24.571
+Stefan Hauge: I don't know what the graduate school requires.
+
+38
+00:04:25.571 --> 00:04:30.642
+Marguerite Lachance: Neither do I. I'll check the rules and file the meeting form this week.
+
+39
+00:04:31.642 --> 00:04:35.928
+Marguerite Lachance: We should meet again in May, after the cortisol data are in.
+
+40
+00:04:36.928 --> 00:04:38.928
+Stefan Hauge: May works for me.
+
+41
+00:04:39.928 --> 00:04:41.928
+Amara Nwosu: Same here.
+
+42
+00:04:42.928 --> 00:04:46.214
+Marguerite Lachance: Good. Thank you all, and Jamie, nice progress.

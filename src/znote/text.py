@@ -1,0 +1,193 @@
+"""Text safety and small file helpers.
+
+Two rules live here:
+  redact()  takes join links, passcodes and meeting IDs out of text. Everything znote writes
+            (notes, logs, cached transcripts) goes through it.
+  inert()   makes text safe to put in an Obsidian note. Text from a transcript or from the
+            language model must never turn into a link, an embed, HTML or runnable code.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import os
+import re
+import tempfile
+import urllib.parse
+from pathlib import Path
+
+_ZOOM_HOSTS = r"(?:[a-z0-9-]+\.)*(?:zoom\.us|zoomgov\.com|zoom\.com|zoom\.com\.cn)"
+_URL_TAIL = r"[^\s\"'<>\])]*"
+
+# Any address on a Zoom domain. Used for redaction, so it is deliberately broad.
+ZOOM_URL = re.compile(rf"https?://{_ZOOM_HOSTS}(?:/{_URL_TAIL})?", re.I)
+# A Zoom address that names one meeting. Group 1 is the meeting ID or personal link name.
+ZOOM_MEETING = re.compile(rf"https?://{_ZOOM_HOSTS}/(?:j|w|s|wc/join|wc|my)/([A-Za-z0-9._\-]+)({_URL_TAIL})", re.I)
+# Outlook "Safe Links" wraps every address in mail and invites. The real one is in ?url=.
+SAFELINK = re.compile(rf"https?://[a-z0-9.-]*safelinks\.protection\.outlook\.com/{_URL_TAIL}", re.I)
+# Any other link with "zoom" in it: a join link inside some other wrapper or encoding.
+_WRAPPED_ZOOM = re.compile(rf"(?i)\bhttps?://[^\s\"'<>\])]*zoom{_URL_TAIL}")
+# A Zoom link written without "https://", such as zoom.us/my/someone.
+_BARE_ZOOM = re.compile(rf"(?i)(?<![\w@/.]){_ZOOM_HOSTS}/(?:j|w|s|wc|my)/{_URL_TAIL}")
+OTHER_JOIN = re.compile(
+    rf"https?://(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
+    rf"[a-z0-9.-]*webex\.com)/{_URL_TAIL}",
+    re.I,
+)
+# Zoom's "one tap mobile" dial strings: +13125550100,,91234567890#,,,,*424242#
+_DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d,#*]*(?:,,|[#*]))(?:[,#*]+\d*)+")
+_QUOTE = r"([\"'(\[]?)"
+_VALUE = r"([^\s.,;!?\"')\]]+)"
+# "passcode 424242": the next word, if it holds a digit.
+_PASSCODE_NEXT = re.compile(rf"(?i)\b(pass\s?code|password)\b(\s+){_QUOTE}{_VALUE}")
+# "passcode is X", "Passcode: X", "the passcode for next week is X", "passcode will be X": any X.
+_PASSCODE_STATED = re.compile(
+    rf"(?i)\b(pass\s?code|password)\b((?:(?!\[removed\])[^.\n]){{0,40}}?(?:\b(?:is|was|are|will be)\b\s*:?|[:=\u2014\u2013]|\s-\s)\s*){_QUOTE}{_VALUE}"
+)
+_PWD_PARAM = re.compile(r"(?i)\bpwd=[A-Za-z0-9._\-]+")
+_MEETING_ID = re.compile(r"(?i)\b(meeting\s*id)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{7,13}\d")
+# A meeting ID written the way Zoom shows it, in groups: "912 3456 7890". Phone numbers match too.
+_GROUPED_ID = re.compile(r"(?<![\w.])\d{3}[ -]\d{3,4}[ -]\d{3,4}(?!\w|\.\d|[ -]\d)")
+# A plain run of 9 to 11 digits, but only shortly after a word that says what it is. A bare
+# "123456789 samples" in a research discussion is left alone.
+_PLAIN_ID = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{9,11}(?!\w|\.\d)")
+_SCHEME = re.compile(r"(?i)\b[a-z][a-z0-9+.\-]{0,30}:/+")
+_ODD_SPACE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
+_INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")  # zero-width and text-direction marks
+
+
+def unwrap_links(text: str) -> str:
+    """Replace each Outlook Safe Links wrapper with the address it points to."""
+
+    def target(match: re.Match) -> str:
+        query = urllib.parse.urlparse(html.unescape(match.group(0))).query
+        real = urllib.parse.parse_qs(query).get("url", [""])[0]
+        return real or match.group(0)
+
+    return SAFELINK.sub(target, text)
+
+
+def _mask(match: re.Match, *, needs_digit: bool) -> str:
+    word, joiner, quote, value = match.groups()
+    if "[" in (quote, value[:1]) and value.lstrip("[").lower().startswith(("removed", "number", "join", "dial")):
+        return match.group(0)  # already redacted
+    if needs_digit and not (len(value) >= 4 and any(ch.isdigit() for ch in value)):
+        return match.group(0)  # "password policy": not a passcode
+    return f"{word}{joiner}{quote}[removed]"
+
+
+def redact(text: str) -> str:
+    """Remove meeting join links, passcodes and meeting IDs. Running it twice changes nothing more.
+
+    This is pattern matching. It covers the forms Zoom and Outlook produce and the common ways
+    people say them. It cannot catch every possible wording.
+    """
+    if not text:
+        return text
+    text = _INVISIBLE.sub("", _ODD_SPACE.sub(" ", text))  # so that odd spacing cannot hide a pattern
+    text = unwrap_links(text)
+    for pattern in (ZOOM_URL, _WRAPPED_ZOOM, _BARE_ZOOM, OTHER_JOIN):
+        text = pattern.sub("[join link removed]", text)
+    text = _PWD_PARAM.sub("pwd=[removed]", text)
+    text = _DIAL.sub("[dial-in removed]", text)
+    text = _PASSCODE_NEXT.sub(lambda m: _mask(m, needs_digit=True), text)
+    text = _PASSCODE_STATED.sub(lambda m: _mask(m, needs_digit=False), text)
+    text = _MEETING_ID.sub(lambda m: f"{m.group(1)} [removed]", text)
+    text = _GROUPED_ID.sub("[number removed]", text)
+    text = _PLAIN_ID.sub(lambda m: f"{m.group(1)}{m.group(2)}[number removed]", text)
+    return text
+
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def inert(text: str, *, table_cell: bool = False) -> str:
+    """One safe line of text for a note: redacted, with nothing Obsidian or its plugins would run or follow."""
+    text = redact(str(text))
+    text = _CONTROL.sub(" ", text).replace("\n", " ")
+    text = text.replace("`", "'")  # no inline code, so no Dataview expressions
+    text = text.replace("<", "‹").replace(">", "›")  # no HTML and no Templater commands
+    before = None
+    while before != text:  # repeat until nothing is left: "https:https:////x" survives a single pass
+        before = text
+        text = _SCHEME.sub("", text)  # no "scheme://", so Obsidian will not auto-link it
+    text = text.replace("::", ": :")  # no Dataview inline field
+    text = text.replace("$", "\\$")  # no math, so no \href inside it
+    text = re.sub(r"#(?=[^\s#])", r"\\#", text)  # no tags
+    if table_cell:
+        text = text.replace("|", "/")
+    text = re.sub(r"\s+", " ", text).strip()
+    text = redact(text)  # again: removing characters above can bring a link or passcode back together
+    text = text.replace("[", "(").replace("]", ")")  # no wikilinks, embeds or markdown links
+    text = re.sub(r"%{2,}", "%", text)  # last, so nothing can rebuild a znote marker or an Obsidian comment
+    if text.startswith(("#", ">", "-", "*", "+", "=")):
+        text = "\\" + text  # not a heading, quote or list marker
+    return text
+
+
+def inert_block_line(text: str) -> str:
+    """One line for the fenced transcript block. Kept as said, minus links and passcodes.
+
+    A code fence stops Markdown, but Templater replaces `<% ... %>` anywhere in a file, so that
+    pair is broken up as well.
+    """
+    text = redact(str(text))
+    text = _CONTROL.sub(" ", text).replace("\n", " ")
+    text = re.sub(r"~{3,}", "~", text)  # cannot close the fence
+    text = re.sub(r"%(?=%)", "% ", text)  # cannot form a marker or an Obsidian comment
+    text = text.replace("<%", "< %").replace("%>", "% >")  # cannot form a Templater command
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def excerpt(text: str, limit: int = 110) -> str:
+    """A short quote from a transcript line."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0]
+    return cut.rstrip(",;:") + " ..."
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def atomic_write(path: Path, text: str, mode: int | None = None) -> None:
+    """Write a file so a crash leaves either the old version or the new one, never half."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".znote-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if mode is None:  # mkstemp makes private files. Give notes the usual permissions.
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+_BAD_FILENAME = re.compile(r'[\\/:*?"<>|#^\[\]\x00-\x1f]')
+
+
+def safe_filename(name: str, limit: int = 120) -> str:
+    """A file name that works in Obsidian links and on every filesystem he syncs to."""
+    name = _BAD_FILENAME.sub(" ", redact(name))
+    name = re.sub(r"\s+", " ", name).strip(" .")[:limit]
+    while len(name.encode("utf-8")) > 180:  # file systems count bytes (255 at most), and emoji take four each
+        name = name[:-1]
+    return name.rstrip(" .") or "Untitled"

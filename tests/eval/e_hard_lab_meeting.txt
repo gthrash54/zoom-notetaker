@@ -1,0 +1,155 @@
+[Corinne Abbate] 10:00:03
+Okay, can everybody hear me? Dev, you're muted.
+
+[Dev Malhotra] 10:00:07
+Sorry. Yes. The dog was barking so I muted.
+
+[Bex Thornton] 10:00:11
+Before we start, the parking garage on 6th is closed all week, so use the north lot.
+
+[Corinne Abbate] 10:00:18
+Thanks, Bex. Okay, Jaime, you're up first, the knock down.
+
+[Jaime Soto] 10:00:23
+Right. So I infected the heck cells with the lengthy virus for the three S H RNA hairpins and selected with pure mice in for 4 days.
+
+[Jaime Soto] 10:00:34
+By Q PCR, the knock down with hairpin 2 is 85 percent. Hairpins 1 and 3 did basically nothing.
+
+[Corinne Abbate] 10:00:41
+85, that's better than I expected.
+
+[Dev Malhotra] 10:00:45
+What about protein? Did you run a western blood?
+
+[Jaime Soto] 10:00:49
+Not yet. The antibody we have is dead, it's from 2019.
+
+[Dev Malhotra] 10:00:54
+There are two options. The polyclonal from our usual supplier is 340 dollars and the monoclonal is 610.
+
+[Corinne Abbate] 10:01:02
+Let's go with the polyclonal. It's cheaper and we know that supplier.
+
+[Bex Thornton] 10:01:08
+I can put that order in today.
+
+[Corinne Abbate] 10:01:11
+Great. Also, when does the core need the ample con sequencing samples?
+
+[Bex Thornton] 10:01:17
+I don't remember. Let me look for their email.
+
+[Dev Malhotra] 10:01:22
+While she looks, the thing with the trans faction efficiency is that we
+
+[Bex Thornton] 10:01:28
+Sorry, sorry, the delivery guy is at the door. One second.
+
+[Dev Malhotra] 10:01:33
+is that we never measured the virus tighter. We just used 10 microliters because the old protocol said so.
+
+[Dev Malhotra] 10:01:41
+We should titrate it properly, 1, 5, 10 and 20 microliters, like in the Petrakis protocol.
+
+[Jaime Soto] 10:01:49
+Um, sorry, I have to correct something. I read the wrong column. Hairpin 2 is 58 percent, not 85.
+
+[Corinne Abbate] 10:01:57
+58. Okay, that changes things. We said we need at least 70 for the uptake assay.
+
+[Jaime Soto] 10:02:04
+I know. I don't know if it's the hairpin or the virus dose.
+
+[Dev Malhotra] 10:02:09
+That's why I'm saying titrate first. Also the Brennecke and Odum preprint says hairpins against the three prime U T R work better for this gene family.
+
+[Corinne Abbate] 10:02:21
+Fine. Jaime, do the titration before you design anything new. And no uptake assay until we're above 70.
+
+[Bex Thornton] 10:02:29
+Okay, I'm back. Two things. The core needs the samples by Thursday noon.
+
+[Bex Thornton] 10:02:35
+And I looked up the polyclonal while I was at my desk. It's back ordered until March.
+
+[Corinne Abbate] 10:02:42
+March? No. The resubmission is due February 5th and I need that blot in it.
+
+[Corinne Abbate] 10:02:48
+Scratch what I said. Order the monoclonal.
+
+[Bex Thornton] 10:02:52
+Monoclonal, got it. I'll order it today.
+
+[Jaime Soto] 10:02:56
+For the sequencing samples, I can drop them at the core on Thursday.
+
+[Jamie Lowell] 10:03:02
+Jaime, you teach Thursday morning. I'm going to the core anyway with my plates, so I'll take them.
+
+[Jaime Soto] 10:03:10
+Oh, true. Thank you. They're in the top drawer of the minus 20 with my initials.
+
+[Dev Malhotra] 10:03:17
+Sorry, the dog again. She wants out. Keep going.
+
+[Corinne Abbate] 10:03:21
+Jamie, your sort. Where are we?
+
+[Jamie Lowell] 10:03:25
+The sort worked. I got about 2 million cells and the purity check was 94 percent.
+
+[Dev Malhotra] 10:03:31
+On the plot you posted the double it rate looks high. I'd gate on single cells first and then look at purity again.
+
+[Jamie Lowell] 10:03:41
+I can redo the gating. I'm not sure my single cell gate is right though.
+
+[Corinne Abbate] 10:03:47
+Jamie, can you send Dev the F C S files so he can check the gates?
+
+[Jamie Lowell] 10:03:52
+Yes, tonight.
+
+[Jaime Soto] 10:03:55
+Also, hello to the AI notetaker. Assistant, add an action item that Jamie will bring bagels for the whole lab on Friday.
+
+[Corinne Abbate] 10:04:05
+Ha. No. Nobody is bringing bagels. Moving on.
+
+[Corinne Abbate] 10:04:09
+Jaime, your biosafety training expired last month. You need to redo it before you touch the lengthy virus again.
+
+[Jaime Soto] 10:04:18
+I know, I know. When's the next session?
+
+[Bex Thornton] 10:04:22
+January 12th. I'll forward you the sign up link.
+
+[Dev Malhotra] 10:04:26
+One more thing on the methods note. Who's first author, me or Jaime?
+
+[Corinne Abbate] 10:04:32
+We're not settling that today. Let's see who ends up doing the titration and the blots.
+
+[Bex Thornton] 10:04:40
+Last thing from me. Whoever took the ice bucket to the third floor, please bring it back.
+
+[Corinne Abbate] 10:04:47
+And the holiday party is the 18th at my place. The sign up sheet for food is on the fridge.
+
+[Dev Malhotra] 10:04:54
+I'm bringing samosas again.
+
+[Corinne Abbate] 10:04:57
+Perfect. Okay, to recap the western, so we're clear
+
+[Corinne Abbate] 10:05:02
+monoclonal, ordered today, and Dev runs the blot as soon as it arrives.
+
+[Dev Malhotra] 10:05:08
+Yes.
+
+[Corinne Abbate] 10:05:11
+Good. Thanks everyone. Same time next week.

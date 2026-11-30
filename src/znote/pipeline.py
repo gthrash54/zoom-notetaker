@@ -1,0 +1,755 @@
+"""One pass of the notetaker. `znote run` and the timer both call `run()`.
+
+A pass does five things, in order, and every step saves its result before the next starts.
+That is what makes a repeated run harmless and an interrupted run safe to repeat:
+
+  1. calendar   read the followed meetings and record moved, canceled and declined ones
+  2. material   look for finished recordings, transcripts and summaries, match them by time
+  3. process    transcript (existing one, else local Whisper), then local summary
+  4. states     decide what every other occurrence is waiting for
+  5. notes      write or update the Obsidian note of every occurrence that changed
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import sqlite3
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+
+from . import graph, materials, note, whisper
+from .config import Config, ConfigError
+from .events import Event, calendar_status, match_series, parse_event
+from .kinds import DEFAULT_KIND, KINDS, Kind
+from .materials import Found, Slot
+from .state import State, from_iso, iso
+from .summarize import LocalModel, Ollama, Summary, summarize
+from .text import atomic_write, redact, safe_filename
+from .transcript import Line, Transcript, apply_terms, parse_transcript, read_document, redacted
+from .whisper import Unavailable
+
+Fetch = Callable[[Config, datetime, datetime], list[dict]]
+Transcribe = Callable[[list[Path], Path, int, tuple[str, ...]], Transcript]
+
+STATUS_TEXT = {
+    "scheduled": "Scheduled",
+    "waiting": "Waiting for host material",
+    "expired": "No host material received",
+    "pending_transcription": "Recording found, transcript pending",
+    "pending_summary": "Transcript saved, summary pending",
+    "done": "Notes ready",
+    "failed": "Could not process this meeting's material",
+    "skipped": "Skipped",
+}
+_HAS_NOTE = ("waiting", "expired", "pending_transcription", "pending_summary", "done", "failed")
+RETRY_FAILED = timedelta(minutes=60)  # how long to wait before trying failed material again
+_KIND_NAME = {"transcript": "a transcript", "audio": "a recording", "summary": "a written summary"}
+
+
+@dataclass
+class Report:
+    """What one pass did, in plain sentences."""
+
+    lines: list[str] = field(default_factory=list)
+    failures: int = 0  # new problems in this pass. `znote run` exits with an error when there are any.
+
+    def add(self, text: str) -> None:
+        self.lines.append(redact(text))
+
+
+def problem(state: State, report: Report, key: str, message: str) -> None:
+    """Report a problem once. The same problem on the next pass stays quiet, so the timer does not nag."""
+    message = redact(message)
+    if state.get(f"problem:{key}") != message:
+        state.put(f"problem:{key}", message)
+        report.add(message)
+        report.failures += 1
+
+
+def resolved(state: State, key: str) -> None:
+    if state.get(f"problem:{key}"):
+        state.put(f"problem:{key}", "")
+
+
+# ---- 1. calendar -----------------------------------------------------------------------------
+
+
+def fetch_calendar(cfg: Config, start: datetime, end: datetime) -> list[dict]:
+    """Raw calendarView events from the configured source."""
+    if cfg.calendar_source == "fixture":
+        if cfg.calendar_fixture is None:
+            raise ConfigError("[calendar] source is \"fixture\" but no fixture file is set.")
+        events = json.loads(cfg.calendar_fixture.read_text(encoding="utf-8"))["value"]
+        parsed = [(parse_event(raw, ""), raw) for raw in events]
+        return [raw for event, raw in parsed if event.start < end and event.end > start]  # what calendarView returns
+    return graph.calendar_view(cfg, graph.access_token(cfg), start, end)
+
+
+def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetch: Fetch, force: bool = False) -> None:
+    """Bring the occurrence table in line with the calendar."""
+    last = state.get("calendar_synced_utc")
+    if not force and last and now - from_iso(last) < timedelta(minutes=cfg.refresh_minutes) and now >= from_iso(last):
+        return
+    start, end = now - timedelta(days=cfg.lookback_days), now + timedelta(days=cfg.lookahead_days)
+    try:
+        raw_events = fetch(cfg, start, end)
+        events = [parse_event(raw, state.salt()) for raw in raw_events]  # all of it, before anything is changed
+    except graph.GraphError as err:
+        return _calendar_failed(state, report, str(err))
+    except (KeyError, TypeError, ValueError, AttributeError) as err:
+        return _calendar_failed(state, report, f"The calendar sent an event znote could not read ({type(err).__name__}: {err}). Nothing was changed.")
+    seen: set[str] = set()
+    for event in events:
+        series = match_series(event, cfg.series)
+        if series is None:
+            continue
+        seen.add(event.key)
+        if series.enabled:
+            _record(cfg, state, now, report, event, series.name)
+    # A followed occurrence inside the window that the calendar no longer returns was deleted
+    # by the organizer or removed from your calendar. `fetch` returns the whole window or raises,
+    # so a meeting cannot look deleted because of a half-read calendar.
+    inside = state.occurrences("start_utc >= ? AND end_utc <= ? AND cal_status != 'removed'", (iso(start), iso(end)))
+    for row in inside:
+        if row["key"] not in seen and is_active(cfg, row):
+            state.update_occurrence(row["key"], now, cal_status="removed", note_stale=1)
+            report.add(f"{row['series']} on {_day(cfg, row)}: no longer on your calendar.")
+    # Recorded last. If the pass is cut short before this line, the next pass reads the calendar again.
+    state.put("calendar_error", "")
+    state.put("calendar_synced_utc", iso(now))
+    resolved(state, "calendar")
+
+
+def _calendar_failed(state: State, report: Report, why: str) -> None:
+    """The calendar could not be read. Files are still processed. Said once, and shown by `znote status`."""
+    state.put("calendar_error", redact(why))
+    problem(state, report, "calendar", f"Calendar not read: {why}")
+
+
+def _record(cfg: Config, state: State, now: datetime, report: Report, event: Event, series_name: str) -> None:
+    status = calendar_status(event, cfg)
+    row = state.occurrence(event.key)
+    link = event.zoom
+    if row is None:
+        state.insert_occurrence(
+            key=event.key, short=event.short, series=series_name, subject=event.subject,
+            organizer=event.organizer_email, organizer_name=event.organizer_name,
+            start_utc=iso(event.start), end_utc=iso(event.end),
+            moved_from_utc=iso(event.original_start) if event.moved and event.original_start else None,
+            cal_status=status, link_field=link.found_in if link else None,  # which field held the link, never the link
+            state="scheduled", updated_utc=iso(now),
+        )
+        return
+    changes: dict[str, object] = {}
+    if row["start_utc"] != iso(event.start) or row["end_utc"] != iso(event.end):
+        changes.update(start_utc=iso(event.start), end_utc=iso(event.end), moved_from_utc=row["moved_from_utc"] or row["start_utc"])
+        report.add(f"{series_name}: moved to {_local(cfg, event.start):%a %b %-d, %-I:%M %p}.")
+    if row["cal_status"] != status:
+        changes["cal_status"] = status
+        wording = {"cancelled": "canceled by the organizer", "declined": "you declined", "accepted": "accepted", "not_accepted": "not accepted"}[status]
+        report.add(f"{series_name} on {_local(cfg, event.start):%a %b %-d}: {wording}.")
+    for column, value in (("subject", event.subject), ("series", series_name), ("link_field", link.found_in if link else None)):
+        if row[column] != value:
+            changes[column] = value
+    if changes:
+        state.update_occurrence(event.key, now, note_stale=1, **changes)
+
+
+# ---- shared helpers --------------------------------------------------------------------------
+
+
+def _local(cfg: Config, moment: datetime) -> datetime:
+    return moment.astimezone(cfg.tz)
+
+
+def _day(cfg: Config, row: sqlite3.Row) -> str:
+    return f"{_local(cfg, from_iso(row['start_utc'])):%a %b %-d}"
+
+
+def is_active(cfg: Config, row: sqlite3.Row) -> bool:
+    """True when the row's series is on the allowlist and not paused."""
+    return any(s.name == row["series"] and s.enabled for s in cfg.series)
+
+
+def skip_reason(cfg: Config, row: sqlite3.Row) -> str:
+    """Why this occurrence is not followed, or "" when it is."""
+    status = row["cal_status"]
+    if status == "cancelled":
+        return "Canceled by the organizer"
+    if status == "removed":
+        return "No longer on your calendar"
+    if status == "declined" and not cfg.notes_for_declined:
+        return "You declined"
+    if status == "not_accepted":
+        return "Not accepted"
+    return ""
+
+
+def _work(cfg: Config, row: sqlite3.Row) -> Path:
+    return cfg.state_dir / "work" / row["short"]
+
+
+def _kind(cfg: Config, row: sqlite3.Row) -> Kind:
+    series = next((s for s in cfg.series if s.name == row["series"]), None)
+    return KINDS[series.kind if series else DEFAULT_KIND]
+
+
+def usable_materials(state: State, key: str) -> list[sqlite3.Row]:
+    """Material matched to this occurrence whose files are still on disk."""
+    return [m for m in state.materials_for(key) if all(Path(p).exists() for p in json.loads(m["files"]))]
+
+
+def _stage(work: Path) -> dict | None:
+    """What stage 1 saved: the transcript together with the record of where it came from."""
+    try:
+        return json.loads((work / "transcript.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _cached_for(work: Path) -> str:
+    """The material set the saved transcript was made from, or "" when there is no saved transcript."""
+    stage = _stage(work)
+    return stage.get("used_set", "") if stage else ""
+
+
+def drop_folder(cfg: Config, row: sqlite3.Row) -> Path:
+    """The inbox folder for one occurrence. A file saved here cannot be matched to the wrong meeting."""
+    day = _local(cfg, from_iso(row["start_utc"])).strftime("%Y-%m-%d")
+    return cfg.inbox / f"{day} {safe_filename(row['subject'], 60)} ({row['short']})"
+
+
+# ---- 2. material -----------------------------------------------------------------------------
+
+
+def _slots(cfg: Config, state: State) -> list[Slot]:
+    rows = [r for r in state.occurrences() if is_active(cfg, r) and not skip_reason(cfg, r)]
+    return [Slot(r["key"], r["short"], from_iso(r["start_utc"]), from_iso(r["end_utc"])) for r in rows]
+
+
+def _duration(found: Found) -> float | None:
+    if found.kind == "audio":
+        lengths = [materials.media_seconds(path) for path in found.files]
+        return sum(lengths) if all(lengths) else None  # type: ignore[arg-type]
+    if found.kind == "transcript":
+        return parse_transcript(found.files[0].read_text(encoding="utf-8", errors="replace")).duration
+    return None
+
+
+def _used_by(state: State, row: sqlite3.Row) -> sqlite3.Row | None:
+    """The occurrence whose transcript or note was built from this material, if any."""
+    owner = state.occurrence(row["occurrence_key"]) if row["occurrence_key"] else None
+    if owner is not None and any(part.split(":")[0] == str(row["id"]) for part in owner["used_set"].split(",") if part):
+        return owner
+    return None
+
+
+def _in_use(state: State, row: sqlite3.Row) -> bool:
+    """True when a finished note was built from this material. Only such a match is no longer reopened."""
+    owner = _used_by(state, row)
+    return owner is not None and owner["state"] == "done"
+
+
+def _scan(cfg: Config, state: State, now: datetime, report: Report) -> list[Found]:
+    found: list[Found] = []
+    for name, scan in (
+        ("zoom", lambda: materials.scan_zoom_folder(cfg.recordings_dir, cfg.recording_tz, now, cfg.settle_seconds)),
+        ("inbox", lambda: materials.scan_inbox([cfg.inbox, *cfg.extra_inboxes], cfg.tz, now, cfg.settle_seconds)),
+    ):
+        try:
+            found += scan()
+            resolved(state, f"scan:{name}")
+        except (OSError, ValueError) as err:  # an unreadable folder must not stop everything else
+            problem(state, report, f"scan:{name}", f"Could not read the {'Zoom recording folder' if name == 'zoom' else 'inbox'}: {err}")
+    return found
+
+
+def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
+    """Find finished material and attach each piece to the one meeting it belongs to.
+
+    A match is looked at again on every pass until a note has been built from it, so a calendar
+    change that makes it ambiguous is noticed.
+    """
+    slots = _slots(cfg, state)
+    for item in _scan(cfg, state, now, report):
+        row = state.material_at(item.path)
+        if row is not None and row["status"] == "assigned":
+            if row["fingerprint"] != item.fingerprint:  # you assigned it by hand: keep that, note the new files
+                save_material(state, now, item, "assigned", row["occurrence_key"], "")
+            continue
+        if row is not None and row["status"] == "matched" and row["fingerprint"] == item.fingerprint and _in_use(state, row):
+            continue
+        try:
+            status, hits = materials.choose(item, slots, cfg.tz, lambda item=item: _duration(item))
+        except OSError as err:
+            problem(state, report, f"material:{item.path}", f"Could not read {item.path.name}: {err}")
+            continue
+        key = hits[0].key if status == "matched" else None
+        candidates = ",".join(s.short for s in hits) if status == "ambiguous" else ""
+        if row is None and status == "unmatched":
+            continue  # nothing to do with a followed meeting. Not recorded at all.
+        if row is not None and (row["status"], row["occurrence_key"], row["fingerprint"], row["candidates"]) == (status, key, item.fingerprint, candidates):
+            continue  # same answer as last time
+        previous = _used_by(state, row) if row is not None and row["occurrence_key"] != key else None
+        if previous is not None:  # it now belongs elsewhere: the meeting it was matched to must not keep its text
+            _forget_material(cfg, state, now, previous)
+        save_material(state, now, item, status, key, candidates)
+        if status == "matched":
+            report.add(f"Found {_KIND_NAME[item.kind]} for {state.occurrence(key)['series']} in the {_origin_name(item.origin)}.")
+        elif status == "ambiguous":
+            report.add(f"{_KIND_NAME[item.kind].capitalize()} in the {_origin_name(item.origin)} fits more than one meeting. Run `znote status` to assign it.")
+
+
+def save_material(state: State, now: datetime, item: Found, status: str, key: str | None, candidates: str) -> int:
+    """Record one piece of material and the meeting it belongs to."""
+    return state.save_material(
+        item.path, now, fingerprint=item.fingerprint, kind=item.kind, origin=item.origin,
+        files=json.dumps([str(p) for p in item.files]), summaries=json.dumps([str(p) for p in item.summaries]),
+        unused=item.unused, occurrence_key=key, status=status, candidates=candidates,
+        started_utc=iso(item.started) if item.started else None,
+    )
+
+
+def reassign(cfg: Config, state: State, now: datetime, path: Path, target: sqlite3.Row) -> str:
+    """Attach the material at `path` to `target` by hand (`znote assign`).
+
+    If znote already knows this material (the same path, the folder it is in, or a file inside
+    it), that record is moved instead of adding a second one, and the meeting it came from is
+    reset so its note no longer shows the wrong transcript. Returns a sentence saying what was done.
+    """
+    path = path.resolve()
+    inside = [m for m in state.all_materials() if path in Path(m["path"]).parents]
+    if len(inside) > 1:
+        raise ConfigError(f"{path} holds {len(inside)} recordings. Give one meeting's own folder or file.")
+    known = [m for m in state.all_materials() if Path(m["path"]) == path or Path(m["path"]) in path.parents] or inside
+    moved_from: list[str] = []
+    for row in known:
+        previous = state.occurrence(row["occurrence_key"]) if row["occurrence_key"] else None
+        if previous is not None and previous["key"] != target["key"]:
+            # Reset the old meeting first. If znote is interrupted right here, the file still belongs
+            # to the old meeting, which simply processes it again: nothing is left half moved.
+            _forget_material(cfg, state, now, previous)
+            moved_from.append(previous["series"])
+        state.db.execute("UPDATE material SET status = 'assigned', occurrence_key = ?, candidates = '' WHERE id = ?", (target["key"], row["id"]))
+        state.db.commit()
+    if not known:
+        item = materials.describe(path)
+        if item is None:
+            raise ConfigError("That file type cannot be read. Use .vtt, .srt, .txt, .md, .html, .eml, or an audio or video file.")
+        save_material(state, now, item, "assigned", target["key"], "")
+    if target["state"] in ("done", "failed") or target["used_set"]:
+        # What you assign by hand wins. The meeting is built again from it on the next pass.
+        shutil.rmtree(_work(cfg, target), ignore_errors=True)
+        state.update_occurrence(target["key"], now, state="scheduled", detail="", used_set="", retry_after_utc=None, note_stale=1)
+    else:
+        state.update_occurrence(target["key"], now, note_stale=1)
+    return f"Assigned to {target['series']} ({target['short']})." + (f" Taken away from {', '.join(moved_from)}." if moved_from else "")
+
+
+def _forget_material(cfg: Config, state: State, now: datetime, row: sqlite3.Row) -> None:
+    """Put an occurrence back to "nothing received" after its material was assigned elsewhere."""
+    shutil.rmtree(_work(cfg, row), ignore_errors=True)
+    state.update_occurrence(row["key"], now, state="scheduled", detail="", source="", used_set="", retry_after_utc=None, clear_note=1, note_stale=1)
+
+
+def _origin_name(origin: str) -> str:
+    return "Zoom recording folder" if origin == "zoom_folder" else "inbox"
+
+
+# ---- 3. process ------------------------------------------------------------------------------
+
+
+def _pick_group(rows: list[sqlite3.Row], used_set: str) -> list[sqlite3.Row]:
+    """The material to build the note from.
+
+    What you assigned by hand comes first. Otherwise the best kind wins (transcript, then audio,
+    then a written summary), and material already in use is kept unless something better exists.
+    """
+    by_hand = [r for r in rows if r["status"] == "assigned"]
+    rows = by_hand or rows
+    used_ids = {int(part.split(":")[0]) for part in used_set.split(",") if part}
+    best = max(materials.RANK[r["kind"]] for r in rows)
+    used = [r for r in rows if r["id"] in used_ids]
+    if used and materials.RANK[used[0]["kind"]] >= best:
+        kind, origin = used[0]["kind"], used[0]["origin"]
+    else:
+        top = [r for r in rows if materials.RANK[r["kind"]] == best]
+        prefer = "inbox" if top[0]["kind"] == "transcript" else "zoom_folder"
+        kind, origin = top[0]["kind"], (prefer if any(r["origin"] == prefer for r in top) else top[0]["origin"])
+    group = [r for r in rows if r["kind"] == kind and r["origin"] == origin]
+    return sorted(group, key=lambda r: (r["started_utc"] or "", r["id"]))
+
+
+def _join(parts: list[Transcript]) -> Transcript:
+    """Several recordings of one meeting, back to back."""
+    lines: list[Line] = []
+    offset = 0.0
+    for part in parts:
+        lines += [Line(None if l.seconds is None else l.seconds + offset, l.speaker, l.text) for l in part.lines]
+        offset += (part.duration or 0.0) + 1.0
+    return Transcript(tuple(lines), approx_times=any(p.approx_times for p in parts))
+
+
+def _source_text(group: list[sqlite3.Row], how: str) -> str:
+    first = group[0]
+    place = "Zoom's local recording folder on this computer (you attended)" if first["origin"] == "zoom_folder" else "the inbox (a file you or the host put there)"
+    count = f" {len(group)} files, joined in order." if len(group) > 1 else ""
+    return f"{place}. Input used: {how}.{count} {first['unused']}".strip()
+
+
+def _pending(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, new_state: str, why: str, used_set: str, source: str = "") -> None:
+    """Record that a step could not run yet. Reported once, then tried again on every pass."""
+    if (row["state"], row["detail"], row["used_set"]) != (new_state, why, used_set):
+        state.update_occurrence(row["key"], now, state=new_state, detail=why, used_set=used_set, source=source or row["source"], note_stale=1)
+        report.add(f"{row['series']} on {_day(cfg, row)}: {STATUS_TEXT[new_state].lower()} ({why}).")
+
+
+def build_transcript(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, group: list[sqlite3.Row], transcribe: Transcribe) -> bool:
+    """Stage 1: read or make the transcript and save it. False when it has to wait."""
+    used_set = ",".join(f"{r['id']}:{r['fingerprint']}" for r in group)
+    work = _work(cfg, row)
+    material_kind = group[0]["kind"]
+    files = [Path(p) for r in group for p in json.loads(r["files"])]
+    host_summary = "\n\n".join(read_document(Path(p)) for r in group for p in json.loads(r["summaries"]))
+
+    if material_kind == "transcript":
+        transcript = _join([parse_transcript(p.read_text(encoding="utf-8", errors="replace"), p.name) for p in files])
+        how, label = "the transcript file", "from the transcript file"
+    elif material_kind == "summary":
+        host_summary = "\n\n".join(read_document(p) for p in files)
+        transcript = Transcript(tuple(Line(None, "", text.strip()) for text in host_summary.splitlines() if text.strip()))
+        how, label = "the host's written summary. No transcript or recording was available", ""
+    else:
+        cache = work / f"whisper-{hashlib.sha256(used_set.encode()).hexdigest()[:16]}.json"
+        if cache.exists():
+            transcript = Transcript.from_json(cache.read_text(encoding="utf-8"))
+        else:
+            waiting = _source_text(group, "the audio recording, not transcribed yet")
+            if cfg.whisper_backend == "none":
+                _pending(cfg, state, now, report, row, "pending_transcription", "local transcription is turned off in the config", used_set, waiting)
+                return False
+            try:
+                transcript = transcribe(files, work / cache.stem, cfg.whisper_chunk_seconds, cfg.whisper_command)
+            except Unavailable as why:
+                _pending(cfg, state, now, report, row, "pending_transcription", str(why), used_set, waiting)
+                return False
+            transcript = redacted(transcript)
+            atomic_write(cache, transcript.to_json())
+        how = f"the audio recording, transcribed on this computer ({whisper.model_name(cfg.whisper_command)})"
+        label = "from audio, times are approximate"
+    if not transcript.lines:
+        _pending(cfg, state, now, report, row, "pending_transcription", "the material had no words in it", used_set)
+        return False
+
+    transcript, host_summary = redacted(transcript), redact(host_summary)  # before anything is saved
+    source = _source_text(group, how)
+    # One file, written in one step, so a transcript can never be paired with the wrong source record.
+    stage = {**json.loads(transcript.to_json()), "used_set": used_set, "source": source, "label": label, "host_summary": host_summary, "kind": material_kind}
+    atomic_write(work / "transcript.json", json.dumps(stage))
+    # Saved before the summary starts. If the summary is interrupted, the next pass resumes here.
+    state.update_occurrence(row["key"], now, state="pending_summary", detail="the summary has not been made yet", source=source, used_set=used_set, retry_after_utc=None, note_stale=1)
+    return True
+
+
+def build_summary(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, model: LocalModel | None) -> None:
+    """Stage 2: summarize the saved transcript. Needs no recording, only what stage 1 saved."""
+    work = _work(cfg, row)
+    transcript = Transcript.from_json((work / "transcript.json").read_text(encoding="utf-8"))  # extra keys are ignored
+    kind = _kind(cfg, row)
+    corrected, _ = apply_terms(transcript, cfg.terms)
+    digest = hashlib.sha256((corrected.to_json() + (model.name if model else "") + kind.key).encode()).hexdigest()[:16]
+    summary_file = work / f"summary-{digest}.json"
+    if not summary_file.exists():
+        if model is None:
+            return _pending(cfg, state, now, report, row, "pending_summary", "local summaries are turned off in the config", row["used_set"])
+        try:
+            summary = summarize(corrected, cfg.me_names, model, kind)
+        except Unavailable as why:
+            return _pending(cfg, state, now, report, row, "pending_summary", str(why), row["used_set"])
+        atomic_write(summary_file, summary.to_json())
+    atomic_write(work / "summary.txt", summary_file.name)  # which summary belongs to the current transcript
+    state.update_occurrence(row["key"], now, state="done", detail="", retry_after_utc=None, note_stale=1)
+    report.add(f"{row['series']} on {_day(cfg, row)}: notes ready. Source: {row['source']}")
+
+
+def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, model: LocalModel | None, transcribe: Transcribe) -> None:
+    rows = usable_materials(state, row["key"])
+    cached = _cached_for(_work(cfg, row))
+    if rows:
+        group = _pick_group(rows, row["used_set"])
+        used_set = ",".join(f"{r['id']}:{r['fingerprint']}" for r in group)
+    else:
+        group, used_set = [], row["used_set"]  # the files are gone. A saved transcript can still be summarized.
+    unchanged = row["used_set"] == used_set
+    if row["state"] == "done":
+        # A finished note is never built again because a file was touched, moved or deleted.
+        # Only something better replaces it: a transcript where the note came from audio or a summary.
+        stage = _stage(_work(cfg, row))
+        used_rank = materials.RANK.get(stage["kind"], 0) if stage else 0
+        if unchanged or not group or (stage and materials.RANK[group[0]["kind"]] <= used_rank):
+            return
+    if unchanged and row["state"] == "failed" and row["retry_after_utc"] and now < from_iso(row["retry_after_utc"]):
+        return  # it failed less than an hour ago. Try again later.
+    try:
+        if group and not (unchanged and cached == used_set):
+            if not build_transcript(cfg, state, now, report, row, group, transcribe):
+                return
+        elif not (cached and cached == used_set):
+            return  # nothing to work from
+        build_summary(cfg, state, now, report, state.occurrence(row["key"]), model)
+    except Exception as err:  # noqa: BLE001 (recorded, reported and retried: see _fail)
+        _fail(cfg, state, now, report, state.occurrence(row["key"]), err, used_set)
+
+
+def process_all(cfg: Config, state: State, now: datetime, report: Report, model: LocalModel | None, transcribe: Transcribe) -> None:
+    """Process every followed occurrence that has something new. One bad file does not stop the others."""
+    for row in state.occurrences():
+        if is_active(cfg, row) and not skip_reason(cfg, row):
+            _process_one(cfg, state, now, report, row, model, transcribe)
+
+
+def _shape(text: str) -> str:
+    """A message with its numbers blanked, to tell "the same problem again" from a new one."""
+    return re.sub(r"\d+", "#", text)[:120]
+
+
+def _fail(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, err: Exception, used_set: str) -> None:
+    """Record a failure on the occurrence. Said once, shown in status and the note, retried hourly."""
+    detail = redact(f"{type(err).__name__}: {err}")[:300]
+    same = row["state"] == "failed" and row["used_set"] == used_set and _shape(row["detail"]) == _shape(detail)
+    fresh = not same
+    detail = row["detail"] if same else detail  # keep the first wording, so the note is not rewritten every hour
+    state.update_occurrence(row["key"], now, state="failed", detail=detail, used_set=used_set, retry_after_utc=iso(now + RETRY_FAILED), note_stale=1 if fresh else row["note_stale"])
+    if fresh:
+        report.add(f"{row['series']} on {_day(cfg, row)}: could not be processed ({detail}). znote tries again every hour.")
+        report.failures += 1
+
+
+# ---- 4. states -------------------------------------------------------------------------------
+
+
+def advance(cfg: Config, state: State, now: datetime, report: Report) -> None:
+    """Move every open occurrence to the state the clock and the calendar call for."""
+    for row in state.occurrences("state NOT IN ('done')"):
+        if not is_active(cfg, row):
+            continue
+        reason = skip_reason(cfg, row)
+        end = from_iso(row["end_utc"])
+        resumable = row["state"] in ("pending_summary", "failed") and row["used_set"] and _cached_for(_work(cfg, row)) == row["used_set"]
+        if reason:
+            new, detail = "skipped", reason
+        elif usable_materials(state, row["key"]) or resumable:
+            continue  # the process step decides
+        elif now < end + timedelta(minutes=cfg.grace_minutes):
+            new, detail = "scheduled", ""
+        elif now - end > timedelta(days=cfg.waiting_days):
+            new, detail = "expired", f"Stopped waiting after {cfg.waiting_days} days"
+        else:
+            new, detail = "waiting", ""
+        if (new, detail) != (row["state"], row["detail"]):
+            state.update_occurrence(row["key"], now, state=new, detail=detail, note_stale=1)
+            if new == "waiting":
+                report.add(f"{row['series']} on {_day(cfg, row)}: waiting for host material.")
+        if new == "waiting":
+            try:
+                drop_folder(cfg, row).mkdir(parents=True, exist_ok=True)
+                resolved(state, f"folder:{row['short']}")
+            except OSError as err:
+                problem(state, report, f"folder:{row['short']}", f"Could not make the inbox folder for {row['series']} on {_day(cfg, row)}: {err}")
+
+
+# ---- 5. notes --------------------------------------------------------------------------------
+
+
+def note_data(cfg: Config, row: sqlite3.Row) -> note.NoteData:
+    """Collect everything the note shows from the state folder."""
+    start, end = _local(cfg, from_iso(row["start_utc"])), _local(cfg, from_iso(row["end_utc"]))
+    when = f"{start:%A, %B %-d, %Y}, {start:%-I:%M %p} to {end:%-I:%M %p %Z}"
+    if row["moved_from_utc"]:
+        when += f" (moved from {_local(cfg, from_iso(row['moved_from_utc'])):%A, %B %-d, %-I:%M %p})"
+    series = next((s for s in cfg.series if s.name == row["series"]), None)
+    data = note.NoteData(
+        title=row["subject"], date=f"{start:%Y-%m-%d}", when=when,
+        organizer=row["organizer_name"] or row["organizer"], project=series.project if series else "",
+        short=row["short"], status=STATUS_TEXT[row["state"]], source=row["source"], kind=_kind(cfg, row),
+    )
+    state_name, detail = row["state"], row["detail"]
+    if state_name == "skipped":
+        data.status = detail
+    elif state_name in ("waiting", "expired"):
+        data.placeholder = "Waiting for host material."
+        if detail:
+            data.status_lines.append(f"{detail}.")
+        data.status_lines.append(f"When the host shares a transcript, recording or summary, save it in: {drop_folder(cfg, row)}")
+        data.status_lines.append("A calendar invite alone does not authorize recording, so znote does not join or record.")
+    elif state_name.startswith("pending"):
+        data.placeholder = "Summary pending." if state_name == "pending_summary" else "Transcript pending."
+        data.status_lines.append(f"Not finished because {detail}. znote tries again on every run.")
+    elif state_name == "failed":
+        data.placeholder = "Not available yet."
+        data.status_lines.append(f"What went wrong: {detail}. znote tries again every hour. `znote status` shows the meeting's ID.")
+
+    work = _work(cfg, row)
+    stage = _stage(work)
+    if state_name in ("pending_summary", "done", "failed") and stage and stage.get("used_set") == row["used_set"] != "":
+        data.transcript = Transcript.from_json(json.dumps(stage))
+        data.transcript_label, data.host_summary = stage["label"], stage["host_summary"]
+        if stage["kind"] == "summary":
+            data.show_transcript = False  # the host's summary is the source and is shown once, as shared
+        elif not cfg.transcript_in_note:
+            data.show_transcript = False
+            data.transcript_note = f"The transcript is kept outside the vault, in {work / 'transcript.json'}"
+        data.evidence, corrections = apply_terms(data.transcript, cfg.terms)
+        if corrections:
+            used = ", ".join(f"{pair} ({count})" for pair, count in corrections.items())  # '"heard" as "actual"'
+            data.status_lines.append(f"Corrections applied for the summary (the transcript is kept as transcribed): {used}")
+        if data.transcript.approx_times:
+            data.status_lines.append("Times marked ~ are approximate, to the nearest audio chunk.")
+        if state_name == "done":
+            name = (work / "summary.txt").read_text(encoding="utf-8").strip()
+            data.summary = Summary.from_json((work / name).read_text(encoding="utf-8"))
+    return data
+
+
+def _file_base(cfg: Config, row: sqlite3.Row) -> str:
+    series = next((s for s in cfg.series if s.name == row["series"]), None)
+    start = _local(cfg, from_iso(row["start_utc"]))
+    fields = {
+        "date": f"{start:%Y-%m-%d}",
+        "time": f"{start:%H%M}",
+        "who": (series.who if series else "") or row["organizer_name"] or row["organizer"].split("@")[0] or "Meeting",
+        "topic": (series.topic if series else "") or row["subject"],
+        "series": row["series"],
+    }
+    try:
+        return cfg.filename.format(**fields)
+    except (KeyError, IndexError) as err:
+        raise ConfigError(f"[notes] filename uses an unknown placeholder {err}. Use date, time, who, topic or series.") from err
+
+
+def _existing_note(cfg: Config, row: sqlite3.Row) -> Path | None:
+    """The note that already belongs to this occurrence, if there is one."""
+    path = Path(row["note_path"]) if row["note_path"] else None
+    if path is not None and path.exists():
+        text = path.read_text(encoding="utf-8")
+        if note.note_id(text) == row["short"] or (not note.note_id(text) and note.has_blocks(text)):
+            return path  # ours, even if the id line at the bottom was deleted
+    return note.find_note(cfg.notes_dir, row["short"])
+
+
+def write_note(cfg: Config, state: State, now: datetime, row: sqlite3.Row) -> Path | None:
+    """Create the note, or merge new generated text into it while keeping your edits.
+
+    Returns None when the note was changed in the last few seconds (you are probably typing in
+    it). It stays marked for the next pass.
+    """
+    data = note_data(cfg, row)
+    blocks = note.render_blocks(data)
+    backups = cfg.state_dir / "backups" / row["short"]
+    stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    for _ in range(3):  # the note may be saved by Obsidian while we work. Read it again and retry.
+        path = _existing_note(cfg, row)
+        if path is None:
+            if not cfg.vault.is_dir():  # a mistyped vault path must not quietly create a new folder tree
+                raise ConfigError(f"The vault folder does not exist: {cfg.vault}. Fix [notes] vault in the config.")
+            start = _local(cfg, from_iso(row["start_utc"]))
+            cfg.notes_dir.mkdir(parents=True, exist_ok=True)
+            path = note.free_path(cfg.notes_dir, _file_base(cfg, row), row["short"], f"{start:%H%M}")
+            done = note.save(path, note.new_note(data, blocks), None, backups, stamp)
+        else:
+            if 0 <= time.time() - path.stat().st_mtime < cfg.quiet_seconds:
+                return None
+            old = path.read_text(encoding="utf-8")
+            filled = note.offerable_blocks(data)
+            if not filled and note.has_content(old) and not row["clear_note"]:
+                # This computer has nothing for a note that already holds real content (another
+                # computer wrote it, or the state folder was lost). Leave every line of it alone.
+                state.update_occurrence(row["key"], now, note_path=str(path), note_stale=0)
+                return path
+            offered = {name: state.offered(row["key"], name) for name in note.BLOCK_ORDER}
+            text, merged = note.merge(old, blocks, offered, filled, clear=bool(row["clear_note"]))
+            done = note.save(path, text, old, backups, stamp)
+            if done:
+                for name, digest in merged.offered.items():
+                    state.add_offered(row["key"], name, digest)
+        if done:
+            state.update_occurrence(row["key"], now, note_path=str(path), note_stale=0, clear_note=0)
+            return path
+    raise RuntimeError(f"The note for {row['subject']} kept changing while znote tried to update it.")
+
+
+def refresh_notes(cfg: Config, state: State, now: datetime, report: Report) -> None:
+    """Write every note whose occurrence changed. A note that cannot be written does not stop the others."""
+    for row in state.occurrences("note_stale = 1"):
+        wants_note = row["state"] in _HAS_NOTE and (cfg.placeholder_notes or row["state"] not in ("waiting", "expired"))
+        try:
+            if wants_note or row["note_path"]:
+                write_note(cfg, state, now, row)
+            else:
+                state.update_occurrence(row["key"], now, note_stale=0)
+            resolved(state, f"note:{row['short']}")
+        except Exception as err:  # noqa: BLE001 (reported once, and the note stays marked for the next pass)
+            problem(state, report, f"note:{row['short']}", f"{row['series']} on {_day(cfg, row)}: the note could not be written ({type(err).__name__}: {err}).")
+        if row["state"] in ("done", "skipped"):  # an empty drop folder is no longer needed
+            folder = drop_folder(cfg, row)
+            try:
+                if folder.is_dir() and not folder.is_symlink() and not any(folder.iterdir()):
+                    folder.rmdir()
+            except OSError:
+                pass  # it can stay
+
+
+def write_log(cfg: Config, now: datetime, report: Report) -> None:
+    """Append what this pass did to the log in the state folder. Lines are already redacted."""
+    if not report.lines:
+        return
+    log = cfg.state_dir / "log"
+    if log.exists() and log.stat().st_size > 1_000_000:
+        log.replace(cfg.state_dir / "log.1")
+    with open(log, "a", encoding="utf-8") as handle:
+        for line in report.lines:
+            handle.write(f"{_local(cfg, now):%Y-%m-%d %H:%M}  {line}\n")
+
+
+# ---- the whole pass --------------------------------------------------------------------------
+
+
+def make_model(cfg: Config) -> Ollama | None:
+    return Ollama(cfg.summary_url, cfg.summary_model, cfg.summary_autostart) if cfg.summary_backend == "ollama" else None
+
+
+def run(
+    cfg: Config,
+    now: datetime,
+    *,
+    fetch: Fetch = fetch_calendar,
+    model: LocalModel | None = None,
+    use_config_model: bool = True,
+    transcribe: Transcribe = whisper.transcribe,
+    force_calendar: bool = False,
+) -> Report:
+    """One full pass. Safe to repeat and safe to interrupt.
+
+    Tests pass their own `fetch`, `model` and `transcribe`. With `use_config_model=False` and no
+    `model`, summaries stay pending.
+    """
+    report = Report()
+    local_model = model if model is not None or not use_config_model else make_model(cfg)
+    with State(cfg.state_dir) as state:
+        try:
+            sync_calendar(cfg, state, now, report, fetch, force_calendar)
+            collect(cfg, state, now, report)
+            process_all(cfg, state, now, report, local_model, transcribe)
+            advance(cfg, state, now, report)
+            refresh_notes(cfg, state, now, report)
+        finally:
+            write_log(cfg, now, report)  # also when the pass is cut short, so what it did is on record
+            if local_model is not None:
+                local_model.close()
+    return report

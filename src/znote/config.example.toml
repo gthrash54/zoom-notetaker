@@ -1,0 +1,82 @@
+# znote config. Lines starting with # are comments.
+# Paths may start with ~ (your home folder). Check the result with: znote doctor
+
+[me]
+# How transcripts name you. A task is yours only when one of these names is the speaker
+# or is said out loud next to the task.
+names = ["Your first name", "Your full name"]
+timezone = "America/Chicago"
+
+[calendar]
+source = "graph"          # "graph" reads Outlook. "fixture" reads a JSON file (demo and tests).
+lookback_days = 14        # how far back a meeting is still picked up after the computer was off
+lookahead_days = 14
+refresh_minutes = 30      # how often the calendar is read. Files are checked on every run.
+follow_tentative = false  # true also follows meetings you answered "tentative"
+notes_for_declined = false  # true treats a declined meeting as one you miss, and waits for host material
+
+[graph]
+# From your app registration in the Microsoft Entra admin center (README, step 1).
+tenant = ""       # Directory (tenant) ID
+client_id = ""    # Application (client) ID
+# Least privilege first. Calendars.ReadBasic hides the invite text. If `znote upcoming`
+# reports "Zoom link: not visible" and you want it, change this to "Calendars.Read"
+# and run `znote auth login` again.
+scope = "Calendars.ReadBasic"
+login = "browser"   # or "device"
+
+[zoom]
+recordings_dir = "~/Documents/Zoom"   # Zoom's "Local recording storage" folder
+timezone = "system"                   # Zoom names its folders in this computer's local time. Leave as is.
+settle_seconds = 120                  # a file must be unchanged this long before it is read
+grace_minutes = 20                    # how long after a meeting ends before it counts as "waiting"
+
+[inbox]
+# Save host-shared transcripts, recordings and summaries here. znote makes one subfolder
+# per waiting meeting. A file in that subfolder cannot be matched to the wrong meeting.
+path = "~/Documents/Zoom Inbox"
+extra_paths = []   # other folders to watch, for example a synced share the host writes to
+
+[notes]
+vault = "~/Documents/My Vault"        # your Obsidian vault
+folder = "Meetings/Zoom"              # folder inside the vault
+filename = "{date} {topic}"           # placeholders: date, time, who, topic, series
+transcript_in_note = false            # true puts the full transcript at the bottom of each note. It then
+                                      # travels wherever your vault syncs. false keeps it in znote's state
+                                      # folder. Applies to notes written from then on.
+placeholder_notes = true              # write a "Waiting for host material" note for a missed meeting
+waiting_days = 30                     # after this, status says "No host material received"
+quiet_seconds = 30                    # a note you changed this recently is left alone until the next pass
+
+[whisper]
+backend = "voxtype"    # local speech to text. "command" uses your own program. "none" turns it off.
+# With backend = "command": any local program that reads a 16 kHz mono WAV and prints the words.
+# command = ["whisper-cli", "-m", "/path/to/ggml-medium.en.bin", "-nt", "-np", "-f", "{wav}"]
+chunk_seconds = 60     # audio is cut at pauses about this often, which sets how fine the times are
+
+[terms]
+# Words speech to text gets wrong in your field, and how they should read. Used for the
+# summary and its quotes. The transcript in the note stays as transcribed.
+# "Kilo sort" = "Kilosort"
+# "sub thalamic" = "subthalamic"
+
+[summary]
+backend = "ollama"     # local language model. "none" saves transcripts without a summary.
+url = "http://127.0.0.1:11434"   # must be this computer. Any other address is refused.
+model = "gemma3:4b"
+autostart = true       # start `ollama serve` for the summary if it is not running
+
+# One [[series]] block per recurring meeting you want followed. Easiest way to add one:
+#   znote upcoming --all        (shows IDs)
+#   znote series add ID --kind lab_meeting
+#
+# [[series]]
+# name = "Rivera Lab Meeting"           # your label, used in commands
+# organizer = "organizer@example.edu"   # must match the invite's organizer
+# subject = "Rivera Lab Meeting"        # used until series_id is pinned
+# series_id = ""                        # filled in by `znote series add` or `znote series pin`
+# kind = "lab_meeting"                  # lab_meeting, journal_club, one_on_one, committee or general
+# who = "Rivera lab"                    # for the note file name
+# topic = "Lab meeting"
+# project = ""                          # goes in the note's project: field
+# enabled = true

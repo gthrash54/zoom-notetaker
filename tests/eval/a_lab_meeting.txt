@@ -1,0 +1,116 @@
+[Ruth Abernathy] 14:02:03
+Okay, let's get going. Three things today: Noor's sequencing run, Jamie's greenhouse respiration data, and the progress report for the foundation.
+
+[Noor Haddad] 14:02:14
+The run came back on Monday. Of the 96 samples, 81 passed the read depth cutoff, so 15 failed.
+
+[Tomasz Wrona] 14:02:22
+What cutoff did you use?
+
+[Noor Haddad] 14:02:25
+5,000 reads per sample. Almost all of the failures are from the week 6 dry-down plots.
+
+[Ruth Abernathy] 14:02:32
+That's the time point we care about most, so I don't want to lose it.
+
+[Tomasz Wrona] 14:02:38
+You could re-extract those with the bead beating protocol instead of the column kit. The clay soils clog the columns.
+
+[Tomasz Wrona] 14:02:47
+Do we even have enough bead tubes left for that?
+
+[Noor Haddad] 14:02:52
+I'm not sure. I'd have to look.
+
+[Ruth Abernathy] 14:02:55
+Okay. Then we re-extract the 15 failed samples and put them on the next run. We're not lowering the cutoff, because that would let the contaminated samples back in.
+
+[Noor Haddad] 14:03:07
+Fine with me. I'll redo the extractions this week. The core's next submission deadline is December 9th.
+
+[Ruth Abernathy] 14:03:16
+Can we share a lane with another lab to keep the cost down?
+
+[Noor Haddad] 14:03:21
+I don't know if the core allows that for partial plates.
+
+[Ruth Abernathy] 14:03:26
+I'll ask the core manager. Leave that open for now.
+
+[Ruth Abernathy] 14:03:31
+Jamie, your turn.
+
+[Jamie Park] 14:03:34
+Thanks. By week 4, respiration in the drought plots was down about 40 percent compared to the controls. After rewetting it came back to within 10 percent of the controls in 3 days.
+
+[Ruth Abernathy] 14:03:48
+That recovery is fast. The figure needs error bars though, and I'd show the individual plots, not only the means.
+
+[Tomasz Wrona] 14:03:57
+Did you normalize by dry soil mass? If not, the moisture difference alone could explain part of the drop.
+
+[Jamie Park] 14:04:05
+Not yet, it's per gram of fresh soil right now. I'll redo the normalization by dry mass and send the updated figure to everyone. I can have that done by Wednesday.
+
+[Tomasz Wrona] 14:04:18
+It would also be worth adding a sterilized soil control, to separate the microbial signal from abiotic carbon dioxide release.
+
+[Noor Haddad] 14:04:28
+Halvorsen did that with irradiated soil and still saw a pulse after rewetting.
+
+[Ruth Abernathy] 14:04:34
+Good point. I like the control, but that's a spring experiment, not something for the report.
+
+[Jamie Park] 14:04:42
+One thing I can't explain is the dip at week 6 in the control plots. It could be sensor drift, the analyzer was recalibrated on day 30.
+
+[Ruth Abernathy] 14:04:53
+We can't tell from this. Check the calibration log before we interpret it.
+
+[Noor Haddad] 14:04:59
+By the way, I looked at the inventory sheet while you were talking. We have two unopened boxes of bead tubes, so that's plenty.
+
+[Tomasz Wrona] 14:05:09
+Great, then there's no need to order any.
+
+[Ruth Abernathy] 14:05:13
+Noor will send Jamie the plate maps from the October extraction, so the sample IDs line up between the two data sets.
+
+[Noor Haddad] 14:05:22
+Yes, I'll do that today.
+
+[Ruth Abernathy] 14:05:25
+Now the report. The foundation progress report is due December 12th. I need one paragraph and one figure from each of you by the 5th.
+
+[Tomasz Wrona] 14:05:36
+I'll write the methods paragraph for the sequencing part, since Noor is busy with the extractions.
+
+[Ruth Abernathy] 14:05:44
+Thank you. Last item, the spring soil ecology meeting. Abstracts close January 20th.
+
+[Jamie Park] 14:05:51
+Should I submit the respiration result as a talk or a poster?
+
+[Ruth Abernathy] 14:05:56
+Poster. The sequencing won't be done in time, and a talk without the community data would be thin.
+
+[Tomasz Wrona] 14:06:04
+Agreed, a poster this year and a talk next year when the full data set is in.
+
+[Ruth Abernathy] 14:06:11
+Jamie, please send me a draft abstract by January 10th so I have time to edit it.
+
+[Jamie Park] 14:06:17
+Will do.
+
+[Tomasz Wrona] 14:06:20
+Unrelated, but the minus 80 in room 214 alarmed twice last week.
+
+[Ruth Abernathy] 14:06:26
+I know. Facilities is coming tomorrow to look at the compressor. Nothing for us to do.
+
+[Noor Haddad] 14:06:33
+Good, because my week 6 soils are in there.
+
+[Ruth Abernathy] 14:06:37
+Okay, that's everything. Thanks all.

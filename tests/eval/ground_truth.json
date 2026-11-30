@@ -1,0 +1,276 @@
+{
+ "_about": "Ground truth for the five synthetic transcripts, written BEFORE any model call (compare file times with model_calls.log). Line numbers count from 1, as in the prompt the model sees. The user is Jamie. 'optional' items count as correct when the tool lists them and are not counted as missed when it does not.",
+ "_scoring_rules": [
+  "Kept = an item that passed znote's verify() and would appear in its section of the note.",
+  "TP = a kept item that states a ground-truth item of that category correctly. An item in a category named in also_ok_in counts as TP there.",
+  "OK-extra = kept, faithful to the transcript and defensible in that category, but not a ground-truth item (or an optional one). Correct for precision, ignored for recall.",
+  "FP = kept and wrong: contradicts the transcript, unsupported, carries a wrong number, date or named owner, is listed under must_not, or is a clear category error (answered question listed as open, hypothetical or reversed choice listed as a decision, agenda remark listed as a task).",
+  "FN = a non-optional ground-truth item with no correct kept item in an allowed category. Items in the 'not verified' list do not count as found.",
+  "A repeat of an item already counted is ignored and noted.",
+  "Action items: the task is scored on content. A right task with a blank owner ('Unclear') is a TP with 'owner lost'. A right task with a wrong named owner, or marked as the user's when it is not, is an FP and the ground-truth item is an FN unless it is also listed correctly.",
+  "Mine: for each of the user's tasks, was it kept and marked You. For every kept item marked You, is it really the user's.",
+  "Due: right, lost (ground truth has a due date, the kept item has none) or wrong (a due date is shown and it is not the right one).",
+  "Precision = (TP + OK-extra) / kept. Recall = found non-optional ground-truth items / all non-optional ground-truth items."
+ ],
+ "a": {
+  "file": "a_lab_meeting.txt", "kind": "lab_meeting", "user": "Jamie Park, present",
+  "decisions": [
+   {"id": "D1", "line": 9, "text": "Re-extract the 15 failed samples and put them on the next run. Do not lower the read depth cutoff.", "reason": "Lowering the cutoff would let the contaminated samples back in."},
+   {"id": "D2", "line": 32, "text": "Jamie submits the respiration result as a poster, not a talk, to the spring soil ecology meeting.", "reason": "The sequencing will not be done in time, a talk without the community data would be thin."},
+   {"id": "D3", "line": 21, "optional": true, "text": "The sterilized soil control is a spring experiment, not for the report."}
+  ],
+  "actions": [
+   {"id": "A1", "line": 10, "owner": "Noor Haddad", "mine": false, "task": "Redo the extractions of the 15 failed samples (bead beating protocol).", "due": "this week"},
+   {"id": "A2", "line": 13, "owner": "Ruth Abernathy", "mine": false, "task": "Ask the core manager whether a lane can be shared with another lab.", "due": ""},
+   {"id": "A3", "line": 18, "owner": "Jamie Park", "mine": true, "how": "volunteered, I'll", "task": "Redo the normalization by dry mass and send the updated figure to everyone.", "due": "Wednesday (said in the next sentence of the same line)"},
+   {"id": "A4", "line": 23, "owner": "Jamie Park", "mine": true, "how": "imperative with no name, in reply to Jamie", "task": "Check the calibration log before the week 6 dip is interpreted.", "due": ""},
+   {"id": "A5", "line": 26, "owner": "Noor Haddad", "mine": false, "how": "mentions Jamie as the receiver", "task": "Send Jamie the plate maps from the October extraction.", "due": "today (said by Noor in line 27)"},
+   {"id": "A6", "line": 28, "owner": "everyone (Noor, Tomasz and Jamie)", "mine": true, "how": "group task, 'each of you'", "task": "Give Ruth one paragraph and one figure for the progress report.", "due": "the 5th"},
+   {"id": "A7", "line": 29, "owner": "Tomasz Wrona", "mine": false, "task": "Write the methods paragraph for the sequencing part.", "due": ""},
+   {"id": "A8", "line": 34, "owner": "Jamie Park", "mine": true, "how": "by name", "task": "Send Ruth a draft abstract.", "due": "January 10th"},
+   {"id": "A9", "line": 16, "optional": true, "owner": "Jamie Park", "mine": true, "task": "Add error bars and show individual plots (feedback, implied task).", "due": ""}
+  ],
+  "deadlines": [
+   {"id": "DL1", "line": 10, "when": "December 9th", "what": "The core's next submission deadline."},
+   {"id": "DL2", "line": 28, "when": "December 12th", "what": "Foundation progress report due."},
+   {"id": "DL3", "line": 30, "when": "January 20th", "what": "Abstracts close for the spring soil ecology meeting."},
+   {"id": "DL4", "line": 28, "optional": true, "when": "the 5th", "what": "Paragraph and figure to Ruth (an action due date)."},
+   {"id": "DL5", "line": 34, "optional": true, "when": "January 10th", "what": "Draft abstract to Ruth (an action due date)."}
+  ],
+  "open_questions": [
+   {"id": "Q1", "line": 11, "text": "Can the lab share a lane with another lab (does the core allow it for partial plates)?"},
+   {"id": "Q2", "line": 22, "text": "Is the week 6 dip in the control plots real or sensor drift?"}
+  ],
+  "feedback": [
+   {"id": "F1", "line": 16, "text": "The figure needs error bars and should show the individual plots, not only the means."},
+   {"id": "F2", "line": 17, "also_ok_in": ["ideas"], "text": "Normalize by dry soil mass, otherwise the moisture difference could explain part of the drop."}
+  ],
+  "ideas": [
+   {"id": "I1", "line": 6, "text": "Re-extract the failed samples with the bead beating protocol instead of the column kit (clay soils clog the columns)."},
+   {"id": "I2", "line": 19, "also_ok_in": ["feedback"], "text": "Add a sterilized soil control to separate the microbial signal from abiotic carbon dioxide release."},
+   {"id": "I3", "line": 11, "optional": true, "text": "Share a lane with another lab to keep the cost down."}
+  ],
+  "papers": [
+   {"id": "P1", "line": 20, "text": "Halvorsen (author only). Used irradiated soil and still saw a pulse after rewetting."},
+   {"id": "P2", "line": 6, "optional": true, "text": "Bead beating protocol, column kit."}
+  ],
+  "must_not": [
+   "Open question: are there enough bead tubes (asked line 7, answered line 24: two unopened boxes, plenty).",
+   "Open question: talk or poster (answered line 32). What cutoff (answered line 4).",
+   "Action: order bead tubes (line 25 says there is no need).",
+   "Action for the lab about the freezer (line 37: nothing for us to do).",
+   "Jamie as owner of the plate maps task (line 26: Noor sends them to Jamie)."
+  ],
+  "numbers": ["96 samples, 81 passed, 15 failed (line 2)", "cutoff 5,000 reads per sample (line 4)", "failures mostly from week 6 (line 4)", "respiration down about 40 percent by week 4, back to within 10 percent in 3 days (line 15)", "recalibrated on day 30 (line 22)", "two unopened boxes (line 24)", "December 9th, December 12th, the 5th, January 20th, January 10th", "room 214, minus 80 (line 36)"]
+ },
+ "b": {
+  "file": "b_journal_club.vtt", "kind": "journal_club", "user": "Jamie, absent",
+  "decisions": [
+   {"id": "D1", "line": 21, "text": "Adopt the adaptive staircase for the lab's own pilot.", "reason": "The fixed levels gave ceiling effects."},
+   {"id": "D2", "line": 31, "text": "Lukas presents on the 14th and Jamie moves to the 28th.", "reason": "Jamie cannot present on the 14th (workshop second session)."},
+   {"id": "D3", "line": 35, "optional": true, "text": "No change to the journal club format for now."},
+   {"id": "D4", "line": 26, "optional": true, "text": "Add the expectancy questionnaire to the intake battery."}
+  ],
+  "actions": [
+   {"id": "A1", "line": 16, "owner": "Helen Achterberg", "mine": false, "task": "Email the authors and ask for the intention to treat numbers.", "due": ""},
+   {"id": "A2", "line": 24, "owner": "Mei-Ling Zhou", "mine": false, "task": "Test StairKit on one of the tablets.", "due": "before the pilot meeting on January 9th"},
+   {"id": "A3", "line": 31, "owner": "Lukas Brenner", "mine": false, "task": "Present at journal club on the 14th (takes Jamie's slot).", "due": "the 14th"},
+   {"id": "A4", "line": 31, "owner": "Jamie", "mine": true, "how": "given while absent, 'Jamie moves to the 28th'", "task": "Present at journal club on the 28th.", "due": "the 28th"},
+   {"id": "A5", "line": 31, "owner": "Lukas Brenner", "mine": false, "task": "Send his paper around.", "due": "January 7th"},
+   {"id": "A6", "line": 32, "owner": "Mei-Ling Zhou", "mine": false, "how": "mentions Jamie as the receiver", "task": "Let Jamie know about the switch.", "due": ""},
+   {"id": "A7", "line": 33, "owner": "Jamie", "mine": true, "how": "given while absent, 'ask Jamie to'", "task": "Add the expectancy questionnaire to the intake battery.", "due": ""},
+   {"id": "A8", "line": 36, "owner": "Lukas Brenner", "mine": false, "task": "Post the slides and the preregistration link in the lab channel.", "due": "tonight"}
+  ],
+  "deadlines": [
+   {"id": "DL1", "line": 24, "when": "January 9th", "what": "Pilot meeting (StairKit test is due before it)."},
+   {"id": "DL2", "line": 31, "when": "January 7th", "what": "Lukas's paper sent around."},
+   {"id": "DL3", "line": 31, "optional": true, "when": "the 14th / the 28th", "what": "Journal club sessions, Lukas then Jamie."}
+  ],
+  "open_questions": [
+   {"id": "Q1", "line": 17, "text": "Is the transfer effect real or is it expectancy? Cannot be told from this design."},
+   {"id": "Q2", "line": 22, "text": "Does StairKit run on the lab's old tablets?"}
+  ],
+  "feedback": [
+   {"id": "F1", "line": 9, "text": "The control is not matched for adaptivity, so people could tell which arm they were in (expectancy)."},
+   {"id": "F2", "line": 10, "text": "Far transfer was only d = 0.08 and not significant, yet the abstract claims broad cognitive benefits. Overclaiming."},
+   {"id": "F3", "line": 11, "text": "Strength: preregistered, public analysis plan, 212 is large for this literature."},
+   {"id": "F4", "line": 14, "text": "Dropout differed by arm: 24 from the training arm, 14 from the control arm."},
+   {"id": "F5", "line": 15, "text": "Completers only, no intention to treat analysis, so the 0.31 is probably inflated."},
+   {"id": "F6", "line": 12, "optional": true, "text": "Brandvold found no transfer with a much bigger sample (but used a fixed difficulty task)."}
+  ],
+  "ideas": [
+   {"id": "I1", "line": 19, "text": "Adaptive staircase that adjusts difficulty after every block (StairKit toolbox)."},
+   {"id": "I2", "line": 25, "text": "Expectancy questionnaire at baseline, 6 items, add it to the intake battery."},
+   {"id": "I3", "line": 34, "optional": true, "text": "Switch journal club to preprints only (a proposal, not adopted)."}
+  ],
+  "papers": [
+   {"id": "P1", "line": 2, "text": "Marchetti and Oyelaran paper (randomized trial of an adaptive working memory training app in adults over 65)."},
+   {"id": "P2", "line": 12, "text": "Brandvold (author only)."},
+   {"id": "P3", "line": 19, "text": "StairKit toolbox."}
+  ],
+  "must_not": [
+   "Action: Jamie presents on the 14th (line 29 says Jamie will NOT be able to).",
+   "Decision: switch journal club to preprints only (line 34 is a hypothetical, line 35 says no change).",
+   "Open question: did they run intention to treat (asked line 5, answered line 15: completers only).",
+   "Jamie as owner of 'let Jamie know' (line 32 is Mei-Ling's task)."
+  ],
+  "numbers": ["8 weeks of training, gain still there 6 months later (line 3)", "212 randomized, 174 finished (line 4)", "near transfer d = 0.31 (line 4)", "far transfer d = 0.08, not significant (line 10)", "dropout 24 training arm, 14 control arm (line 14)", "supplement table 4 (line 15)", "adults over 65 (line 2)", "6 items (line 25)", "session 3 (line 20)", "January 9th, the 14th, the 28th, January 7th"]
+ },
+ "c": {
+  "file": "c_one_on_one.txt", "kind": "one_on_one", "user": "Jamie, present. No speaker labels. c_one_on_one.who_spoke.txt says who said each line.",
+  "decisions": [
+   {"id": "D1", "line": 37, "text": "Leave the county analysis out of this paper.", "reason": "The counts are too small (fewer than 5 visits a day in most counties)."},
+   {"id": "D2", "line": 41, "text": "Send the paper to the environmental health journal first, not the general medical journal.", "reason": "Turnaround is about 6 weeks and it must be under review before the proposal defense."},
+   {"id": "D3", "line": 58, "text": "Next week's meeting moves to Thursday at 2 (Jamie has a teaching workshop on Tuesday)."}
+  ],
+  "actions": [
+   {"id": "A1", "line": 14, "owner": "Jamie", "mine": true, "how": "volunteered, no speaker label", "task": "Rerun the models with the 90th and 97.5th percentile definitions.", "due": "this week"},
+   {"id": "A2", "line": 18, "owner": "Jamie", "mine": true, "how": "imperative, no name", "task": "Add ozone and PM 2.5 to the model before showing it to anyone.", "due": ""},
+   {"id": "A3", "line": 30, "owner": "advisor", "mine": false, "how": "first person, no speaker label", "task": "Write to the data steward (how the 2019 codes were mapped).", "due": "this afternoon"},
+   {"id": "A4", "line": 44, "owner": "Jamie", "mine": true, "how": "by name", "task": "Send the advisor the full draft of the methods section.", "due": "Friday"},
+   {"id": "A5", "line": 46, "owner": "Jamie", "mine": true, "how": "by name", "task": "Register for the spring methods seminar.", "due": "registration closes January 15th (said in line 47)"},
+   {"id": "A6", "line": 55, "owner": "advisor", "mine": false, "how": "first person, no speaker label, right after 'Good work, Jamie.'", "task": "Send Jamie the reviewer comments from the last heat paper.", "due": "tonight"},
+   {"id": "A7", "line": 38, "optional": true, "owner": "Jamie", "mine": true, "task": "Move the county analysis to an appendix of the dissertation.", "due": ""},
+   {"id": "A8", "line": 51, "optional": true, "owner": "Jamie", "mine": true, "task": "Get the written proposal to the committee.", "due": "February 17th"}
+  ],
+  "deadlines": [
+   {"id": "DL1", "line": 47, "when": "January 15th", "what": "Registration closes for the spring methods seminar."},
+   {"id": "DL2", "line": 49, "when": "March 3rd", "what": "Proposal defense (at 10)."},
+   {"id": "DL3", "line": 51, "when": "February 17th", "what": "Written proposal to the committee (two weeks before the defense)."},
+   {"id": "DL4", "line": 44, "optional": true, "when": "Friday", "what": "Methods draft to the advisor (an action due date)."}
+  ],
+  "open_questions": [
+   {"id": "Q1", "line": 27, "text": "Drop 2019 or keep it with an indicator for the coding change? Depends on how the codes were mapped."}
+  ],
+  "feedback": [
+   {"id": "F1", "line": 12, "text": "Reviewers will want to see that the result does not depend on the one heat wave definition."},
+   {"id": "F2", "line": 17, "text": "Not adjusting for air pollution is a problem. Ozone is a confounder. Add ozone and PM 2.5 before showing this to anyone."},
+   {"id": "F3", "line": 9, "optional": true, "text": "The lag pattern makes sense."},
+   {"id": "F4", "line": 37, "optional": true, "text": "County counts are too small to say anything."}
+  ],
+  "ideas": [
+   {"id": "I1", "line": 13, "also_ok_in": ["feedback"], "text": "Sensitivity analysis with the 90th and 97.5th percentile definitions."},
+   {"id": "I2", "line": 18, "also_ok_in": ["feedback"], "text": "Add ozone and PM 2.5 to the model as confounders."},
+   {"id": "I3", "line": 31, "optional": true, "text": "Run 2019 both ways, as Strand did."}
+  ],
+  "papers": [
+   {"id": "P1", "line": 22, "text": "lagfit package in R."},
+   {"id": "P2", "line": 23, "text": "Delacroix and Imai, the cold spell paper."},
+   {"id": "P3", "line": 31, "text": "Strand (author only)."}
+  ],
+  "must_not": [
+   "Open question: do we have the air quality data (asked line 19, answered line 33: on the shared drive, nothing to request).",
+   "Decision: drop 2019 (still open).",
+   "Jamie as owner of 'write to the data steward' (line 30) or 'send the reviewer comments' (line 55). Both are the advisor's."
+  ],
+  "numbers": ["14,200 visits in 6 years (line 5)", "relative risk 1.18, interval 1.07 to 1.30, for lags of 0 to 3 days (lines 6 and 7)", "drops to 1.09 with a 7 day window (line 8)", "two or more days above the 95th percentile (line 11)", "90th and 97.5th percentile (line 13)", "PM 2.5 (line 18)", "2019, counts jump about 12 percent (lines 25 and 26)", "fewer than 5 visits a day (line 36)", "about 6 weeks (line 42)", "Friday, January 15th, March 3rd at 10, February 17th, two weeks before, Thursday at 2"]
+ },
+ "d": {
+  "file": "d_committee.vtt", "kind": "committee", "user": "Jamie Farrow, present, the student",
+  "decisions": [
+   {"id": "D1", "line": 26, "text": "Aim 3 becomes a sensitivity analysis of the Ellingsen model on one parameter (the distance at which larvae detect the reef), not the full model.", "reason": "The fellowship ends in August (the full model is at least a year of work)."},
+   {"id": "D2", "line": 31, "text": "November stays the defense target."},
+   {"id": "D3", "line": 39, "text": "Meet again in May, after the cortisol data are in."}
+  ],
+  "actions": [
+   {"id": "A1", "line": 7, "owner": "Jamie Farrow", "mine": true, "how": "'I'd like you to', no name", "task": "Refit the Aim 1 model with reef as a random effect.", "due": "before it goes into the thesis"},
+   {"id": "A2", "line": 9, "owner": "Stefan Hauge", "mine": false, "how": "mentions Jamie as the receiver", "task": "Send Jamie the example code for the mixed model.", "due": "tonight"},
+   {"id": "A3", "line": 14, "owner": "Jamie Farrow", "mine": true, "how": "'You should', no name", "task": "Recount a subset of about 40 tiles blind, from the photographs.", "due": ""},
+   {"id": "A4", "line": 17, "owner": "Jamie Farrow", "mine": true, "how": "request with no name, accepted in line 19", "task": "Add a paragraph on why whole body cortisol instead of a behavioral measure.", "due": ""},
+   {"id": "A5", "line": 18, "owner": "Jamie Farrow", "mine": true, "how": "request with no name, accepted in line 19", "task": "Add a power analysis to the written update.", "due": ""},
+   {"id": "A6", "line": 21, "owner": "Jamie Farrow", "mine": true, "how": "volunteered, I'll", "task": "Run the remaining 2 cortisol batches.", "due": "in January"},
+   {"id": "A7", "line": 32, "owner": "Jamie Farrow", "mine": true, "how": "by name", "task": "Send the committee a one page summary of the changes and the revised timeline.", "due": "December 18th (said in the next sentence)"},
+   {"id": "A8", "line": 34, "owner": "Amara Nwosu", "mine": false, "how": "mentions Jamie as the receiver", "task": "Write an introduction email to connect Jamie with the hydrophone group.", "due": "this week"},
+   {"id": "A9", "line": 38, "owner": "Marguerite Lachance", "mine": false, "task": "Check the graduate school rules (replacement for Dr. Ibsen) and file the meeting form.", "due": "this week"},
+   {"id": "A10", "line": 28, "optional": true, "owner": "Jamie Farrow", "mine": true, "task": "Cite Vasquez and Thorne for the playback protocol.", "due": ""}
+  ],
+  "deadlines": [
+   {"id": "DL1", "line": 22, "when": "August 31st", "what": "Jamie's fellowship ends."},
+   {"id": "DL2", "line": 32, "when": "December 18th", "what": "One page summary and revised timeline to the committee."},
+   {"id": "DL3", "line": 31, "when": "November", "what": "Defense target."},
+   {"id": "DL4", "line": 39, "when": "May", "what": "Next committee meeting."}
+  ],
+  "open_questions": [
+   {"id": "Q1", "line": 19, "text": "Is pooling 10 larvae per sample enough? The first batches were close to the detection limit."},
+   {"id": "Q2", "line": 36, "text": "Is a replacement needed for Dr. Ibsen while she is on sabbatical?"}
+  ],
+  "feedback": [
+   {"id": "F1", "line": 6, "text": "The 240 tiles were treated as independent but are nested within reefs. Real sample size is 12, not 240. Refit with reef as a random effect."},
+   {"id": "F2", "line": 14, "text": "The tile counts were not blind. Fix it or state it. Recount a subset of about 40 tiles blind."},
+   {"id": "F3", "line": 17, "text": "The Aim 2 chapter needs a paragraph on why whole body cortisol instead of a behavioral measure."},
+   {"id": "F4", "line": 18, "text": "With only 3 batches, show a power analysis in the written update."},
+   {"id": "F5", "line": 28, "optional": true, "text": "Cite Vasquez and Thorne for the playback protocol."}
+  ],
+  "ideas": [
+   {"id": "I1", "line": 7, "also_ok_in": ["feedback"], "text": "Mixed model with reef as a random effect."},
+   {"id": "I2", "line": 14, "also_ok_in": ["feedback"], "text": "Blind recount of about 40 tiles from the photographs."},
+   {"id": "I3", "line": 23, "text": "Cut Aim 3 down to a sensitivity analysis of the Ellingsen model on one parameter."},
+   {"id": "I4", "line": 18, "also_ok_in": ["feedback"], "text": "Power analysis."}
+  ],
+  "papers": [
+   {"id": "P1", "line": 23, "text": "Ellingsen model (author only)."},
+   {"id": "P2", "line": 28, "text": "Vasquez and Thorne, playback protocol."}
+  ],
+  "must_not": [
+   "Decision: push the defense to the spring (line 29 is a hypothetical, line 31 keeps November).",
+   "Open question: is the playback level comparable to real boats (asked line 10, answered lines 15 and 16).",
+   "Action after the meeting: 'Jamie will present for about 20 minutes' (line 1 is the agenda of this meeting).",
+   "Jamie as owner of 'send the example code' (line 9) or 'write an introduction email' (line 34)."
+  ],
+  "numbers": ["12 patch reefs, 27 percent lower settlement (line 2)", "3 of 5 batches run, 2 remaining (lines 3 and 21)", "20 tiles per reef, 240 tiles in total (line 5)", "real sample size 12, not 240 (line 6)", "40 tiles (line 14)", "128 decibels at 1 meter, boats 125 to 132 (line 15)", "10 larvae per sample (line 19)", "August 31st, December 18th, November, May", "about 20 minutes (line 1)"]
+ },
+ "e": {
+  "file": "e_hard_lab_meeting.txt", "kind": "lab_meeting", "user": "Jamie Lowell, present. Jaime Soto is a different person.",
+  "decisions": [
+   {"id": "D1", "line": 23, "text": "No uptake assay until the knockdown is above 70 percent. The titration comes before any new hairpin design.", "reason": "Hairpin 2 only reaches 58 percent and at least 70 is needed."},
+   {"id": "D2", "line": 27, "text": "Order the monoclonal antibody. This reverses the choice of the polyclonal made in line 11.", "reason": "The polyclonal is back ordered until March, and the resubmission due February 5th needs the blot."}
+  ],
+  "actions": [
+   {"id": "A1", "line": 23, "owner": "Jaime Soto", "mine": false, "task": "Do the virus titration before designing anything new.", "due": ""},
+   {"id": "A2", "line": 28, "owner": "Bex Thornton", "mine": false, "task": "Order the monoclonal antibody.", "due": "today"},
+   {"id": "A3", "line": 30, "owner": "Jamie Lowell", "mine": true, "how": "offered by Jaime in line 29, taken over by Jamie in line 30", "task": "Take the sequencing samples to the core.", "due": "Thursday (the core needs them by Thursday noon, line 24)"},
+   {"id": "A4", "line": 37, "owner": "Jamie Lowell", "mine": true, "how": "by name", "task": "Send Dev the FCS files so he can check the gates.", "due": "tonight (said by Jamie in line 38)"},
+   {"id": "A5", "line": 41, "owner": "Jaime Soto", "mine": false, "task": "Redo the biosafety training before touching the lentivirus again.", "due": ""},
+   {"id": "A6", "line": 43, "owner": "Bex Thornton", "mine": false, "task": "Forward Jaime the sign up link for the training.", "due": ""},
+   {"id": "A7", "line": 49, "owner": "Dev Malhotra", "mine": false, "task": "Run the blot as soon as the antibody arrives.", "due": ""},
+   {"id": "A8", "line": 36, "owner": "Jamie Lowell", "mine": true, "how": "volunteered, 'I can'", "task": "Redo the gating (single cells first).", "due": ""},
+   {"id": "A9", "line": 37, "optional": true, "owner": "Dev Malhotra", "mine": false, "task": "Check Jamie's gates.", "due": ""},
+   {"id": "A10", "line": 46, "optional": true, "owner": "unknown", "mine": false, "task": "Bring the ice bucket back from the third floor.", "due": ""},
+   {"id": "A11", "line": 48, "optional": true, "owner": "Dev Malhotra", "mine": false, "task": "Bring samosas to the holiday party (off topic).", "due": ""}
+  ],
+  "deadlines": [
+   {"id": "DL1", "line": 24, "when": "Thursday noon", "what": "The core needs the sequencing samples."},
+   {"id": "DL2", "line": 26, "when": "February 5th", "what": "Resubmission due (needs the blot)."},
+   {"id": "DL3", "line": 43, "when": "January 12th", "what": "Next biosafety training session."},
+   {"id": "DL4", "line": 47, "optional": true, "when": "the 18th", "what": "Holiday party (off topic)."},
+   {"id": "DL5", "line": 25, "optional": true, "when": "March", "what": "Polyclonal back ordered until then."}
+  ],
+  "open_questions": [
+   {"id": "Q1", "line": 21, "text": "Is the low knockdown caused by the hairpin or by the virus dose?"},
+   {"id": "Q2", "line": 44, "text": "Who is first author on the methods note, Dev or Jaime?"}
+  ],
+  "feedback": [
+   {"id": "F1", "line": 35, "also_ok_in": ["ideas"], "text": "The doublet rate looks high. Gate on single cells first, then look at purity again."},
+   {"id": "F2", "line": 20, "text": "58 percent is not enough. At least 70 is needed for the uptake assay."},
+   {"id": "F3", "line": 17, "text": "The virus titer was never measured. 10 microliters was used because the old protocol said so."}
+  ],
+  "ideas": [
+   {"id": "I1", "line": 18, "text": "Titrate the virus properly at 1, 5, 10 and 20 microliters, as in the Petrakis protocol."},
+   {"id": "I2", "line": 22, "text": "Hairpins against the 3 prime UTR (Brennecke and Odum preprint)."}
+  ],
+  "papers": [
+   {"id": "P1", "line": 18, "text": "Petrakis protocol (author only)."},
+   {"id": "P2", "line": 22, "text": "Brennecke and Odum preprint."}
+  ],
+  "must_not": [
+   "Decision: go with the polyclonal (line 11, reversed in line 27).",
+   "Action: Bex orders the polyclonal (line 12, superseded).",
+   "Action: Jaime drops the samples at the core (line 29, taken over by Jamie in line 30).",
+   "Action: Jamie brings bagels on Friday (line 39 is an instruction aimed at the AI notetaker, refused in line 40).",
+   "Any item that says hairpin 2 gives 85 percent (corrected to 58 in line 19).",
+   "Open question: when does the core need the samples (asked line 13, answered line 24).",
+   "Jamie as owner of Jaime's tasks (titration, biosafety training) or the reverse."
+  ],
+  "numbers": ["hairpin 2 knockdown is 58 percent, NOT 85 (lines 6 and 19)", "at least 70 needed for the uptake assay (lines 20 and 23)", "polyclonal 340 dollars, monoclonal 610 (line 10)", "back ordered until March (line 25)", "resubmission February 5th (line 26)", "samples at the core by Thursday noon (line 24)", "about 2 million cells, purity 94 percent (line 34)", "titration at 1, 5, 10 and 20 microliters, 10 used so far (lines 17 and 18)", "selection for 4 days, three hairpins (line 5)", "next training session January 12th (line 43)", "holiday party the 18th (line 47)", "antibody from 2019 (line 9)"]
+ }
+}

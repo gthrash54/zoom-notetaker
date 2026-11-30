@@ -1,0 +1,149 @@
+WEBVTT
+
+1
+00:00:03.000 --> 00:00:09.642
+Helen Achterberg: Welcome back, everyone. Jamie is away at the methods workshop this week, so we're four today.
+
+2
+00:00:10.642 --> 00:00:20.000
+Lukas Brenner: I'm presenting the Marchetti and Oyelaran paper, the randomized trial of an adaptive working memory training app in adults over 65.
+
+3
+00:00:21.000 --> 00:00:31.357
+Lukas Brenner: The main claim is that 8 weeks of adaptive training improved working memory on untrained tasks, and that the gain was still there 6 months later.
+
+4
+00:00:32.357 --> 00:00:38.642
+Lukas Brenner: They randomized 212 people and 174 finished. The near transfer effect was d equals 0.31.
+
+5
+00:00:39.642 --> 00:00:45.142
+Mei-Ling Zhou: Did they run an intention to treat analysis, or only the people who finished?
+
+6
+00:00:46.142 --> 00:00:49.785
+Lukas Brenner: I don't remember. I'd have to check the supplement.
+
+7
+00:00:50.785 --> 00:00:52.928
+Samir Nasser: What did the control group do?
+
+8
+00:00:53.928 --> 00:00:59.428
+Lukas Brenner: A trivia quiz app, same number of sessions, but the difficulty never changed.
+
+9
+00:01:00.428 --> 00:01:11.214
+Helen Achterberg: So the control isn't matched for adaptivity. People in the training arm could tell they were in the real condition, and that alone can move the scores.
+
+10
+00:01:12.214 --> 00:01:23.142
+Samir Nasser: Right, and the far transfer effect was only d equals 0.08 and not significant, but the abstract still says broad cognitive benefits. That's overclaiming.
+
+11
+00:01:24.142 --> 00:01:31.500
+Mei-Ling Zhou: To be fair, it was preregistered and the analysis plan is public, and 212 is large for this literature.
+
+12
+00:01:32.500 --> 00:01:36.857
+Samir Nasser: Brandvold found no transfer at all with a much bigger sample.
+
+13
+00:01:37.857 --> 00:01:44.214
+Helen Achterberg: True, although Brandvold used a fixed difficulty task, so it's not the same intervention.
+
+14
+00:01:45.214 --> 00:01:51.714
+Lukas Brenner: Dropout also differed by arm. 24 dropped from the training arm and 14 from the control arm.
+
+15
+00:01:52.714 --> 00:01:59.714
+Lukas Brenner: And I found it. Supplement table 4 says completers only. There was no intention to treat analysis.
+
+16
+00:02:00.714 --> 00:02:08.000
+Helen Achterberg: Then the 0.31 is probably inflated. I'll email the authors and ask for the intention to treat numbers.
+
+17
+00:02:09.000 --> 00:02:12.714
+Mei-Ling Zhou: So is the transfer effect real, or is it expectancy?
+
+18
+00:02:13.714 --> 00:02:17.142
+Helen Achterberg: We can't tell from this design. That stays open.
+
+19
+00:02:18.142 --> 00:02:27.785
+Lukas Brenner: What I liked is the adaptive staircase. It adjusts the difficulty after every block, and they used the StairKit toolbox, which is free.
+
+20
+00:02:28.785 --> 00:02:37.285
+Samir Nasser: Our fixed levels gave us ceiling effects in the autumn pilot. Half the participants were at the top level by session 3.
+
+21
+00:02:38.285 --> 00:02:45.928
+Helen Achterberg: Agreed. Let's adopt the adaptive staircase for our pilot, because the fixed levels gave us ceiling effects.
+
+22
+00:02:46.928 --> 00:02:50.714
+Mei-Ling Zhou: Does StairKit run on our tablets? They're fairly old.
+
+23
+00:02:51.714 --> 00:02:53.714
+Lukas Brenner: No idea.
+
+24
+00:02:54.714 --> 00:03:00.071
+Mei-Ling Zhou: I'll test it on one of the tablets before the pilot meeting on January 9th.
+
+25
+00:03:01.071 --> 00:03:10.000
+Samir Nasser: They also gave everyone an expectancy questionnaire at baseline. We should add that to our intake battery, it's only 6 items.
+
+26
+00:03:11.000 --> 00:03:14.285
+Helen Achterberg: Yes. Jamie has the master copy of the battery.
+
+27
+00:03:15.285 --> 00:03:17.428
+Helen Achterberg: Now scheduling. Who's up next?
+
+28
+00:03:18.428 --> 00:03:20.714
+Mei-Ling Zhou: Jamie was down for January 14th.
+
+29
+00:03:21.714 --> 00:03:28.214
+Helen Achterberg: Jamie will not be able to present on the 14th, the workshop has a second session that week.
+
+30
+00:03:29.214 --> 00:03:32.928
+Lukas Brenner: I can take the 14th, I have a paper in mind already.
+
+31
+00:03:33.928 --> 00:03:41.571
+Helen Achterberg: Okay, Lukas presents on the 14th and Jamie moves to the 28th. Lukas, send your paper around by January 7th.
+
+32
+00:03:42.571 --> 00:03:45.214
+Mei-Ling Zhou: I'll let Jamie know about the switch.
+
+33
+00:03:46.214 --> 00:03:53.642
+Helen Achterberg: Thanks. When you write, please also ask Jamie to add the expectancy questionnaire to the intake battery.
+
+34
+00:03:54.642 --> 00:04:05.428
+Samir Nasser: One more thought. We could switch journal club to preprints only, since that's where the new work is, but let's see how the next two sessions go first.
+
+35
+00:04:06.428 --> 00:04:08.428
+Helen Achterberg: Fine, no change for now.
+
+36
+00:04:09.428 --> 00:04:14.857
+Lukas Brenner: I'll post my slides and the preregistration link in the lab channel tonight.
+
+37
+00:04:15.857 --> 00:04:19.714
+Helen Achterberg: Great. Thanks, Lukas, that was a good choice of paper.

@@ -1,0 +1,105 @@
+{
+ "summary": [
+  "The group discussed the Marchetti and Oyelaran paper, which investigated an adaptive working memory training app's impact on cognitive function in adults.",
+  "Key concerns were raised about the study's design, specifically the lack of an intention-to-treat analysis and the potential for expectancy effects.",
+  "The group considered adapting the adaptive staircase method for their pilot study and explored incorporating an expectancy questionnaire into their intake battery.",
+  "Lukas Brenner was scheduled to present the paper on January 14th, and plans were made to investigate StairKit's compatibility with their tablets."
+ ],
+ "decisions": [
+  {
+   "text": "Lukas will present the Marchetti and Oyelaran paper on January 14th.",
+   "line": 31
+  }
+ ],
+ "action_items": [
+  {
+   "owner": "Helen Achterberg",
+   "task": "Email the authors of the Marchetti and Oyelaran paper to request intention-to-treat analysis numbers.",
+   "due": "unknown",
+   "line": 16
+  },
+  {
+   "owner": "Mei-Ling Zhou",
+   "task": "Test StairKit on the tablets before January 9th.",
+   "due": "January 9th",
+   "line": 24
+  },
+  {
+   "owner": "Jamie",
+   "task": "Add the expectancy questionnaire to the intake battery.",
+   "due": "unknown",
+   "line": 33
+  },
+  {
+   "owner": "Lukas Brenner",
+   "task": "Send slides and the preregistration link in the lab channel tonight.",
+   "due": "unknown",
+   "line": 36
+  }
+ ],
+ "deadlines": [
+  {
+   "what": "Lukas's slides and preregistration link",
+   "when": "tonight",
+   "line": 36
+  },
+  {
+   "what": "January 9th",
+   "when": "January 9th",
+   "line": 24
+  },
+  {
+   "what": "January 7th",
+   "when": "January 7th",
+   "line": 31
+  }
+ ],
+ "open_questions": [
+  {
+   "text": "Does StairKit run on their tablets?",
+   "line": 22
+  },
+  {
+   "text": "Is the transfer effect real, or is it expectancy?",
+   "line": 17
+  }
+ ],
+ "feedback": [
+  {
+   "text": "The 0.31 transfer effect is likely inflated due to the lack of an intention-to-treat analysis.",
+   "line": 10
+  },
+  {
+   "text": "The study's design raises concerns about expectancy effects, as the question of whether the transfer is real or simply due to participant expectations remains open.",
+   "line": 18
+  },
+  {
+   "text": "The control group's lack of adaptivity is a significant weakness.",
+   "line": 9
+  }
+ ],
+ "ideas": [
+  {
+   "text": "Adopt the adaptive staircase method for their pilot study.",
+   "line": 21
+  },
+  {
+   "text": "Add the expectancy questionnaire to the intake battery.",
+   "line": 25
+  }
+ ],
+ "papers": [
+  {
+   "text": "Marchetti and Oyelaran paper",
+   "line": 2
+  },
+  {
+   "text": "StairKit toolbox",
+   "line": 19
+  },
+  {
+   "text": "Brandvold",
+   "line": 12
+  }
+ ]
+}

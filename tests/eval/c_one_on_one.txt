@@ -1,0 +1,59 @@
+Hi Jamie, come in, how was the conference?
+It was good, a lot of people asked about the heat wave work.
+Great, so where are we with the models?
+I finished the main model last week.
+There are 14,200 kidney-related emergency visits in the 6 years of data.
+On heat wave days the relative risk is 1.18, with a confidence interval from 1.07 to 1.30.
+That's for lags of 0 to 3 days.
+If I extend the lag window to 7 days it drops to 1.09.
+That pattern makes sense, the effect should be concentrated in the first few days.
+How did you define a heat wave?
+Two or more days above the 95th percentile of daily mean temperature.
+Reviewers will want to see that the result doesn't depend on that one definition.
+You should rerun it with the 90th and the 97.5th percentile as a sensitivity analysis.
+I'll rerun the models with both of those definitions this week.
+Did you adjust for air pollution?
+Not yet, right now it's only temperature and humidity.
+That's a problem, ozone goes up on hot days and it's a confounder here.
+Add ozone and PM 2.5 to the model before you show this to anyone.
+Do we have the air quality data, or do I need to request it from the state?
+I'm not sure, let me come back to that.
+What package did you fit this with?
+The lagfit package in R.
+Good, that's what Delacroix and Imai used for the cold spell paper, so the methods will be comparable.
+There's one thing I'm worried about.
+The hospital changed its diagnosis coding system in the middle of 2019.
+The visit counts jump by about 12 percent right at the switch.
+Should I drop 2019 or keep it and add an indicator for the change?
+I don't know, it depends on how the old codes were mapped to the new ones.
+We need to ask the data steward before we decide that.
+I'll write to the data steward this afternoon.
+Strand had the same problem and ended up running it both ways.
+Okay, I'll wait for the answer before I touch 2019.
+Oh, and about the air quality data, it's already on the shared drive in the monitors folder, so you don't need to request anything.
+Perfect, that saves me a few weeks.
+I also ran the county level models.
+Most counties have fewer than 5 visits a day and the estimates are all over the place.
+Then leave the county analysis out of this paper, the counts are too small to say anything.
+Agreed, I'll move it to an appendix of the dissertation instead.
+Now, where do we send it?
+I was thinking the general medical journal, because of the audience.
+I'd go to the environmental health journal first.
+Their turnaround is about 6 weeks, and you need this under review before your proposal defense.
+Okay, environmental health journal first, that works for me.
+Jamie, please send me the full draft of the methods section by Friday.
+Friday is fine.
+Jamie, you should also register for the spring methods seminar.
+Registration closes on January 15th.
+Okay, I will.
+Your proposal defense is on March 3rd, correct?
+Yes, March 3rd at 10.
+Then the committee needs the written proposal two weeks before, so February 17th.
+That's tighter than I thought.
+It's doable if the sensitivity analyses are done this month.
+Good work, Jamie.
+I'll send you the reviewer comments from our last heat paper tonight, so you can see what they tend to ask for.
+Thank you, that would help a lot.
+One last thing, can we move our meeting next week, I have a teaching workshop on Tuesday.
+Sure, Thursday at 2 works for me.
+Great, see you then.

@@ -1,0 +1,116 @@
+{
+ "summary": [
+  "The committee reviewed Jamie’s research on reef settlement, identifying issues with the statistical analysis and the cortisol data collection.",
+  "They recommended refitting the Aim 1 model with reef as a random effect and conducting a power analysis for the cortisol work.",
+  "Aim 3 was scaled down to a sensitivity analysis of the Ellingsen model due to the fellowship deadline, and a revised timeline was established.",
+  "Administrative matters, including a summary document and a potential replacement for Dr. Ibsen, were also discussed and agreed upon."
+ ],
+ "decisions": [
+  {
+   "text": "Aim 3 becomes a sensitivity analysis of the Ellingsen model on one parameter.",
+   "line": 26
+  }
+ ],
+ "action_items": [
+  {
+   "owner": "Jamie Farrow",
+   "task": "Refit the Aim 1 model with reef as a random effect.",
+   "due": "December 18th",
+   "line": 7
+  },
+  {
+   "owner": "Jamie Farrow",
+   "task": "Add a power analysis to the cortisol work.",
+   "due": "December 18th",
+   "line": 18
+  },
+  {
+   "owner": "Jamie Farrow",
+   "task": "Run the remaining 2 batches in January.",
+   "due": "January",
+   "line": 21
+  },
+  {
+   "owner": "Jamie Farrow",
+   "task": "Send a one page summary of the changes and the revised timeline.",
+   "due": "December 18th",
+   "line": 32
+  },
+  {
+   "owner": "Amara Nwosu",
+   "task": "Connect Jamie with the hydrophone group.",
+   "due": "This week",
+   "line": 34
+  },
+  {
+   "owner": "Marguerite Lachance",
+   "task": "Check the rules and file the meeting form.",
+   "due": "This week",
+   "line": 38
+  }
+ ],
+ "deadlines": [
+  {
+   "what": "summary document",
+   "when": "December 18th",
+   "line": 32
+  },
+  {
+   "what": "defense",
+   "when": "November",
+   "line": 30
+  }
+ ],
+ "open_questions": [
+  {
+   "text": "Whether pooling 10 larvae per sample is enough.",
+   "line": 19
+  },
+  {
+   "text": "What the graduate school requires for a sabbatical replacement.",
+   "line": 37
+  }
+ ],
+ "feedback": [
+  {
+   "text": "The chapter needs a paragraph on why whole body cortisol was chosen.",
+   "line": 17
+  },
+  {
+   "text": "The analysis treated tiles as independent, but they are nested within reefs.",
+   "line": 6
+  },
+  {
+   "text": "The person counting the tiles didn't know which reefs were noisy.",
+   "line": 12
+  },
+  {
+   "text": "A subset of 40 tiles should be counted blind.",
+   "line": 14
+  },
+  {
+   "text": "The playback was 128 decibels at 1 meter, and boats at that site measured between 125 and 132.",
+   "line": 15
+  }
+ ],
+ "ideas": [
+  {
+   "text": "Refit the Aim 1 model with reef as a random effect.",
+   "line": 7
+  },
+  {
+   "text": "Conduct a power analysis for the cortisol work.",
+   "line": 18
+  }
+ ],
+ "papers": [
+  {
+   "text": "Vasquez and Thorne",
+   "line": 27
+  },
+  {
+   "text": "Ellingsen model",
+   "line": 23
+  }
+ ]
+}

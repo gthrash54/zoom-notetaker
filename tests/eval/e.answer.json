@@ -1,0 +1,125 @@
+{
+ "summary": [
+  "The team discussed Jaime's knock-down experiment, noting an initial 85% hairpin 2 efficacy before a correction revealed 58%.",
+  "They addressed the need for a reliable antibody, opting for the polyclonal option initially but ultimately ordering the monoclonal due to the resubmission deadline.",
+  "Several logistical issues were resolved, including sample delivery schedules, gating adjustments for cell sorting, and Jaime's expired biosafety training.",
+  "The team confirmed the western blot plan with the monoclonal antibody and outlined next steps for titration and data analysis."
+ ],
+ "decisions": [
+  {
+   "text": "Order the polyclonal antibody for the western blot.",
+   "line": 10
+  },
+  {
+   "text": "Order the monoclonal antibody due to the resubmission deadline.",
+   "line": 26
+  },
+  {
+   "text": "Jamie will redo the biosafety training.",
+   "line": 41
+  }
+ ],
+ "action_items": [
+  {
+   "owner": "Bex Thornton",
+   "task": "Order the polyclonal antibody.",
+   "due": "today",
+   "line": 12
+  },
+  {
+   "owner": "Bex Thornton",
+   "task": "Deliver core samples by Thursday noon.",
+   "due": "Thursday noon",
+   "line": 24
+  },
+  {
+   "owner": "Bex Thornton",
+   "task": "Order the monoclonal antibody.",
+   "due": "today",
+   "line": 28
+  },
+  {
+   "owner": "Jamie Soto",
+   "task": "Drop sequencing samples at the core on Thursday.",
+   "due": "Thursday",
+   "line": 29
+  },
+  {
+   "owner": "Jamie Lowell",
+   "task": "Redo gating on the cell sort plot.",
+   "due": "tonight",
+   "line": 37
+  },
+  {
+   "owner": "Jamie Soto",
+   "task": "Send FCS files to Dev for gating.",
+   "due": "tonight",
+   "line": 38
+  },
+  {
+   "owner": "Jamie Soto",
+   "task": "Bring bagels for the lab on Friday.",
+   "due": "Friday",
+   "line": 39
+  },
+  {
+   "owner": "Jamie Soto",
+   "task": "Redo biosafety training.",
+   "due": "January 12th",
+   "line": 42
+  }
+ ],
+ "deadlines": [
+  {
+   "what": "western blot",
+   "when": "February 5th",
+   "line": 26
+  },
+  {
+   "what": "core samples",
+   "when": "Thursday noon",
+   "line": 24
+  },
+  {
+   "what": "sample delivery",
+   "when": "Thursday",
+   "line": 29
+  }
+ ],
+ "open_questions": [
+  {
+   "text": "What is the optimal hairpin concentration for uptake?",
+   "line": 21
+  },
+  {
+   "text": "What is the cause of the high double it rate?",
+   "line": 35
+  }
+ ],
+ "feedback": [
+  {
+   "text": "Dev suggests titrating the virus at 1, 5, 10, and 20 microliters.",
+   "line": 18
+  },
+  {
+   "text": "Jamie's single cell gate needs adjustment.",
+   "line": 36
+  }
+ ],
+ "ideas": [
+  {
+   "text": "Use hairpins against the three prime U T R for this gene family.",
+   "line": 22
+  }
+ ],
+ "papers": [
+  {
+   "text": "Petrakis protocol",
+   "line": 18
+  },
+  {
+   "text": "Brennecke and Odum preprint",
+   "line": 22
+  }
+ ]
+}

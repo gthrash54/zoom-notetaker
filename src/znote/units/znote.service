@@ -1,0 +1,10 @@
+[Unit]
+Description=znote: turn finished Zoom recordings and host-shared transcripts into Obsidian notes
+@ONFAILURE@
+
+[Service]
+Type=oneshot
+ExecStart="@PROGRAM@" --config "@CONFIG@" run
+# Whisper and the summary model are heavy. Run them at low priority and give them time.
+Nice=10
+TimeoutStartSec=3h

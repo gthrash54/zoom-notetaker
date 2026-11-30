@@ -1,0 +1,122 @@
+{
+ "summary": [
+  "Jamie presented the model results showing a relative risk of 1.18 for kidney emergency visits during heat waves, with a lag window of up to 7 days.",
+  "The advisor highlighted concerns about the heat wave definition and recommended a sensitivity analysis with alternative percentile definitions, as well as incorporating air pollution data.",
+  "Further tasks included addressing a data coding change, finalizing the methods section, and preparing for the proposal defense.",
+  "The meeting concluded with scheduling a follow-up meeting for Thursday and providing the trainee with reviewer comments from a previous paper."
+ ],
+ "decisions": [
+  {
+   "text": "To use the environmental health journal for submission.",
+   "line": 40
+  }
+ ],
+ "action_items": [
+  {
+   "owner": "Jamie",
+   "task": "Rerun the models with the 90th and 97.5th percentile definitions.",
+   "due": "this week",
+   "line": 13
+  },
+  {
+   "owner": "Jamie",
+   "task": "Add ozone and PM 2.5 to the model.",
+   "due": "this week",
+   "line": 18
+  },
+  {
+   "owner": "Jamie",
+   "task": "Write to the data steward.",
+   "due": "this afternoon",
+   "line": 29
+  },
+  {
+   "owner": "Jamie",
+   "task": "Send the full draft of the methods section.",
+   "due": "Friday",
+   "line": 44
+  },
+  {
+   "owner": "Jamie",
+   "task": "Register for the spring methods seminar.",
+   "due": "January 15th",
+   "line": 46
+  },
+  {
+   "owner": "Jamie",
+   "task": "Send the full draft of the methods section.",
+   "due": "Friday",
+   "line": 44
+  }
+ ],
+ "deadlines": [
+  {
+   "what": "full draft of the methods section",
+   "when": "Friday",
+   "line": 44
+  },
+  {
+   "what": "registration for the spring methods seminar",
+   "when": "January 15th",
+   "line": 46
+  },
+  {
+   "what": "written proposal",
+   "when": "February 17th",
+   "line": 51
+  },
+  {
+   "what": "proposal defense",
+   "when": "March 3rd at 10",
+   "line": 49
+  }
+ ],
+ "open_questions": [
+  {
+   "text": "How the old codes were mapped to the new ones.",
+   "line": 28
+  },
+  {
+   "text": "Whether to drop 2019 or keep it.",
+   "line": 27
+  }
+ ],
+ "feedback": [
+  {
+   "text": "Reviewers will want to see that the result doesn't depend on that one definition.",
+   "line": 12
+  },
+  {
+   "text": "Add ozone and PM 2.5 to the model before you show this to anyone.",
+   "line": 18
+  },
+  {
+   "text": "The committee needs the written proposal two weeks before, so February 17th.",
+   "line": 51
+  },
+  {
+   "text": "I'll send you the reviewer comments from our last heat paper tonight, so you can see what they tend to ask for.",
+   "line": 55
+  }
+ ],
+ "ideas": [
+  {
+   "text": "Run the county level models.",
+   "line": 35
+  }
+ ],
+ "papers": [
+  {
+   "text": "lagfit package",
+   "line": 22
+  },
+  {
+   "text": "Delacroix and Imai",
+   "line": 23
+  },
+  {
+   "text": "environmental health journal",
+   "line": 40
+  }
+ ]
+}

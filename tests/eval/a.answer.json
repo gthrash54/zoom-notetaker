@@ -1,0 +1,127 @@
+{
+ "summary": [
+  "The team discussed sequencing run issues, greenhouse respiration data, and the foundation report progress. Noor is re-extracting failed samples and addressing sequencing read depth issues. Jamie is refining her respiration data analysis, including normalization and controls. The team is coordinating data sharing and report deadlines.",
+  "decisions",
+  "Noor will redo the extractions this week. The cutoff will not be lowered. Jamie will normalize by dry mass.",
+  "action_items",
+  "Noor will redo the extractions this week. Owner: Noor Haddad, due: this week. Jamie will redo the normalization by dry mass. Owner: Jamie Park, due: Wednesday. Ruth will ask the core manager. Owner: Ruth Abernathy, open. Tomasz will write the methods paragraph. Owner: Tomasz Wrona, due: December 5th. Jamie will send a draft abstract. Owner: Jamie Park, due: January 10th.",
+  "deadlines",
+  "December 9th, December 12th, December 5th, January 20th, January 10th",
+  "open_questions",
+  "The dip at week 6 in the control plots needs further investigation. The calibration log needs to be checked.",
+  "feedback",
+  "Ruth wants error bars and individual plots for Jamie's respiration data. Tomasz suggests a sterilized soil control experiment. Ruth wants a paragraph from Tomasz for the sequencing part.",
+  "ideas",
+  "Tomasz suggests adding a sterilized soil control. Jamie is considering normalizing by dry mass.",
+  "papers",
+  "None"
+ ],
+ "decisions": [
+  {
+   "text": "Noor will redo the extractions this week.",
+   "line": 10
+  },
+  {
+   "text": "The cutoff will not be lowered.",
+   "line": 9
+  },
+  {
+   "text": "Jamie will normalize by dry mass.",
+   "line": 18
+  }
+ ],
+ "action_items": [
+  {
+   "owner": "Noor Haddad",
+   "task": "redo the extractions this week",
+   "due": "this week",
+   "line": 10
+  },
+  {
+   "owner": "Jamie Park",
+   "task": "redo the normalization by dry mass",
+   "due": "Wednesday",
+   "line": 18
+  },
+  {
+   "owner": "Ruth Abernathy",
+   "task": "ask the core manager",
+   "due": "",
+   "line": 13
+  },
+  {
+   "owner": "Tomasz Wrona",
+   "task": "write the methods paragraph for the sequencing part",
+   "due": "December 5th",
+   "line": 29
+  },
+  {
+   "owner": "Jamie Park",
+   "task": "send a draft abstract",
+   "due": "January 10th",
+   "line": 34
+  }
+ ],
+ "deadlines": [
+  {
+   "what": "core's next submission deadline",
+   "when": "December 9th",
+   "line": 10
+  },
+  {
+   "what": "foundation report",
+   "when": "December 12th",
+   "line": 28
+  },
+  {
+   "what": "draft abstract",
+   "when": "January 10th",
+   "line": 34
+  },
+  {
+   "what": "abstracts close",
+   "when": "January 20th",
+   "line": 30
+  }
+ ],
+ "open_questions": [
+  {
+   "text": "The dip at week 6 in the control plots needs further investigation.",
+   "line": 22
+  },
+  {
+   "text": "The calibration log needs to be checked.",
+   "line": 23
+  }
+ ],
+ "feedback": [
+  {
+   "text": "Ruth wants error bars and individual plots for Jamie’s respiration data.",
+   "line": 16
+  },
+  {
+   "text": "Tomasz suggests adding a sterilized soil control experiment.",
+   "line": 19
+  },
+  {
+   "text": "Ruth wants a paragraph from Tomasz for the sequencing part.",
+   "line": 29
+  }
+ ],
+ "ideas": [
+  {
+   "text": "Tomasz suggests adding a sterilized soil control.",
+   "line": 19
+  },
+  {
+   "text": "Jamie is considering normalizing by dry mass.",
+   "line": 18
+  }
+ ],
+ "papers": [
+  {
+   "text": "Halvorsen",
+   "line": 20
+  }
+ ]
+}
