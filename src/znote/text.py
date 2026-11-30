@@ -27,8 +27,9 @@ ZOOM_URL = re.compile(rf"https?://{_ZOOM_HOSTS}(?:/{_URL_TAIL})?", re.I)
 ZOOM_MEETING = re.compile(rf"https?://{_ZOOM_HOSTS}/(?:j|w|s|wc/join|wc|my)/([A-Za-z0-9._\-]+)({_URL_TAIL})", re.I)
 # Outlook "Safe Links" wraps every address in mail and invites. The real one is in ?url=.
 SAFELINK = re.compile(rf"https?://[a-z0-9.-]*safelinks\.protection\.outlook\.com/{_URL_TAIL}", re.I)
-# Any other link with "zoom" in it: a join link inside some other wrapper or encoding.
-_WRAPPED_ZOOM = re.compile(rf"(?i)\bhttps?://[^\s\"'<>\])]*zoom{_URL_TAIL}")
+# Any other link with a Zoom domain inside it: a join link in some other wrapper or encoding.
+# (Not every link with the word in it. "napari.org/howtos/zoom.html" is not a meeting.)
+_WRAPPED_ZOOM = re.compile(rf"(?i)\bhttps?://[^\s\"'<>\])]*zoom(?:gov)?(?:\.|%2E)(?:us|com){_URL_TAIL}")
 # A Zoom link written without "https://", such as zoom.us/my/someone.
 _BARE_ZOOM = re.compile(rf"(?i)(?<![\w@/.]){_ZOOM_HOSTS}/(?:j|w|s|wc|my)/{_URL_TAIL}")
 OTHER_JOIN = re.compile(
@@ -37,17 +38,35 @@ OTHER_JOIN = re.compile(
     re.I,
 )
 # Zoom's "one tap mobile" dial strings: +13125550100,,91234567890#,,,,*424242#
-_DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d,#*]*(?:,,|[#*]))(?:[,#*]+\d*)+")
+_DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d,#*]*(?:,,|#))(?:[,#*]+\d*)+")  # needs ",," or "#": "30000*384" is arithmetic
 _QUOTE = r"([\"'(\[]?)"
 # The value: everything inside quotes when it is quoted, else the next word.
 # An unquoted value runs to the next space and may hold dots ("abc.def"), but not the sentence's own last mark.
-_VALUE = r"((?<=\")[^\"\n]{1,60}(?=\")|(?<=')[^'\n]{1,60}(?=')|[^\s\"')\]]*[^\s.,;:!?\"')\]])"
+# Digits said in groups ("424 242") and digits said as words ("four two four two") are one value.
+_DIGIT_WORDS = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
+_VALUE = (
+    r"((?<=\")[^\"\n]{1,60}(?=\")|(?<=')[^'\n]{1,60}(?=')"
+    r"|\d{2,5}(?:[ -]\d{2,5}){1,3}(?!\w)"
+    rf"|{_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])"
+    r"|[^\s\"')\]]*[^\s.,;:!?\"')\]])"
+)
+# After "the passcode is": words that say something about the passcode and are not the passcode.
+_NOT_A_VALUE = frozenset(
+    "a an the on in at for to of with by from as not no yes required optional needed necessary down up wrong right correct incorrect different "
+    "same set shared sent posted there here available missing expired invalid valid still also only now being going protected stored kept "
+    "written listed that this it what where which how why changed reset working broken empty blank unknown known fine ok okay good bad weak "
+    "strong too very so just always never usually probably really your my our their his her its something anything everything back enabled "
+    "disabled off pinned saved hidden visible public private secret safe unsafe long short new old".split()
+)
+_SAYS_ABOUT = re.compile(r"(?i)\b(?:is|was|are|will be)\s*$")
 _ALREADY = re.compile(r"\[?(?:removed|number removed|join link removed|dial-in removed)")
+_EM = r"[*_`~]{0,3}"  # Markdown emphasis marks around a label or a value: **Passcode:** x, Passcode: `x`
+_WORD = r"(?<![A-Za-z0-9])(pass\s?code|password)(?![A-Za-z0-9])"
 # "passcode 424242": the next word, if it holds a digit.
-_PASSCODE_NEXT = re.compile(rf"(?i)\b(pass\s?code|password)\b(\s+){_QUOTE}{_VALUE}")
-# "passcode is X", "Passcode: X", "the passcode for next week is X", "passcode will be X": any X.
+_PASSCODE_NEXT = re.compile(rf"(?i){_WORD}({_EM}\s+{_EM}){_QUOTE}{_VALUE}")
+# "passcode is X", "Passcode: X", "**Passcode:** X", "| Passcode | X |", "the passcode for next week is X": any X.
 _PASSCODE_STATED = re.compile(
-    rf"(?i)\b(pass\s?code|password)\b((?:(?!\[removed\])[^.\n]){{0,40}}?(?:\b(?:is|was|are|will be)\b\s*:?|[:=\u2014\u2013]|\s-\s)\s*){_QUOTE}{_VALUE}"
+    rf"(?i){_WORD}({_EM}(?:(?!\[removed\])[^.\n]){{0,40}}?(?:\b(?:is|was|are|will be)\b\s*:?|[:=|\u2014\u2013]|\s-\s){_EM}\s*{_EM}){_QUOTE}{_VALUE}"
 )
 _PWD_PARAM = re.compile(r"(?i)\bpwd=[A-Za-z0-9._\-]+")
 _MEETING_ID = re.compile(r"(?i)\b(meeting\s*id)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{7,13}\d")
@@ -58,7 +77,8 @@ _GROUPED_ID = re.compile(r"(?<![\w.])\d{3}[ -]\d{3,4}[ -]\d{3,4}(?!\w|\.\d|[ -]\
 _PLAIN_ID = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{9,11}(?!\w|\.\d)")
 _SCHEME = re.compile(r"(?i)\b[a-z][a-z0-9+.\-]{0,30}:/+")
 _ODD_SPACE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
-_INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")  # zero-width and text-direction marks
+# Zero-width spaces and text-direction marks. The joiners that Persian, Hindi and emoji need (U+200C, U+200D) stay.
+_INVISIBLE = re.compile(r"[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 
 
 def unwrap_links(text: str) -> str:
@@ -78,6 +98,8 @@ def _mask(match: re.Match, *, needs_digit: bool) -> str:
         return match.group(0)  # already redacted
     if needs_digit and not (len(value) >= 4 and any(ch.isdigit() for ch in value)):
         return match.group(0)  # "password policy": not a passcode
+    if not quote and value.lower() in _NOT_A_VALUE and _SAYS_ABOUT.search(joiner):
+        return match.group(0)  # "the password is on the wiki", "the passcode is optional"
     return f"{word}{joiner}[removed" if quote == "[" else f"{word}{joiner}{quote}[removed]"  # never "[[removed]]", a wikilink
 
 
@@ -173,7 +195,19 @@ def printable(text: str) -> str:
 
 def shell_word(text: str) -> str:
     """One argument for a command the user may copy and run: quoted, so the shell reads nothing into it."""
-    return shlex.quote(printable(text))
+    if text.isprintable():
+        return shlex.quote(text)
+
+    def spell(ch: str) -> str:
+        code = ord(ch)
+        if ch.isprintable() and ch not in "\\'":
+            return ch
+        if 0xDC80 <= code <= 0xDCFF:  # a byte of the file name that is not valid text
+            return f"\\x{code - 0xDC00:02x}"
+        return f"\\x{code:02x}" if code < 0x80 else f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}"
+
+    # A name with a line break or another control character, spelled the way bash and zsh read it back.
+    return "$'" + "".join(spell(ch) for ch in text) + "'"
 
 
 def atomic_write(path: Path, text: str, mode: int | None = None) -> None:

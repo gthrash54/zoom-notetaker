@@ -53,7 +53,7 @@ After a successful sign-in:
 znote upcoming --all
 ```
 
-lists the recurring meetings you accepted. It joins nothing, records nothing and writes no notes. It also prints which of the fields that can hold a Zoom link came back filled, which tells you whether the link is visible with this permission.
+lists each recurring series you accepted, once. It joins nothing, records nothing and writes no notes. For followed meetings it says where a Zoom link was found, or that none is visible. With at least one meeting in the window it also prints which of the fields that can hold a link came back filled.
 
 If the browser route is blocked, `znote auth login --device` prints a short code to type at a Microsoft page instead. That route needs the app's "Allow public client flows" setting set to Yes (Authentication, Advanced settings). Microsoft recommends that organizations block it, and many do.
 
@@ -75,7 +75,7 @@ znote works without seeing the link, because it matches files to meetings by tim
 ## What is stored, and how to undo it
 
 - One refresh token, in `~/.local/state/znote/graph_token.json`, readable only by you. Microsoft issues a new one each time it is used. Unused, it lasts 90 days. Your organization can make it end sooner (a sign-in frequency rule, a password change), and then you run `znote auth login` again.
-- No password. For the meetings on your allowlist, and only those, znote's state folder holds the title, time, organizer, your response, Outlook's IDs for the meeting and its series, and the name of the field that held the Zoom link (not the link). Your notes carry the title, time and organizer.
+- No password. For the meetings on your allowlist, and only those, znote's state folder holds the title, time, organizer, whether you accepted, an ID built from Outlook's series ID and the original start time, and the name of the field that held the Zoom link (not the link). Your notes carry the title, time and organizer.
 - To end the access: `znote auth logout` deletes the saved token from this computer. Then delete the app registration in the Entra admin center (App registrations, your app, Overview, Delete). Deleting the registration is what ends the access on Microsoft's side. If IT registered the app for you, ask them to delete it. Your notes and znote's state folder (`~/.local/state/znote`) stay until you delete them.
 
 ## Note for your IT desk

@@ -54,7 +54,7 @@ quiet_seconds = 30                    # a note you changed this recently is left
 backend = "voxtype"    # local speech to text. "command" uses your own program. "none" turns it off.
 # With backend = "command": any local program that reads a 16 kHz mono WAV and prints the words.
 # command = ["whisper-cli", "-m", "/path/to/ggml-medium.en.bin", "-nt", "-np", "-f", "{wav}"]
-chunk_seconds = 60     # audio is cut at pauses about this often (20 to 1800), which sets how fine the times are
+chunk_seconds = 60     # audio is cut at pauses about this often (10 to 1800), which sets how fine the times are
 
 [terms]
 # Words speech to text gets wrong in your field, and how they should read. Used for the

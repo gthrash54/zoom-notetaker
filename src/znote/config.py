@@ -188,7 +188,7 @@ def _series(raw: dict, index: int) -> Series:
 def _terms(table: dict) -> tuple[tuple[str, str], ...]:
     """The [terms] table: "what speech to text writes" = "what was meant"."""
     for heard, actual in table.items():
-        if not isinstance(actual, str) or not actual.strip() or not heard.strip():
+        if not isinstance(actual, str) or not heard.strip():  # an empty replacement is fine: it removes a filler word
             raise ConfigError(f'[terms] {heard!r} must be text in quotes, for example "Kilo sort" = "Kilosort" (got {actual!r}).')
     return tuple((heard, actual) for heard, actual in table.items())
 
@@ -198,9 +198,9 @@ VOXTYPE_COMMAND = ("voxtype", "--quiet", "transcribe", "--engine", "whisper", "{
 
 def _whisper_command(whisper: dict) -> tuple[str, ...]:
     """The speech-to-text command. `backend = "command"` lets you name any local program."""
+    command = tuple(_get(whisper, "whisper", "command", list, []))  # type: ignore[arg-type]  # checked whichever backend is on
     if str(whisper.get("backend", "voxtype")) != "command":
         return VOXTYPE_COMMAND
-    command = tuple(_get(whisper, "whisper", "command", list, []))  # type: ignore[arg-type]
     if not command or not any("{wav}" in part for part in command):
         raise ConfigError('[whisper] backend = "command" needs command = ["program", ..., "{wav}"].')
     return command
@@ -266,7 +266,7 @@ def load(path: Path | None = None) -> Config:
         calendar_source=_choice(str(_get(cal, "calendar", "source", str, "graph")), ("graph", "fixture"), "[calendar] source"),
         calendar_fixture=_path(fixture, base) if fixture else None,
         lookback_days=number(cal, "calendar", "lookback_days", 14, 0, 366),
-        lookahead_days=number(cal, "calendar", "lookahead_days", 14, 1, 366),
+        lookahead_days=number(cal, "calendar", "lookahead_days", 14, 0, 366),
         refresh_minutes=number(cal, "calendar", "refresh_minutes", 30, 0, 10080),
         follow_tentative=bool(_get(cal, "calendar", "follow_tentative", bool, False)),
         notes_for_declined=bool(_get(cal, "calendar", "notes_for_declined", bool, False)),
@@ -291,7 +291,7 @@ def load(path: Path | None = None) -> Config:
         quiet_seconds=number(notes, "notes", "quiet_seconds", 30, 0, 86400),
         whisper_backend=_choice(str(_get(whisper, "whisper", "backend", str, "voxtype")), ("voxtype", "command", "none"), "[whisper] backend"),
         whisper_command=_whisper_command(whisper),
-        whisper_chunk_seconds=number(whisper, "whisper", "chunk_seconds", 60, 20, 1800),
+        whisper_chunk_seconds=number(whisper, "whisper", "chunk_seconds", 60, 10, 1800),
         terms=_terms(_section(data, "terms")),
         summary_backend=_choice(str(_get(summary, "summary", "backend", str, "ollama")), ("ollama", "none"), "[summary] backend"),
         summary_url=summary_url,
@@ -303,6 +303,7 @@ def load(path: Path | None = None) -> Config:
 
 # ---- small, comment-preserving edits ----------------------------------------------------------
 
+_SERIES_HEADER = re.compile(r"^\s*\[\[\s*series\s*\]\]\s*(#.*)?$")
 _TABLE_HEADER = re.compile(r"^\s*\[\[?[^\[\]=]+\]\]?\s*(#.*)?$")
 
 
@@ -310,7 +311,7 @@ def _series_blocks(lines: list[str]) -> list[tuple[int, int]]:
     """Line ranges (start, end) of each [[series]] table."""
     blocks = []
     for start, line in enumerate(lines):
-        if line.strip().split("#")[0].strip() != "[[series]]":
+        if not _SERIES_HEADER.match(line):
             continue
         end = len(lines)
         for j in range(start + 1, len(lines)):
@@ -332,16 +333,24 @@ def _find_block(lines: list[str], name: str) -> tuple[int, int]:
     raise ConfigError(f"No [[series]] named {name!r} in the config file.")
 
 
-def _save_checked(path: Path, lines: list[str]) -> None:
+def _save_checked(path: Path, lines: list[str], expected: dict) -> None:
+    """Save the edited lines, but only if the file then reads exactly as `expected`.
+
+    The edits are made line by line so your comments survive. A line editor can be fooled by
+    unusual TOML (a multi-line text that happens to hold "enabled = true"), so the result is
+    read back and compared before anything is written.
+    """
     text = "\n".join(lines) + "\n"
     try:
-        tomllib.loads(text)
+        after = tomllib.loads(text)
     except tomllib.TOMLDecodeError as err:
         raise ConfigError(f"Refusing to save: the edit would break {path} ({err}).") from err
+    if after != expected:
+        raise ConfigError(f"znote could not make this change safely in {path}. Nothing was saved. Edit that entry by hand.")
     atomic_write(path.resolve(), text)  # through a symlink, so a config kept in a dotfiles folder stays linked
 
 
-_ONE_VALUE = re.compile(r"""^\s*[A-Za-z0-9_\-]+\s*=\s*(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^#"']*?)(\s*#.*)?$""")
+_ONE_VALUE = re.compile(r"""^\s*["']?[A-Za-z0-9_\-]+["']?\s*=\s*(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^#"']*?)(\s*#.*)?$""")
 
 
 def _trailing_comment(line: str) -> str:
@@ -358,25 +367,32 @@ def set_series_key(path: Path, name: str, key: str, value: str | bool) -> None:
     lines = path.read_text(encoding="utf-8").split("\n")
     if lines and lines[-1] == "":
         lines.pop()
+    expected = tomllib.loads("\n".join(lines) + "\n")
+    for entry in expected.get("series", []):
+        if str(entry.get("name", "")).strip().casefold() == name.strip().casefold():
+            entry[key] = value
     start, end = _find_block(lines, name)
     rendered = f"{key} = {json.dumps(value, ensure_ascii=False)}"  # JSON strings and booleans are valid TOML
     for i in range(start + 1, end):
-        if re.match(rf"^\s*{re.escape(key)}\s*=", lines[i]):
+        if re.match(rf"""^\s*["']?{re.escape(key)}["']?\s*=""", lines[i]):
             lines[i] = rendered + _trailing_comment(lines[i])
             break
     else:
         last = max(i for i in range(start, end) if lines[i].strip())  # after the last filled line
         lines.insert(last + 1, rendered)
-    _save_checked(path, lines)
+    _save_checked(path, lines, expected)
 
 
 def append_series(path: Path, series: Series) -> None:
     """Add a [[series]] table at the end of the config file."""
     lines = path.read_text(encoding="utf-8").rstrip("\n").split("\n")
+    expected = tomllib.loads("\n".join(lines) + "\n")
+    added = {key: getattr(series, key) for key in ("name", "organizer", "subject", "series_id", "who", "topic", "project", "kind") if getattr(series, key)}
+    expected.setdefault("series", []).append({**added, "enabled": series.enabled})
     block = ["", "[[series]]"]
     for key in ("name", "organizer", "subject", "series_id", "who", "topic", "project", "kind"):
         value = getattr(series, key)
         if value:
             block.append(f"{key} = {json.dumps(value, ensure_ascii=False)}")
     block.append(f"enabled = {json.dumps(series.enabled)}")
-    _save_checked(path, lines + block)
+    _save_checked(path, lines + block, expected)

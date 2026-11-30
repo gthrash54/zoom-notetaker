@@ -302,7 +302,23 @@ _SOMEONE_ELSE = re.compile(r"(?i)\b(?:you|he|she|they)\s+(?:will|can|could|shoul
 _NAMED_DOER = re.compile(rf"\b([A-Z][a-z]+)(?:\s+and\s+\w+)?\s+{_DOES}\b")
 # The same without the bare "to", so "ask Priya to send it" does not count as Priya being the doer of the asking.
 _OTHER_NAMED = re.compile(r"\b([A-Z][a-z]+)\s+(?:will|can|could|should|would|shall|must|is going to|needs? to|has to)\b")
-_NOT_A_NAME = {"I", "We", "You", "It", "That", "This", "He", "She", "They", "There", "What", "Who", "Which", "Someone", "Somebody", "Everyone", "Nobody", "Yes", "No", "Okay", "So", "And", "But", "Then", "Maybe", "Please"}
+_NOT_A_NAME = {
+    "I", "We", "You", "It", "That", "This", "He", "She", "They", "There", "What", "Who", "Which", "Someone", "Somebody", "Everyone", "Nobody",
+    "Yes", "No", "Okay", "So", "And", "But", "Then", "Maybe", "Please", "Well", "Right", "Alright", "Sure", "Great", "Good", "Thanks", "Also",
+    "Now", "Actually", "Anyway", "First", "Second", "Third", "Finally", "Again", "Look", "Listen", "Folks", "Team", "Guys", "All", "Oh", "Um",
+    "Uh", "Yeah", "Yep", "Sorry", "Honestly", "Basically", "Meanwhile", "Otherwise", "However", "Still", "Next", "Lastly", "Hey", "Hi", "Hello",
+    "True", "Fine", "Cool", "Perfect", "Exactly", "Agreed", "Correct", "Separately", "Quick", "Quickly", "Personally", "Ideally", "Generally",
+    "Typically", "Remember", "Note", "Ok", "Today", "Tomorrow", "Tonight", "Later", "Here", "If", "When", "For", "On", "In", "At", "To",
+}
+# "you don't need to redo it", "no need to book the room": the opposite of a task
+_NO_NEED = re.compile(r"(?i)\b(?:do(?:es)?n['\u2019]?t|do(?:es)? not|never)\s+(?:need|have)\s+to\b|\bno need\b|\bneedn['\u2019]t\b|\bnot necessary\b|\bdon['\u2019]t bother\b|\bnever ?mind\b")
+_CALLS = r"\s*(?:(?:okay|ok|so|hey|hi|and|well|right|alright|thanks|thank you|good|great)\s*[,.]?\s+)?([A-Z][a-z]+)\s*,"
+
+
+def _calls_someone_else(text: str, me_names: tuple[str, ...]) -> bool:
+    """True for "Marcus, can you send it?": the remark opens by calling a person who is not you."""
+    called = re.match(_CALLS, text)
+    return bool(called) and called.group(1) not in _NOT_A_NAME and not _is_me(called.group(1), me_names)
 _MONTH_OF_MAY = re.compile(r"\b(?:in|by|until|before|after|of|early|late|mid|next|this|since)\s+May\b|\bMay\s+\d|\bMay\s+(?:first|second|third|\w+th)\b")
 _COMMITS = re.compile(r"\b(?:I(?:'ll| will| can| could|'m going to| am going to)|we(?:'ll| will)|let me)\b")
 _TAKES_IT = re.compile(r"\bI(?:'ll| will| can)\s+(?:take|do|handle|get|grab|cover|send|drop|run|write|fix|check)\s+(?:it|that|them|those|this|care of)\b", re.I)
@@ -337,7 +353,7 @@ def names_as_doer(sentence: str, me_names: tuple[str, ...]) -> bool:
             rf"{name}(?:\s+and\s+\w+)?\s+{_DOES}\b{_NOT}",
             rf"\b(?:can|could|will|would|should)\s+{name}\b",
             rf"\b(?:ask(?:ed|ing)?|tell|told)\s+{name}\s+to\b",
-            rf"\b(?:have|let|get)\s+{name}\s+(?!whether\b|if\b|about\b|know\b|see\b)[a-z]+",
+            rf"\b(?:have|let|get)\s+{name}\s+(?!(?:whether|if|about|know|see|the|a|an|his|her|their|my|our|your|some|any|that|this|access|into|in|on|out)\b)[a-z]+",
             rf"\b(?:assign(?:ed)?(?:\s+\w+){{0,3}}?\s+to|up to|over to)\s+{name}\b",
         )
         if any(re.search(pattern, sentence, re.I) for pattern in patterns):
@@ -394,6 +410,8 @@ def supports_me(index: int, claim: str, transcript: Transcript, me_names: tuple[
     """
     line = transcript.lines[index]
     sentence = best_sentence(line.text, claim)
+    if _NO_NEED.search(sentence):
+        return False  # "Jamie, you don't need to redo the figure"
     if line.speaker and _is_me(line.speaker, me_names):
         return not someone_else_does_it(sentence, me_names)
     if names_another_doer(sentence, me_names):
@@ -411,12 +429,10 @@ def addressed_to_me(index: int, claim: str, transcript: Transcript, me_names: tu
     """
     line = transcript.lines[index]
     sentence = best_sentence(line.text, claim)
-    if _COMMITS.search(sentence) or names_another_doer(sentence, me_names):
+    if _COMMITS.search(sentence) or _NO_NEED.search(sentence) or names_another_doer(sentence, me_names):
         return False
-    others = {word.lower() for name in transcript.speakers if not _is_me(name, me_names) for word in name.split()}
-    called = re.match(r"\s*([A-Z][a-z]+)\s*,", line.text)
-    if called and called.group(1).lower() in others:
-        return False  # "Jaime, your training expired": said to Jaime
+    if _calls_someone_else(line.text, me_names) or _calls_someone_else(sentence, me_names):
+        return False  # "Jaime, your training expired", "Marcus, can you send it?": said to someone else
     if not (_ASKS.search(sentence) or _IMPERATIVE.match(sentence)):
         return False
     if not transcript.has_speakers:

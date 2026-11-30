@@ -369,7 +369,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("assign", help="attach a file or folder to a meeting by hand. It replaces what the meeting was built from")
     p.add_argument("file")
     p.add_argument("id")
-    p.add_argument("--add", action="store_true", help="use it together with what the meeting already has (a recording in two parts)")
+    p.add_argument("--add", action="store_true", help="use it together with what the meeting already has (a second part of the same kind)")
     p.set_defaults(func=cmd_assign)
 
     p = sub.add_parser("summarize", help="retry pending summaries, or redo the summary of one meeting")

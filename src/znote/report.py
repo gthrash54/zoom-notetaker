@@ -170,7 +170,8 @@ def status(
     other = [text for key, text in problems.items() if not key.startswith(("note:", "calendar"))]
     recent = timedelta(days=14)  # older leftovers are not listed forever
     empty = [item for item in empty or [] if now - from_iso(item["first_seen_utc"]) <= recent]
-    unmatched = [item for item in unmatched or [] if now - from_iso(item["first_seen_utc"]) <= recent]
+    unmatched = [item for item in unmatched or [] if item["origin"] == "inbox" and now - from_iso(item["first_seen_utc"]) <= recent]
+    ambiguous = [item for item in ambiguous if now - from_iso(item["first_seen_utc"]) <= recent]
     if ambiguous or unsupported or other or empty or unmatched:
         out += ["", "NEEDS YOU"]
     out += [f"  {text}" for text in other]
@@ -179,7 +180,7 @@ def status(
         names = [_meeting(cfg, by_short[short]) if short in by_short else short for short in ids]
         # The command is quoted for the shell, so a file name can never be read as part of the command.
         if len(ids) == 1:
-            out.append(f"  This {item['kind']} probably belongs to {names[0]}. Its name gives no start time, so znote did not file it by itself:")
+            out.append(f"  This {item['kind']} may belong to {names[0]}. Its name and time do not settle it, so znote did not file it:")
             out.append(f"    {printable(item['path'])}")
             out.append(f"    If that is right: znote assign {shell_word(item['path'])} {ids[0]}")
         else:

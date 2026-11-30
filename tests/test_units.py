@@ -297,19 +297,28 @@ def test_drop_folders_match_and_weak_hints_ask_first() -> None:
     assert choose(_found(), [LAB], demo.CHICAGO, lambda: None)[0] == "unmatched"  # no time information at all
 
 
-def test_a_loose_transcript_is_placed_by_its_length_or_not_at_all() -> None:
-    """A loose transcript only says when it was saved. Its length tells when the meeting started."""
+def test_a_loose_transcript_is_offered_for_a_meeting_and_never_filed_by_itself() -> None:
+    """A loose transcript only says when it was saved. That can be long after its meeting, so it is a hint."""
     journal = _slot("c", "2026-12-02 12:00", 60)
-    saved = demo.local("2026-12-02 13:05").astimezone(UTC)  # saved five minutes after the meeting
-    assert choose(_found(saved=saved), [LAB, ONE, journal], demo.CHICAGO, lambda: 58 * 60.0) == ("matched", [journal])
-    assert choose(_found(saved=saved), [LAB, ONE, journal], demo.CHICAGO, lambda: None) == ("ambiguous", [journal])  # no times in it: you confirm
-    late = demo.local("2026-12-02 13:25").astimezone(UTC)  # 25 minutes after, no times in it: more likely another call
-    assert choose(_found(saved=late), [journal], demo.CHICAGO, lambda: None)[0] == "unmatched"
-    # You were in another call from 10:30 to 11:05 and saved its transcript. A followed meeting began at 11:00.
-    eleven = _slot("d", "2026-12-02 11:00", 30)
-    other_call = demo.local("2026-12-02 11:05").astimezone(UTC)
-    assert choose(_found(saved=other_call), [eleven], demo.CHICAGO, lambda: 35 * 60.0)[0] == "unmatched"
-    assert choose(_found(saved=other_call), [eleven], demo.CHICAGO, lambda: None) == ("ambiguous", [eleven])  # never filed without you
+
+    def never_measured() -> float:
+        raise AssertionError("the length of the file plays no part")
+
+    for saved in ("2026-12-02 12:40", "2026-12-02 13:05", "2026-12-02 16:30"):  # during, right after, hours after
+        found = _found(saved=demo.local(saved).astimezone(UTC))
+        assert choose(found, [LAB, ONE, journal], demo.CHICAGO, never_measured) == ("ambiguous", [journal])
+    for saved in ("2026-12-02 11:30", "2026-12-02 19:30"):  # before it began, and the same evening
+        assert choose(_found(saved=demo.local(saved).astimezone(UTC)), [journal], demo.CHICAGO, never_measured)[0] == "unmatched"
+
+
+def test_a_recording_far_from_every_meeting_is_not_measured() -> None:
+    """Reading a recording's length runs ffprobe. Old recordings must not cost that on every pass."""
+
+    def never_measured() -> float:
+        raise AssertionError("no meeting is near, so there is nothing to measure for")
+
+    found = _found(kind="audio", started=demo.local("2026-11-28 14:00").astimezone(UTC))
+    assert choose(found, [LAB, ONE], demo.CHICAGO, never_measured) == ("unmatched", [])
 
 
 def test_scanning_the_zoom_folder_and_the_inbox(root: Path, cfg: config_module.Config) -> None:

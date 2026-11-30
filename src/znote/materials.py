@@ -8,7 +8,8 @@ Material is a host-authorized recording, a transcript or a summary. znote looks 
 Matching never uses the meeting title or the Zoom link, because several meetings can share
 both. It uses time: when the material starts compared with when each followed meeting runs.
 If two meetings fit about equally well, or a file carries only a date or only the time it was
-saved, nothing is filed and the file waits for `znote assign`.
+saved, or a recording just misses a meeting znote is waiting for, nothing is filed and the file
+waits for `znote assign`.
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ PARTIAL_EXT = {".zoom", ".tmp", ".part", ".crdownload", ".download"}
 RANK = {"transcript": 3, "audio": 2, "summary": 1}
 
 EARLY = timedelta(minutes=15)  # a recording may start this long before the meeting is scheduled to
+LATE_SAVE = timedelta(hours=6)
+NEAR = timedelta(minutes=30)  # a recording this close to a waiting meeting, but outside the rule, is offered for it  # a loose transcript saved up to this long after a meeting is offered for it
 MIN_OVERLAP = 300.0  # seconds a recording must share with the scheduled time (or half its length, if shorter)
 
 _ZOOM_FOLDER = re.compile(r"^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.(\d{2})\b")
@@ -54,6 +57,7 @@ class Found:
     saved: datetime | None  # UTC time a loose Zoom file was written, when its name has no time
     short: str  # occurrence id from an inbox drop folder name, else ""
     fingerprint: str  # changes when the files change
+    members: tuple[Path, ...] = ()  # for a download of several loose files: all of them, whichever one names it
 
 
 @dataclass(frozen=True)
@@ -117,9 +121,9 @@ def _has_words(path: Path) -> bool:
     from .transcript import parse_transcript  # imported here: transcript.py does not need this module
 
     try:
-        if path.stat().st_size > 1_000_000:
-            return True
-        return bool(parse_transcript(path.read_text(encoding="utf-8", errors="replace"), path.name).lines)
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            sample = handle.read(2_000_000)  # enough to tell, however large the file is
+        return bool(parse_transcript(sample, path.name).lines)
     except OSError:
         return False
 
@@ -159,7 +163,7 @@ def _fingerprint(files: tuple[Path, ...]) -> str:
     return digest.hexdigest()[:20]
 
 
-def _settled(files: list[Path], now: datetime, settle_seconds: int) -> bool:
+def settled(files: list[Path], now: datetime, settle_seconds: int) -> bool:
     """True when nothing in the group changed in the last `settle_seconds`."""
     if not files:
         return False
@@ -168,7 +172,8 @@ def _settled(files: list[Path], now: datetime, settle_seconds: int) -> bool:
 
 
 def _build(
-    path: Path, origin: str, files: list[Path], started: datetime | None, day: date | None, short: str, saved: datetime | None = None
+    path: Path, origin: str, files: list[Path], started: datetime | None, day: date | None, short: str, saved: datetime | None = None,
+    members: tuple[Path, ...] = (),
 ) -> Found | None:
     """Pick the best input from a group of files. None when the group has nothing usable."""
     kinds: dict[str, list[Path]] = {}
@@ -180,13 +185,15 @@ def _build(
     if transcripts:
         kind, chosen = "transcript", (transcripts[0],)
         unused = "Audio or video was also present and was not needed." if audio else ""
+        if len(transcripts) > 1:  # two formats of the same words, usually. Said, so a second part is not lost quietly.
+            unused = f"{unused} {len(transcripts) - 1} more transcript file(s) in the same place were not used.".strip()
     elif audio:
         kind, chosen, unused = "audio", tuple(audio), ""
     elif summaries:
         kind, chosen, summaries, unused = "summary", summaries, (), ""
     else:
         return None
-    return Found(path, origin, kind, chosen, summaries, unused, started, day, saved, short, _fingerprint(chosen + summaries))
+    return Found(path, origin, kind, chosen, summaries, unused, started, day, saved, short, _fingerprint(chosen + summaries), members)
 
 
 def _folder_time(stamp: re.Match, tz: ZoneInfo | None) -> datetime | None:
@@ -218,7 +225,7 @@ def scan_zoom_folder(root: Path, tz: ZoneInfo | None, now: datetime, settle_seco
             if entry.is_file() and classify(entry) == "transcript":
                 # "Save transcript" may write a text file straight into this folder. Its name carries
                 # no meeting time, so the time it was saved stands in for the end of the meeting.
-                if _settled([entry], now, settle_seconds):
+                if settled([entry], now, settle_seconds):
                     started, day = _time_from_name(entry.name, tz)
                     saved = None if started or day else datetime.fromtimestamp(entry.stat().st_mtime, timezone.utc)
                     item = _build(entry, "zoom_folder", [entry], started, day, "", saved)
@@ -233,7 +240,7 @@ def scan_zoom_folder(root: Path, tz: ZoneInfo | None, now: datetime, settle_seco
             if any(classify(p) == "partial" for p in files):
                 continue  # Zoom is still converting the recording
             usable = [p for p in files if classify(p) in ("transcript", "audio", "video", "summary")]
-            if not _settled(usable, now, settle_seconds):
+            if not settled(usable, now, settle_seconds):
                 continue
             item = _build(entry, "zoom_folder", usable, started, None, "")
             if item:
@@ -292,7 +299,7 @@ def scan_inbox(roots: list[Path], tz: ZoneInfo, now: datetime, settle_seconds: i
         for files in loose.values():
             try:
                 started, day = _time_from_name(files[0].name, tz)
-                item = _ready(files[0], files, started, day, "", now, settle_seconds)
+                item = _ready(files[0], files, started, day, "", now, settle_seconds, members=tuple(files))
                 if item:
                     found.append(item)
             except OSError:
@@ -300,13 +307,15 @@ def scan_inbox(roots: list[Path], tz: ZoneInfo, now: datetime, settle_seconds: i
     return found
 
 
-def _ready(path: Path, files: list[Path], started: datetime | None, day: date | None, short: str, now: datetime, settle: int) -> Found | None:
+def _ready(
+    path: Path, files: list[Path], started: datetime | None, day: date | None, short: str, now: datetime, settle: int, members: tuple[Path, ...] = ()
+) -> Found | None:
     if any(classify(p) == "partial" for p in files):
         return None  # still downloading
     usable = [p for p in files if classify(p) in ("transcript", "audio", "video", "summary")]
-    if not _settled(usable, now, settle):
+    if not settled(usable, now, settle):
         return None
-    return _build(path, "inbox", usable, started, day, short)
+    return _build(path, "inbox", usable, started, day, short, members=members)
 
 
 def describe(path: Path, origin: str = "inbox") -> Found | None:
@@ -361,16 +370,12 @@ def choose(found: Found, slots: list[Slot], tz: ZoneInfo, duration: Callable[[],
         hits = [s for s in slots if s.short == found.short]
         return ("matched", hits) if hits else ("unmatched", [])
     if found.started is not None:
-        return _by_start(found.started, slots, duration())
+        return _by_start(found.started, slots, duration)
     if found.saved is not None:
-        # A loose transcript only tells us when it was saved, which is about when its meeting ended.
-        # If the transcript has times, its length gives the start, and the usual rule applies.
-        # If not, the save time alone is too weak: the fit is reported and you confirm it.
-        seconds = duration()
-        if seconds:
-            return _by_start(found.saved - timedelta(seconds=seconds), slots, seconds)
-        during = [s for s in slots if s.start <= found.saved <= s.end + EARLY]
-        return ("ambiguous", during) if during else ("unmatched", [])
+        # A loose transcript only says when it was saved. That is a hint and never a match: the
+        # save can come well after the meeting, and another call may have ended in between.
+        near = [s for s in slots if s.start - EARLY <= found.saved <= s.end + LATE_SAVE]
+        return ("ambiguous", near) if near else ("unmatched", [])
     if found.day is not None:
         # A date without a time is also too weak to file something on its own.
         same_day = [s for s in slots if s.start.astimezone(tz).date() == found.day]
@@ -378,9 +383,22 @@ def choose(found: Found, slots: list[Slot], tz: ZoneInfo, duration: Callable[[],
     return "unmatched", []
 
 
-def _by_start(started: datetime, slots: list[Slot], seconds: float | None) -> tuple[str, list[Slot]]:
-    """Match on a known start time (and length, when there is one)."""
+def near_miss(started: datetime, slots: list[Slot]) -> list[Slot]:
+    """Meetings a recording may belong to although it misses the rule: it began within half an hour of one.
+
+    A meeting that started late or ran over looks like this. So does an unrelated call, which
+    is why the answer is only offered to you and never filed.
+    """
+    near = [s for s in slots if s.start - NEAR <= started <= s.end + NEAR]
+    return sorted(near, key=lambda s: abs((started - s.start).total_seconds()))
+
+
+def _by_start(started: datetime, slots: list[Slot], duration: Callable[[], float | None]) -> tuple[str, list[Slot]]:
+    """Match on a known start time (and length, when it can be read)."""
     near = [s for s in slots if s.start - EARLY <= started < s.end]
+    if not near:
+        return "unmatched", []  # decided without measuring the file. Most recordings on disk end here.
+    seconds = duration()
     if seconds:
         near = [s for s in near if _overlap(started, seconds, s) >= min(MIN_OVERLAP, seconds / 2)]
     if len(near) <= 1:

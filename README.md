@@ -2,7 +2,7 @@
 
 A personal Zoom notetaker for research meetings. It runs on your own computer and costs nothing to run.
 
-znote follows the recurring meetings you pick from your Outlook calendar. When you have a recording or transcript of one, it writes one Markdown note per meeting into your Obsidian vault: decisions, your action items, deadlines, open questions, feedback on work that was shown, analyses people proposed, and papers that were named. Each item shows the transcript sentence it was checked against.
+znote follows the recurring meetings you pick from your Outlook calendar. When you have a recording or transcript of one, it writes one Markdown note per meeting into your Obsidian vault: decisions, your action items, deadlines, open questions, feedback on work that was shown, analyses people proposed, and papers that were named. Each item shows a sentence from the transcript line it was matched to.
 
 It is not a meeting bot. It never joins a meeting, never records audio or the screen, and never acts as your Zoom client. A calendar invite does not authorize recording. znote only reads files: from Zoom's own recording folder, where Zoom writes a recording or transcript only after the host allowed it, and from an inbox that you fill with what a host shared. It cannot check where a file came from. It takes a file in those folders as one you are allowed to have, and that is your responsibility.
 
@@ -12,7 +12,7 @@ Early. Read this before you rely on it.
 
 | Part | State |
 |---|---|
-| Whole workflow on synthetic data (`znote demo`, 232 tests) | Works |
+| Whole workflow on synthetic data (`znote demo`, 269 tests) | Works |
 | Local speech to text and local summaries | Work on the author's Linux machine (voxtype and Ollama) |
 | Outlook sign-in and calendar reading | **Experimental.** Written to Microsoft's documentation and tested against a fake server. Not yet run against a real tenant |
 | Reading real Zoom files | Recording folder names and file names match Zoom's current desktop app. The text format of Zoom's "Save transcript" file is not documented by Zoom and is untested |
@@ -43,9 +43,9 @@ The demo builds a sandbox with a made-up calendar, made-up recordings and a made
 
 ## Set up
 
-1. `znote init` writes `~/.config/znote/config.toml`. Set your vault path and the names transcripts use for you. An unknown setting name, or a value of the wrong kind, is reported and not ignored.
+1. `znote init` writes `~/.config/znote/config.toml`. Set your vault path and the names transcripts use for you. Unknown setting names and values of the wrong kind are reported, not ignored.
 2. Register the calendar app and put its two IDs in the config ([docs/microsoft-setup.md](docs/microsoft-setup.md)). Then `znote auth login`.
-3. `znote upcoming --all` lists the recurring meetings you accepted, with an ID each. It writes no notes and records nothing about your meetings.
+3. `znote upcoming --all` lists each recurring series you accepted once, with an ID. It writes no notes and records nothing about your meetings.
 4. `znote series add ID --kind lab_meeting` follows one. Kinds: `lab_meeting`, `journal_club`, `one_on_one`, `committee`, `general`.
 5. `znote doctor` checks the setup: the folders, the saved sign-in, the speech-to-text program and the model. It does not read the calendar or write a note. `znote run` does one pass. `znote auto on` runs a pass every 5 minutes.
 
@@ -61,31 +61,34 @@ The demo builds a sandbox with a made-up calendar, made-up recordings and a made
 | Run automatically | `znote auto on` |
 | See what each meeting is waiting for | `znote status` |
 | Turn it off | `znote auto off` |
-| Attach a file to a meeting by hand | `znote assign FILE ID` (replaces what the meeting had), `znote assign --add FILE ID` (a second part) |
+| Attach a file to a meeting by hand | `znote assign FILE ID` (replaces what the meeting had), `znote assign --add FILE ID` (a second part of the same kind) |
 | Redo one summary | `znote summarize ID` |
 | Sign out of Microsoft | `znote auth logout` |
 
 ## How it works
 
-**When you attend.** If the host lets you record to your computer or save the transcript, and you do, Zoom writes files into its recording folder (`~/Documents/Zoom`). znote waits until Zoom's conversion marker is gone and no file has changed for two minutes. It prefers a transcript over audio and transcribes audio locally when there is no transcript. A finished note says which input was used.
+**When you attend.** If the host lets you record to your computer or save the transcript, and you do, Zoom writes files into its recording folder (`~/Documents/Zoom`). znote waits until Zoom's conversion marker is gone and no file has changed for two minutes. It prefers a transcript over audio and transcribes audio locally when there is no transcript. Nothing is processed before the meeting's scheduled end, because a transcript saved halfway through is not the whole meeting. A finished note says which input was used.
 
 **When you miss a meeting.** After the meeting ends, the note says "Waiting for host material" and znote makes a folder for that meeting in its inbox (`~/Documents/Zoom Inbox`). When the host shares a transcript, a recording or a written summary, save it there. Once the file has been unchanged for two minutes, the next pass picks it up, also days later and after a restart. [docs/zoom-options.md](docs/zoom-options.md) lists what a host can switch on once for a recurring series.
 
-**Matching.** A file is matched to a meeting by time, never by title or Zoom link, because several meetings can share both. A recording fits a meeting when it starts between 15 minutes before the meeting and its scheduled end, and shares real time with it. A call you made after a followed meeting ended is not filed under that meeting. Four cases are not filed without you, and `znote status` lists them under "NEEDS YOU" with the command to run:
+**Matching.** A file is matched to a meeting by time, never by title or Zoom link, because several meetings can share both. A recording fits a meeting when it starts between 15 minutes before the meeting and its scheduled end and, when its length can be read, shares real time with it. A call you made after a followed meeting ended is not filed under that meeting. In these cases znote files nothing by itself, and `znote status` lists the file under "NEEDS YOU" with the command to run:
 
 - two meetings fit about equally well
 - the file name carries only a date
-- a loose transcript carries no start time and no time stamps (znote otherwise works out its start from when it was saved and how long it is)
+- a transcript lies loose in the recording folder, so only the time it was saved is known
 - a file in the inbox fits no followed meeting, for example because its name has no date at all
+- a recording began within 30 minutes of a meeting znote is still waiting for, but outside the rule above (a meeting that started late or ran over looks like this, and so does an unrelated call)
 
-A file saved in a meeting's own inbox folder goes to that meeting without a time check. So does a file you hand over with `znote assign FILE ID`. That replaces what the meeting was built from, and `--add` joins a second part instead. Matching trusts the calendar and the clock: if two back-to-back meetings really ran at each other's scheduled time, their notes are swapped until you assign the files, and a short unrelated call that started just before a followed meeting can be taken for it. Zoom names its folders in the computer's local time, so znote reads those names in this computer's time zone unless `[zoom] timezone` says otherwise.
+A file saved in a meeting's own inbox folder goes to that meeting without a time check. So does a file you hand over with `znote assign FILE ID`. That replaces what the meeting was built from, and `--add` joins a second part of the same kind instead. A folder is read as one recording: to assign one file out of a folder that holds several, move it out first, and znote says so if you try. When a recording moves from one meeting to another, the old note is cleaned first and the new note is written after that (it waits up to 30 minutes for a note you are still editing).
 
-**A finished note stays finished.** Once a note has its summary, znote does not build it again because a file was touched, moved or deleted. It is built again in three cases: something better arrives (a transcript for a note that came from audio, or either for a note that came from a written summary), you assign a file to it, or you ask with `znote summarize ID`. Your edits are kept in all three.
+Matching trusts the calendar and the clock. If two back-to-back meetings really ran at each other's scheduled time, their notes are swapped until you assign the files, and a short unrelated call that started just before a followed meeting can be taken for it. Zoom names its folders in the computer's local time, so znote reads those names in this computer's time zone unless `[zoom] timezone` says otherwise.
+
+**A finished note stays finished.** Once a note has its summary, znote does not build it again because a file was touched, moved or deleted, and it keeps the recording it was made from even if the calendar changes afterwards. It is built again in four cases: something better arrives (a transcript for a note that came from audio, or either for a note that came from a written summary), the file it was made from has grown (a transcript you saved again after a meeting ran over), you assign a file to it, or you ask with `znote summarize ID`. Your edits are kept in all four.
 
 **Summaries you can check.** The local model only proposes. znote then checks each item against the transcript:
 
 - An item needs a transcript line, or three lines in a row, whose words support it. Otherwise it is listed as "not verified", not as a decision or task.
-- A task is marked as yours only when the model names you and a sentence pattern agrees: you are the speaker of that line, or that sentence addresses you or says you will do it. Your name being mentioned nearby is not enough. Patterns can be fooled, for example by a quote ("he said Jamie will handle it") or by a colleague who shares the name you listed. List your full name if that applies.
+- A task is marked as yours only when the model names you and a sentence pattern agrees: you are the speaker of that line, that sentence addresses you or says you will do it, the sentence before calls you by name, or your next line takes the task on. Your name being mentioned nearby is not enough. Patterns can be fooled, for example by a quote ("he said Jamie will handle it") or by a colleague who shares the name you listed. List your full name if that applies.
 - A due date is kept only if those words were said in the sentence the task was matched to, or right after it (the rest of that line, or the next line). The quote beside the task shows only the matched sentence.
 - A number other than 0 or 1 must appear in the lines the item was matched to.
 - A paper or tool is listed only if the words of its name were said there. Filler words such as "paper" are not compared. Nothing is looked up or filled in.
@@ -97,17 +100,17 @@ These checks compare words. They catch many of the things a model makes up, not 
 
 znote cannot lock a note against your editor. It compares the note with what it read right before it writes and again right after. If your editor saved in between, your version is put back and znote merges again on the next pass. The second check catches an editor that writes into the existing file. What is left is an editor that swaps in a whole new file in the instant between the two checks. How Obsidian saves was not tested here. If you delete every marker line and the ID line at the bottom of a note, the note is yours alone, and znote starts a new one for that meeting when something changes.
 
-**When something goes wrong.** A file that cannot be read marks that one meeting as "Could not process". The other meetings still get their notes. znote says so once, tries that meeting again every hour, and recovers by itself when the file is fixed or removed. A step that only has to wait, because speech to text or the model is not running, is tried again on every pass. A recording with no words in it is set aside and `znote status` says so. `znote run` ends with an error code that one time, so a systemd `OnFailure=` hook can alert you (`znote auto on` adds one if you have a `notify-failure@.service` unit). `znote status` keeps showing the problem until it is gone. An interrupted run is finished by the next one: a saved transcript is not made again, and audio continues after the last chunk that was saved.
+**When something goes wrong.** A recording or transcript that cannot be processed marks that one meeting as "Could not process". The other meetings still get their notes. znote says so once, tries that meeting again every hour, and recovers by itself when the file is fixed or removed. A step that only has to wait, because speech to text or the model is not running, is tried again on every pass. An audio or video recording with no words in it is set aside and `znote status` says so. A transcript file with no words in it is skipped. `znote run` ends with an error code that one time, so a systemd `OnFailure=` hook can alert you (`znote auto on` adds one if you have a `notify-failure@.service` unit). `znote status` keeps showing the problem until it is gone. An interrupted run is finished by the next one: a saved transcript is not made again, and audio continues after the last chunk that was saved.
 
 **Research vocabulary.** Speech to text gets field terms wrong. List them under `[terms]` in the config (`"Kilo sort" = "Kilosort"`). The corrections are used for the summary and its quotes, and the note lists them. The stored transcript keeps the words as transcribed. Only caption fragments are joined into sentences, and links and passcodes are removed. After you change `[terms]`, `znote summarize ID` redoes a summary with the new list.
 
 ## Privacy
 
 - Meeting text is sent only to the summary model on this computer. Its address must be `127.0.0.1`, `localhost` or `::1`, any other address is refused, and proxy settings and redirects are ignored for that connection. znote cannot control what the program listening there does with the text. Ollama, the default, runs the model locally.
-- Notes hold the summary and a short quote for each item. The full source text, which is the transcript or what a host wrote in a summary or an email, stays in znote's state folder unless you set `transcript_in_note = true`. That puts it at the bottom of each note, and it then travels wherever your vault syncs. The setting applies to notes written from then on. It does not take text out of notes and backups that already hold it.
-- znote removes join links, passcodes and meeting IDs from the meeting and calendar text it writes: notes, logs, and the transcripts and summaries in its state folder. This is pattern matching for English text. It covers the forms Zoom and Outlook write and the common ways people say them. It can miss an unusual one, for example a passcode said on its own line, and it sometimes removes an ordinary word after "passcode is". Three things are stored as they are: the paths of the files it read, the names you give your series in the config, and backups of your own notes. Other web addresses in a transcript stay, as plain text.
+- Notes hold the summary and a short quote for each item. The full source text, which is the transcript or what a host wrote in a summary or an email, stays in znote's state folder unless you set `transcript_in_note = true`. That puts it at the bottom of each note, and it then travels wherever your vault syncs. The setting applies to notes written from then on. It does not take text out of notes and backups that already hold it. The setting is about that one section. The summary and its quotes are made from the source and repeat parts of it, and a source of a few lines can end up in the note whole.
+- znote removes join links, passcodes and meeting IDs from the meeting and calendar text it writes: notes, logs, and the transcripts and summaries in its state folder. This is pattern matching for English text. It covers the forms Zoom and Outlook write, Markdown labels such as `**Passcode:**`, and the common ways people say them. It can miss an unusual one, for example a passcode said on its own line or under another word ("the code to get in is"), and it sometimes removes an ordinary word after "passcode is". Three things are stored as they are: the paths of the files it read, the names you give your series in the config, and backups of your own notes. Other web addresses in a transcript stay, as plain text.
 - The calendar permission is delegated and read-only. znote asks for `Calendars.ReadBasic` first, which hides the invite text. Only the refresh token is stored, by default in `~/.local/state/znote/graph_token.json`, readable by you alone. It is used only with the app, tenant and sign-in server it was issued for, and calendar requests never follow a redirect.
-- Text from transcripts, calendar entries and the model is rewritten before it reaches a note, so that it cannot act as a link, embed, HTML, tag, math, Dataview field or Templater command. This follows how Obsidian and those plugins are documented to work. It was not tested inside Obsidian.
+- Text from transcripts, calendar entries and the model is rewritten before it reaches a note, so that it should not act as a link, embed, HTML, tag, math, Dataview field or Templater command. This follows how Obsidian and those plugins are documented to work and is tested on examples. It was not tested inside Obsidian.
 - The scanner reads real files inside the recording folder and the inbox folders only. A symbolic link there is not followed, also not one that later takes the place of a file znote already saw. A file you hand over with `znote assign` is read from wherever you point.
 - You are still responsible for your institution's rules on recordings and transcripts.
 
@@ -127,7 +130,7 @@ The checks were then corrected against those same five meetings, so the next num
 What that means when you read a note:
 
 1. Read the quoted sentence beside each item. It is there so you can judge the item in a second.
-2. **You** means a sentence pattern says the task is yours: you said you would do it, or the sentence names you as the one to do it. **You?** means someone said "you" without your name. With speaker names, that line must sit next to a line of yours. Without them (audio transcribed locally) znote cannot check that. Both labels can be wrong. Also read the "Unclear" rows and the feedback section. Tasks given to "everyone", and tasks you volunteered in a recording without speaker names, are not marked.
+2. **You** means a sentence pattern says the task is yours: you said you would do it, or the sentence names you as the one to do it. **You?** means a request with no name in it ("you should rerun it", or a bare "send it by Friday"). With speaker names, that line must sit next to a line of yours. Without them (audio transcribed locally) znote cannot check that. Both labels can be wrong. Also read the "Unclear" rows and the feedback section. Tasks given to "everyone", and tasks you volunteered in a recording without speaker names, are not marked.
 3. A line spoken to the notetaker can still create an item. The filter knows common phrasings only.
 4. Decisions are incomplete, are listed in meeting order, and may include one that was changed later.
 5. A blank Due does not mean there is no deadline.

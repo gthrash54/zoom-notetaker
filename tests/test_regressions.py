@@ -816,6 +816,16 @@ def test_a_call_made_after_a_missed_meeting_is_not_filed_under_it(root: Path, cf
     with State(cfg.state_dir, lock=False) as state:
         assert state.all_materials() == []
 
+    # Journal Club is now waiting. The call that began 25 minutes after it ended is offered for it
+    # (a meeting that ran over looks the same), but it is never filed without you.
+    run_at(cfg, "2026-12-02 14:35", model)
+    journal = rows(cfg)[JOURNAL]
+    assert journal["state"] == "waiting" and "another call" not in note_text(journal)
+    with State(cfg.state_dir, lock=False) as state:
+        assert [(Path(m["path"]).name, m["status"]) for m in state.all_materials()] == [("2026-12-02 13.25.00 My Personal Meeting Room", "ambiguous")]
+    status = demo.status_text(cfg, demo.local("2026-12-02 14:35"))
+    assert "may belong to Journal Club" in status and "Telehealth" not in status
+
 
 def test_odd_names_never_stop_a_pass(root: Path, cfg: Config, model: FakeModel) -> None:
     demo.add_monday_recordings(root)
@@ -869,7 +879,7 @@ def test_assign_refuses_a_folder_of_many_and_rebuilds_a_finished_meeting(root: P
     run_at(cfg, "2026-11-30 11:55", model)
     journal = rows(cfg)[JOURNAL]
     assert main(["--config", str(cfg.path), "--now", "2026-11-30T12:00", "assign", str(root / "Zoom"), journal["short"]]) == 2
-    assert "holds 2 recordings" in capsys.readouterr().err
+    assert "is a whole watched folder" in capsys.readouterr().err
     assert rows(cfg)[LAB]["state"] == rows(cfg)[ONE]["state"] == "done"  # nothing was taken away
 
     better = root / "elsewhere" / "corrected transcript.vtt"

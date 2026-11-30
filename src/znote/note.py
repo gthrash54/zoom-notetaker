@@ -372,7 +372,7 @@ def free_path(folder: Path, base: str, short: str, start_hhmm: str) -> Path:
     base = safe_filename(base)
     for name in (base, f"{base} ({start_hhmm})", f"{base} ({short})"):
         path = folder / f"{name}.md"
-        if not path.exists():
+        if not path.exists() and not path.is_symlink():  # a link that points nowhere holds the name too
             return path
     raise FileExistsError(f"Could not find a free file name for {base!r} in {folder}.")
 
