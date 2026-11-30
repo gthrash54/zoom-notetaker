@@ -13,6 +13,7 @@ from .config import Config
 from .events import Event, calendar_status, match_series
 from .pipeline import STATUS_TEXT, is_active, skip_reason
 from .state import from_iso
+from .text import printable, shell_word
 
 
 def _when(cfg: Config, moment: datetime) -> str:
@@ -25,11 +26,6 @@ def _link_note(event: Event, shared: dict[str, set[str]], name: str) -> str:
     others = sorted(shared.get(event.zoom.link_hash, set()) - {name})
     note = f"Zoom link: in {event.zoom.found_in}"
     return note + (f", same link as {', '.join(others)}" if others else "")
-
-
-def printable(text: str) -> str:
-    """A file name as it is safe to print: control characters (which can drive a terminal) become "?"."""
-    return "".join(ch if ch.isprintable() else "?" for ch in text)
 
 
 LINK_FIELDS = ("location", "locations", "onlineMeeting", "onlineMeetingUrl", "body", "bodyPreview")
@@ -58,7 +54,7 @@ def repin_hints(cfg: Config, events: list[Event]) -> list[str]:
             continue
         twin = next((e for e in events if e.series_id and e.organizer_email == series.organizer and series.subject and e.subject.casefold() == series.subject.casefold()), None)
         if twin:
-            hints.append(f'  "{series.name}" has no meetings in this window, but {series.organizer} has a series with the same subject. If it replaced the old one: znote series pin "{series.name}"')
+            hints.append(f'  "{series.name}" has no meetings in this window, but {series.organizer} has a series with the same subject. If it replaced the old one: znote series pin {shell_word(series.name)}')
     return hints
 
 
@@ -125,9 +121,13 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
     return "\n".join(out)
 
 
+def _meeting(cfg: Config, row: sqlite3.Row) -> str:
+    return f"{row['series']} on {from_iso(row['start_utc']).astimezone(cfg.tz):%a %b %-d, %-I:%M %p} ({row['short']})"
+
+
 def status(
     cfg: Config, rows: list[sqlite3.Row], ambiguous: list[sqlite3.Row], unsupported: list[str], meta: dict[str, str],
-    problems: dict[str, str], now: datetime, timer: str, show_all: bool,
+    problems: dict[str, str], now: datetime, timer: str, show_all: bool, empty: list[sqlite3.Row] | None = None,
 ) -> str:
     """The status table: every followed occurrence and what it is waiting for."""
     local_now = now.astimezone(cfg.tz)
@@ -141,6 +141,7 @@ def status(
         out.append("Calendar: not read yet. Run `znote run`.")
     out += [f"Auto-run: {timer}", ""]
 
+    by_short = {r["short"]: r for r in rows}
     if not show_all:
         rows = [r for r in rows if now - timedelta(days=14) <= from_iso(r["start_utc"]) <= now + timedelta(days=7) or r["state"] in ("waiting", "pending_summary", "pending_transcription")]
     if not rows:
@@ -166,14 +167,25 @@ def status(
             out.append(f"{'':>12}NOTE NOT WRITTEN. {note_problem}")
 
     other = [text for key, text in problems.items() if not key.startswith(("note:", "calendar"))]
-    if ambiguous or unsupported or other:
+    empty = [item for item in empty or [] if now - from_iso(item["first_seen_utc"]) <= timedelta(days=14)]
+    if ambiguous or unsupported or other or empty:
         out += ["", "NEEDS YOU"]
     out += [f"  {text}" for text in other]
     for item in ambiguous:
-        shown = printable(item["path"])
-        out.append(f"  This {item['kind']} fits more than one meeting ({item['candidates'].replace(',', ', ')}):")
-        out.append(f"    {shown}")
-        out.append(f'    Assign it with: znote assign "{shown}" ID')
+        ids = [short for short in item["candidates"].split(",") if short]
+        names = [_meeting(cfg, by_short[short]) if short in by_short else short for short in ids]
+        # The command is quoted for the shell, so a file name can never be read as part of the command.
+        if len(ids) == 1:
+            out.append(f"  This {item['kind']} probably belongs to {names[0]}. Its name gives no start time, so znote did not file it by itself:")
+            out.append(f"    {printable(item['path'])}")
+            out.append(f"    If that is right: znote assign {shell_word(item['path'])} {ids[0]}")
+        else:
+            out.append(f"  This {item['kind']} fits more than one meeting:")
+            out.append(f"    {printable(item['path'])}")
+            out += [f"      {name}" for name in names]
+            out.append(f"    Assign it with: znote assign {shell_word(item['path'])} ID")
+    for item in empty:
+        out.append(f"  Nothing was said in this {item['kind']}, so it was set aside. It is read again if the file changes: {printable(item['path'])}")
     for path in unsupported:
         out.append(f"  Cannot read this file type. Save it as .txt, .vtt, .md, .html or .eml: {printable(path)}")
     return "\n".join(out)

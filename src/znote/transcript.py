@@ -185,7 +185,7 @@ def _merge(lines: list[Line], gap: float = 30.0, limit: int = 400) -> list[Line]
 def parse_transcript(text: str, filename: str = "") -> Transcript:
     """Pick the parser from the content, so a wrong file extension does no harm."""
     text = text.lstrip("﻿")
-    if "-->" in text and _CUE.search(text) or any(_CUE.match(row) for row in text.splitlines()[:50]):
+    if text.lstrip()[:6] == "WEBVTT" or "-->" in text and _CUE.search(text) or any(_CUE.match(row) for row in text.splitlines()[:50]):
         lines = _parse_cues(text)
     elif sum(1 for row in text.splitlines() if _CAPTION_HEAD.match(row.strip())) >= 1:
         lines = _parse_saved_captions(text)

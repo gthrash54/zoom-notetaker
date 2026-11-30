@@ -128,7 +128,7 @@ def parse_event(raw: dict, salt: str) -> Event:
         start=start,
         end=end,
         original_start=original,
-        cancelled=bool(raw.get("isCancelled")) or bool(_CANCELED_PREFIX.match(subject)),
+        cancelled=raw.get("isCancelled") is True or bool(_CANCELED_PREFIX.match(subject)),
         response=response,
         zoom=find_zoom(raw, salt),
     )

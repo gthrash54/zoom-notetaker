@@ -63,6 +63,7 @@ def parse_silences(ffmpeg_log: str) -> list[float]:
 def plan_cuts(duration: float, pauses: list[float], chunk_seconds: int) -> list[float]:
     """Where to cut: about every `chunk_seconds`, moved to the nearest pause when one is close."""
     cuts: list[float] = []
+    chunk_seconds = max(int(chunk_seconds), 10)  # the config checks this too. Zero would never move forward.
     target = float(chunk_seconds)
     while target < duration - chunk_seconds * 0.3:
         window = chunk_seconds / 3

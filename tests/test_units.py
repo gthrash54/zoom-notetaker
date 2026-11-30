@@ -286,17 +286,30 @@ def test_a_recording_must_share_real_time_with_the_meeting() -> None:
     assert pick("2026-11-30 10:40", 30) == "matched"
 
 
-def test_date_only_drop_folder_and_saved_time_matching() -> None:
+def test_drop_folders_match_and_weak_hints_ask_first() -> None:
     journal = _slot("c", "2026-12-02 12:00", 60)
-    assert choose(_found(day=date(2026, 12, 2)), [LAB, ONE, journal], demo.CHICAGO, lambda: None)[0] == "matched"
-    assert choose(_found(day=date(2026, 11, 30)), [LAB, ONE, journal], demo.CHICAGO, lambda: None)[0] == "ambiguous"
     assert choose(_found(short="cccccccc"), [LAB, ONE, journal], demo.CHICAGO, lambda: None) == ("matched", [journal])
     assert choose(_found(short="deadbeef"), [LAB, ONE, journal], demo.CHICAGO, lambda: None)[0] == "unmatched"
-    saved = demo.local("2026-12-02 13:05").astimezone(UTC)  # a transcript saved five minutes after the meeting
-    assert choose(_found(saved=saved), [LAB, ONE, journal], demo.CHICAGO, lambda: None) == ("matched", [journal])
-    late = demo.local("2026-12-02 13:25").astimezone(UTC)  # 25 minutes after: more likely another call
-    assert choose(_found(saved=late), [journal], demo.CHICAGO, lambda: None)[0] == "unmatched"
+    # A date alone is a hint, not a match: znote names the meeting and you confirm it.
+    assert choose(_found(day=date(2026, 12, 2)), [LAB, ONE, journal], demo.CHICAGO, lambda: None) == ("ambiguous", [journal])
+    assert choose(_found(day=date(2026, 11, 30)), [LAB, ONE, journal], demo.CHICAGO, lambda: None) == ("ambiguous", [LAB, ONE])
+    assert choose(_found(day=date(2026, 12, 9)), [LAB, ONE, journal], demo.CHICAGO, lambda: None)[0] == "unmatched"
     assert choose(_found(), [LAB], demo.CHICAGO, lambda: None)[0] == "unmatched"  # no time information at all
+
+
+def test_a_loose_transcript_is_placed_by_its_length_or_not_at_all() -> None:
+    """A loose transcript only says when it was saved. Its length tells when the meeting started."""
+    journal = _slot("c", "2026-12-02 12:00", 60)
+    saved = demo.local("2026-12-02 13:05").astimezone(UTC)  # saved five minutes after the meeting
+    assert choose(_found(saved=saved), [LAB, ONE, journal], demo.CHICAGO, lambda: 58 * 60.0) == ("matched", [journal])
+    assert choose(_found(saved=saved), [LAB, ONE, journal], demo.CHICAGO, lambda: None) == ("ambiguous", [journal])  # no times in it: you confirm
+    late = demo.local("2026-12-02 13:25").astimezone(UTC)  # 25 minutes after, no times in it: more likely another call
+    assert choose(_found(saved=late), [journal], demo.CHICAGO, lambda: None)[0] == "unmatched"
+    # You were in another call from 10:30 to 11:05 and saved its transcript. A followed meeting began at 11:00.
+    eleven = _slot("d", "2026-12-02 11:00", 30)
+    other_call = demo.local("2026-12-02 11:05").astimezone(UTC)
+    assert choose(_found(saved=other_call), [eleven], demo.CHICAGO, lambda: 35 * 60.0)[0] == "unmatched"
+    assert choose(_found(saved=other_call), [eleven], demo.CHICAGO, lambda: None) == ("ambiguous", [eleven])  # never filed without you
 
 
 def test_scanning_the_zoom_folder_and_the_inbox(root: Path, cfg: config_module.Config) -> None:

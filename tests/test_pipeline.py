@@ -45,7 +45,7 @@ def test_attended_prefers_the_transcript_and_reports_the_input(root: Path, cfg: 
 
 def test_research_sections_follow_the_meeting_kind(root: Path, cfg: Config, model: FakeModel) -> None:
     demo.add_monday_recordings(root)
-    demo.put(root / "Inbox" / "2026-12-02 journal club.vtt", demo.data_file("journal-club.vtt"), "2026-12-02 13:10")
+    demo.put(root / "Inbox" / "2026-12-02 12.00 journal club.vtt", demo.data_file("journal-club.vtt"), "2026-12-02 13:10")  # date and start time in the name
     run_at(cfg, "2026-12-02 13:30", model)
     lab, one, journal = (note_text(rows(cfg)[key]) for key in (LAB, ONE, JOURNAL))
 

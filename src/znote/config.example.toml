@@ -35,15 +35,17 @@ grace_minutes = 20                    # how long after a meeting ends before it 
 # Save host-shared transcripts, recordings and summaries here. znote makes one subfolder
 # per waiting meeting. A file in that subfolder cannot be matched to the wrong meeting.
 path = "~/Documents/Zoom Inbox"
-extra_paths = []   # other folders to watch, for example a synced share the host writes to
+extra_paths = []   # other folders to watch, for example a synced share the host writes to. Every transcript-like
+                   # file in them is looked at, so do not list a general folder such as Downloads.
 
 [notes]
 vault = "~/Documents/My Vault"        # your Obsidian vault
 folder = "Meetings/Zoom"              # folder inside the vault
 filename = "{date} {topic}"           # placeholders: date, time, who, topic, series
-transcript_in_note = false            # true puts the full transcript at the bottom of each note. It then
-                                      # travels wherever your vault syncs. false keeps it in znote's state
-                                      # folder. Applies to notes written from then on.
+transcript_in_note = false            # true puts the full source text (the transcript, or what a host wrote)
+                                      # at the bottom of each note. It then travels wherever your vault
+                                      # syncs. false keeps it in znote's state folder. Applies to notes
+                                      # written from then on.
 placeholder_notes = true              # write a "Waiting for host material" note for a missed meeting
 waiting_days = 30                     # after this, status says "No host material received"
 quiet_seconds = 30                    # a note you changed this recently is left alone until the next pass
@@ -52,7 +54,7 @@ quiet_seconds = 30                    # a note you changed this recently is left
 backend = "voxtype"    # local speech to text. "command" uses your own program. "none" turns it off.
 # With backend = "command": any local program that reads a 16 kHz mono WAV and prints the words.
 # command = ["whisper-cli", "-m", "/path/to/ggml-medium.en.bin", "-nt", "-np", "-f", "{wav}"]
-chunk_seconds = 60     # audio is cut at pauses about this often, which sets how fine the times are
+chunk_seconds = 60     # audio is cut at pauses about this often (20 to 1800), which sets how fine the times are
 
 [terms]
 # Words speech to text gets wrong in your field, and how they should read. Used for the

@@ -200,9 +200,24 @@ def _kind(cfg: Config, row: sqlite3.Row) -> Kind:
     return KINDS[series.kind if series else DEFAULT_KIND]
 
 
-def usable_materials(state: State, key: str) -> list[sqlite3.Row]:
-    """Material matched to this occurrence whose files are still on disk."""
-    return [m for m in state.materials_for(key) if all(Path(p).exists() for p in json.loads(m["files"]))]
+def watched(cfg: Config) -> list[Path]:
+    """The folders znote reads from."""
+    return [cfg.recordings_dir, cfg.inbox, *cfg.extra_inboxes]
+
+
+def usable_materials(cfg: Config, state: State, key: str) -> list[sqlite3.Row]:
+    """Material matched to this occurrence that can be read right now.
+
+    Every file must still be a real file inside a watched folder. A file you assigned by hand
+    may be anywhere, but it must be a real file too, not a link.
+    """
+    rows = []
+    for row in state.materials_for(key):
+        files = [Path(p) for p in json.loads(row["files"]) + json.loads(row["summaries"])]
+        by_hand = row["status"] == "assigned"
+        if files and all(materials.readable(p, watched(cfg)) or (by_hand and p.is_file() and not p.is_symlink()) for p in files):
+            rows.append(row)
+    return rows
 
 
 def _stage(work: Path) -> dict | None:
@@ -277,12 +292,19 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
     change that makes it ambiguous is noticed.
     """
     slots = _slots(cfg, state)
-    for item in _scan(cfg, state, now, report):
+    scanned = _scan(cfg, state, now, report)
+    here = {str(item.path) for item in scanned}
+    for key in state.problems():
+        if key.startswith("material:") and key[len("material:") :] not in here:
+            resolved(state, key)  # the file that could not be read is gone
+    for item in scanned:
         row = state.material_at(item.path)
         if row is not None and row["status"] == "assigned":
             if row["fingerprint"] != item.fingerprint:  # you assigned it by hand: keep that, note the new files
                 save_material(state, now, item, "assigned", row["occurrence_key"], "")
             continue
+        if row is not None and row["status"] == "empty" and row["fingerprint"] == item.fingerprint:
+            continue  # it had no words in it, and it has not changed
         if row is not None and row["status"] == "matched" and row["fingerprint"] == item.fingerprint and _in_use(state, row):
             continue
         try:
@@ -290,6 +312,7 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
         except OSError as err:
             problem(state, report, f"material:{item.path}", f"Could not read {item.path.name}: {err}")
             continue
+        resolved(state, f"material:{item.path}")
         key = hits[0].key if status == "matched" else None
         candidates = ",".join(s.short for s in hits) if status == "ambiguous" else ""
         if row is None and status == "unmatched":
@@ -303,7 +326,8 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
         if status == "matched":
             report.add(f"Found {_KIND_NAME[item.kind]} for {state.occurrence(key)['series']} in the {_origin_name(item.origin)}.")
         elif status == "ambiguous":
-            report.add(f"{_KIND_NAME[item.kind].capitalize()} in the {_origin_name(item.origin)} fits more than one meeting. Run `znote status` to assign it.")
+            why = "fits more than one meeting" if len(hits) > 1 else f"probably belongs to {state.occurrence(hits[0].key)['series']}, but its name gives no start time"
+            report.add(f"{_KIND_NAME[item.kind].capitalize()} in the {_origin_name(item.origin)} {why}. Run `znote status` to confirm it.")
 
 
 def save_material(state: State, now: datetime, item: Found, status: str, key: str | None, candidates: str) -> int:
@@ -316,18 +340,34 @@ def save_material(state: State, now: datetime, item: Found, status: str, key: st
     )
 
 
-def reassign(cfg: Config, state: State, now: datetime, path: Path, target: sqlite3.Row) -> str:
+def reassign(cfg: Config, state: State, now: datetime, path: Path, target: sqlite3.Row, add: bool = False) -> str:
     """Attach the material at `path` to `target` by hand (`znote assign`).
 
-    If znote already knows this material (the same path, the folder it is in, or a file inside
-    it), that record is moved instead of adding a second one, and the meeting it came from is
-    reset so its note no longer shows the wrong transcript. Returns a sentence saying what was done.
+    It replaces whatever the meeting was built from. With `add`, it is used together with what
+    the meeting already has (a recording that came in two parts). If znote already knows this
+    material (the same path, the folder it is in, or a file inside it), that record is moved
+    instead of adding a second one, and the meeting it came from is reset so its note no longer
+    shows the wrong transcript. Returns a sentence saying what was done.
     """
-    path = path.resolve()
+    path = materials.unit_for(path.resolve(), [root.resolve() for root in watched(cfg) if root.is_dir()])
     inside = [m for m in state.all_materials() if path in Path(m["path"]).parents]
     if len(inside) > 1:
         raise ConfigError(f"{path} holds {len(inside)} recordings. Give one meeting's own folder or file.")
     known = [m for m in state.all_materials() if Path(m["path"]) == path or Path(m["path"]) in path.parents] or inside
+    in_zoom_folder = cfg.recordings_dir.is_dir() and path.is_relative_to(cfg.recordings_dir.resolve())
+    described = None if known else materials.describe(path, "zoom_folder" if in_zoom_folder else "inbox")
+    if not known and described is None:
+        raise ConfigError("That file type cannot be read. Use .vtt, .srt, .txt, .md, .html, .eml, or an audio or video file.")
+    keep = {m["id"] for m in known}
+    if add:
+        # Everything the meeting already uses becomes "by hand" too, so the parts are joined.
+        state.db.execute("UPDATE material SET status = 'assigned', candidates = '' WHERE occurrence_key = ? AND status = 'matched'", (target["key"],))
+    else:
+        # An earlier assignment to this meeting is dropped. That file goes back to being matched by time.
+        for old in state.materials_for(target["key"]):
+            if old["status"] == "assigned" and old["id"] not in keep:
+                state.db.execute("DELETE FROM material WHERE id = ?", (old["id"],))
+    state.db.commit()
     moved_from: list[str] = []
     for row in known:
         previous = state.occurrence(row["occurrence_key"]) if row["occurrence_key"] else None
@@ -338,18 +378,16 @@ def reassign(cfg: Config, state: State, now: datetime, path: Path, target: sqlit
             moved_from.append(previous["series"])
         state.db.execute("UPDATE material SET status = 'assigned', occurrence_key = ?, candidates = '' WHERE id = ?", (target["key"], row["id"]))
         state.db.commit()
-    if not known:
-        item = materials.describe(path)
-        if item is None:
-            raise ConfigError("That file type cannot be read. Use .vtt, .srt, .txt, .md, .html, .eml, or an audio or video file.")
-        save_material(state, now, item, "assigned", target["key"], "")
+    if described is not None:
+        save_material(state, now, described, "assigned", target["key"], "")
     if target["state"] in ("done", "failed") or target["used_set"]:
-        # What you assign by hand wins. The meeting is built again from it on the next pass.
+        # What you assign by hand wins. The meeting is built again from it on the next pass, and
+        # the text from the earlier file is taken out of its note.
         shutil.rmtree(_work(cfg, target), ignore_errors=True)
-        state.update_occurrence(target["key"], now, state="scheduled", detail="", used_set="", retry_after_utc=None, note_stale=1)
+        state.update_occurrence(target["key"], now, state="scheduled", detail="", source="", used_set="", retry_after_utc=None, clear_note=1, note_stale=1)
     else:
         state.update_occurrence(target["key"], now, note_stale=1)
-    return f"Assigned to {target['series']} ({target['short']})." + (f" Taken away from {', '.join(moved_from)}." if moved_from else "")
+    return f"{'Added' if add else 'Assigned'} to {target['series']} ({target['short']})." + (f" Taken away from {', '.join(moved_from)}." if moved_from else "")
 
 
 def _forget_material(cfg: Config, state: State, now: datetime, row: sqlite3.Row) -> None:
@@ -399,6 +437,8 @@ def _join(parts: list[Transcript]) -> Transcript:
 def _source_text(group: list[sqlite3.Row], how: str) -> str:
     first = group[0]
     place = "Zoom's local recording folder on this computer (you attended)" if first["origin"] == "zoom_folder" else "the inbox (a file you or the host put there)"
+    if first["status"] == "assigned":
+        place += ", assigned to this meeting by you"
     count = f" {len(group)} files, joined in order." if len(group) > 1 else ""
     return f"{place}. Input used: {how}.{count} {first['unused']}".strip()
 
@@ -408,6 +448,10 @@ def _pending(cfg: Config, state: State, now: datetime, report: Report, row: sqli
     if (row["state"], row["detail"], row["used_set"]) != (new_state, why, used_set):
         state.update_occurrence(row["key"], now, state=new_state, detail=why, used_set=used_set, source=source or row["source"], note_stale=1)
         report.add(f"{row['series']} on {_day(cfg, row)}: {STATUS_TEXT[new_state].lower()} ({why}).")
+
+
+class _SetAside(Exception):
+    """The chosen material had no words in it and was set aside. Other material may still work."""
 
 
 def build_transcript(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, group: list[sqlite3.Row], transcribe: Transcribe) -> bool:
@@ -443,9 +487,22 @@ def build_transcript(cfg: Config, state: State, now: datetime, report: Report, r
             atomic_write(cache, transcript.to_json())
         how = f"the audio recording, transcribed on this computer ({whisper.model_name(cfg.whisper_command)})"
         label = "from audio, times are approximate"
+    if not transcript.lines and material_kind != "summary" and host_summary.strip():
+        # Nothing was said in the recording, but the host's written summary came with it. Use that.
+        material_kind = "summary"
+        transcript = Transcript(tuple(Line(None, "", text.strip()) for text in host_summary.splitlines() if text.strip()))
+        how, label = "the host's written summary. The recording that came with it had no words in it", ""
     if not transcript.lines:
-        _pending(cfg, state, now, report, row, "pending_transcription", "the material had no words in it", used_set)
-        return False
+        # Nothing was said in it. It is set aside until the file changes, so that other material
+        # for this meeting is used instead.
+        for used in group:
+            state.db.execute("UPDATE material SET status = 'empty', occurrence_key = NULL WHERE id = ?", (used["id"],))
+        state.db.commit()
+        names = ", ".join(Path(used["path"]).name for used in group)
+        report.add(f"{row['series']} on {_day(cfg, row)}: {redact(names)} had no words in it and was set aside.")
+        if row["state"] != "done" and row["used_set"] == used_set:
+            state.update_occurrence(row["key"], now, state="scheduled", detail="", used_set="", note_stale=1)
+        raise _SetAside
 
     transcript, host_summary = redacted(transcript), redact(host_summary)  # before anything is saved
     source = _source_text(group, how)
@@ -479,7 +536,7 @@ def build_summary(cfg: Config, state: State, now: datetime, report: Report, row:
 
 
 def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, model: LocalModel | None, transcribe: Transcribe) -> None:
-    rows = usable_materials(state, row["key"])
+    rows = usable_materials(cfg, state, row["key"])
     cached = _cached_for(_work(cfg, row))
     if rows:
         group = _pick_group(rows, row["used_set"])
@@ -503,6 +560,8 @@ def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: 
         elif not (cached and cached == used_set):
             return  # nothing to work from
         build_summary(cfg, state, now, report, state.occurrence(row["key"]), model)
+    except _SetAside:
+        _process_one(cfg, state, now, report, state.occurrence(row["key"]), model, transcribe)  # with what is left
     except Exception as err:  # noqa: BLE001 (recorded, reported and retried: see _fail)
         _fail(cfg, state, now, report, state.occurrence(row["key"]), err, used_set)
 
@@ -544,7 +603,7 @@ def advance(cfg: Config, state: State, now: datetime, report: Report) -> None:
         resumable = row["state"] in ("pending_summary", "failed") and row["used_set"] and _cached_for(_work(cfg, row)) == row["used_set"]
         if reason:
             new, detail = "skipped", reason
-        elif usable_materials(state, row["key"]) or resumable:
+        elif usable_materials(cfg, state, row["key"]) or resumable:
             continue  # the process step decides
         elif now < end + timedelta(minutes=cfg.grace_minutes):
             new, detail = "scheduled", ""
@@ -599,12 +658,14 @@ def note_data(cfg: Config, row: sqlite3.Row) -> note.NoteData:
     stage = _stage(work)
     if state_name in ("pending_summary", "done", "failed") and stage and stage.get("used_set") == row["used_set"] != "":
         data.transcript = Transcript.from_json(json.dumps(stage))
-        data.transcript_label, data.host_summary = stage["label"], stage["host_summary"]
+        data.transcript_label = stage["label"]
         if stage["kind"] == "summary":
-            data.show_transcript = False  # the host's summary is the source and is shown once, as shared
-        elif not cfg.transcript_in_note:
+            data.show_transcript = False  # the host's summary is the source. It is shown once, as shared.
+        if cfg.transcript_in_note:
+            data.host_summary = stage["host_summary"]
+        else:  # the full source text (a transcript, or what the host wrote) stays out of the vault
             data.show_transcript = False
-            data.transcript_note = f"The transcript is kept outside the vault, in {work / 'transcript.json'}"
+            data.transcript_note = f"The full source text is kept outside the vault, in {work / 'transcript.json'}"
         data.evidence, corrections = apply_terms(data.transcript, cfg.terms)
         if corrections:
             used = ", ".join(f"{pair} ({count})" for pair, count in corrections.items())  # '"heard" as "actual"'
@@ -686,14 +747,17 @@ def write_note(cfg: Config, state: State, now: datetime, row: sqlite3.Row) -> Pa
 
 def refresh_notes(cfg: Config, state: State, now: datetime, report: Report) -> None:
     """Write every note whose occurrence changed. A note that cannot be written does not stop the others."""
-    for row in state.occurrences("note_stale = 1"):
+    # Notes that must lose text (their recording was moved to another meeting) come first, so the
+    # same text is not in two notes any longer than it has to be.
+    for row in sorted(state.occurrences("note_stale = 1"), key=lambda r: -r["clear_note"]):
         wants_note = row["state"] in _HAS_NOTE and (cfg.placeholder_notes or row["state"] not in ("waiting", "expired"))
         try:
             if wants_note or row["note_path"]:
-                write_note(cfg, state, now, row)
+                if write_note(cfg, state, now, row) is not None:
+                    resolved(state, f"note:{row['short']}")
             else:
                 state.update_occurrence(row["key"], now, note_stale=0)
-            resolved(state, f"note:{row['short']}")
+                resolved(state, f"note:{row['short']}")
         except Exception as err:  # noqa: BLE001 (reported once, and the note stays marked for the next pass)
             problem(state, report, f"note:{row['short']}", f"{row['series']} on {_day(cfg, row)}: the note could not be written ({type(err).__name__}: {err}).")
         if row["state"] in ("done", "skipped"):  # an empty drop folder is no longer needed

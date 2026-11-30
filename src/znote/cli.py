@@ -31,7 +31,7 @@ from .events import Event, match_series, parse_event
 from .kinds import DEFAULT_KIND, KINDS
 from .state import Busy, State
 from .summarize import Ollama
-from .text import redact
+from .text import printable, redact, shell_word
 from .whisper import Unavailable
 
 UNIT_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser() / "systemd" / "user"
@@ -156,7 +156,7 @@ def cmd_series(args: argparse.Namespace) -> int:
         if any(s.name.casefold() == name.casefold() for s in cfg.series):
             raise ConfigError(f"A series named {name!r} already exists. Give this one another name with --name.")
         config_module.append_series(cfg.path, Series(name=name, organizer=event.organizer_email, subject=event.subject, series_id=event.series_id, who=args.who or "", topic=args.topic or "", kind=args.kind))
-        print(f"Now following {name!r} (organizer {event.organizer_email}). Pause it with: znote series pause \"{name}\"")
+        print(f"Now following {printable(name)!r} (organizer {printable(event.organizer_email)}). Pause it with: znote series pause {shell_word(name)}")
     return 0
 
 
@@ -185,7 +185,7 @@ def cmd_assign(args: argparse.Namespace) -> int:
         row = state.by_short(args.id)
         if row is None:
             raise ConfigError(f"No followed meeting has the ID {args.id!r}. Run `znote status --all` to see the IDs.")
-        print(pipeline.reassign(cfg, state, now, path, row), "Run `znote run` to process it now.")
+        print(pipeline.reassign(cfg, state, now, path, row, add=args.add), "Run `znote run` to process it now.")
     return 0
 
 
@@ -366,9 +366,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["on", "off", "status"])
     p.set_defaults(func=cmd_auto)
 
-    p = sub.add_parser("assign", help="attach a file or folder to a meeting by hand")
+    p = sub.add_parser("assign", help="attach a file or folder to a meeting by hand. It replaces what the meeting was built from")
     p.add_argument("file")
     p.add_argument("id")
+    p.add_argument("--add", action="store_true", help="use it together with what the meeting already has (a recording in two parts)")
     p.set_defaults(func=cmd_assign)
 
     p = sub.add_parser("summarize", help="retry pending summaries, or redo the summary of one meeting")

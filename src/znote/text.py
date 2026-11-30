@@ -13,6 +13,7 @@ import hashlib
 import html
 import os
 import re
+import shlex
 import tempfile
 import urllib.parse
 from pathlib import Path
@@ -38,7 +39,10 @@ OTHER_JOIN = re.compile(
 # Zoom's "one tap mobile" dial strings: +13125550100,,91234567890#,,,,*424242#
 _DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d,#*]*(?:,,|[#*]))(?:[,#*]+\d*)+")
 _QUOTE = r"([\"'(\[]?)"
-_VALUE = r"([^\s.,;!?\"')\]]+)"
+# The value: everything inside quotes when it is quoted, else the next word.
+# An unquoted value runs to the next space and may hold dots ("abc.def"), but not the sentence's own last mark.
+_VALUE = r"((?<=\")[^\"\n]{1,60}(?=\")|(?<=')[^'\n]{1,60}(?=')|[^\s\"')\]]*[^\s.,;:!?\"')\]])"
+_ALREADY = re.compile(r"\[?(?:removed|number removed|join link removed|dial-in removed)")
 # "passcode 424242": the next word, if it holds a digit.
 _PASSCODE_NEXT = re.compile(rf"(?i)\b(pass\s?code|password)\b(\s+){_QUOTE}{_VALUE}")
 # "passcode is X", "Passcode: X", "the passcode for next week is X", "passcode will be X": any X.
@@ -70,11 +74,11 @@ def unwrap_links(text: str) -> str:
 
 def _mask(match: re.Match, *, needs_digit: bool) -> str:
     word, joiner, quote, value = match.groups()
-    if "[" in (quote, value[:1]) and value.lstrip("[").lower().startswith(("removed", "number", "join", "dial")):
+    if "[" in (quote, value[:1]) and _ALREADY.fullmatch(value):
         return match.group(0)  # already redacted
     if needs_digit and not (len(value) >= 4 and any(ch.isdigit() for ch in value)):
         return match.group(0)  # "password policy": not a passcode
-    return f"{word}{joiner}{quote}[removed]"
+    return f"{word}{joiner}[removed" if quote == "[" else f"{word}{joiner}{quote}[removed]"  # never "[[removed]]", a wikilink
 
 
 def redact(text: str) -> str:
@@ -113,6 +117,7 @@ def inert(text: str, *, table_cell: bool = False) -> str:
         before = text
         text = _SCHEME.sub("", text)  # no "scheme://", so Obsidian will not auto-link it
     text = text.replace("::", ": :")  # no Dataview inline field
+    text = text.replace("\\", "\\\\")  # a backslash already in the text must not cancel the escapes added next
     text = text.replace("$", "\\$")  # no math, so no \href inside it
     text = re.sub(r"#(?=[^\s#])", r"\\#", text)  # no tags
     if table_cell:
@@ -159,6 +164,16 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def printable(text: str) -> str:
+    """Text as it is safe to print: control characters (which can drive a terminal) become "?"."""
+    return "".join(ch if ch.isprintable() else "?" for ch in text)
+
+
+def shell_word(text: str) -> str:
+    """One argument for a command the user may copy and run: quoted, so the shell reads nothing into it."""
+    return shlex.quote(printable(text))
 
 
 def atomic_write(path: Path, text: str, mode: int | None = None) -> None:

@@ -43,7 +43,7 @@ scope = "Calendars.ReadBasic"
 znote auth login
 ```
 
-Your browser opens Microsoft's sign-in page. It asks you to approve two things: "Read basic details of your calendars" and "Maintain access to data you have given it access to". The second is what lets znote stay signed in.
+Your browser opens Microsoft's sign-in page. Going by Microsoft's documentation, it asks you to approve "Read basic details of your calendars" and "Maintain access to data you have given it access to". The second is what lets znote stay signed in. What you actually see depends on what was approved before and on your organization's settings.
 
 If the page says "Need admin approval" or "Approval required" instead, your organization does not let you approve this yourself. Stop there (Ctrl+C in the terminal) and send the note at the end of this page.
 
@@ -53,7 +53,7 @@ After a successful sign-in:
 znote upcoming --all
 ```
 
-lists your recurring meetings. It joins nothing, records nothing and writes no notes. It also prints which calendar fields Microsoft returned, which tells you whether the Zoom link is visible with this permission.
+lists the recurring meetings you accepted. It joins nothing, records nothing and writes no notes. It also prints which of the fields that can hold a Zoom link came back filled, which tells you whether the link is visible with this permission.
 
 If the browser route is blocked, `znote auth login --device` prints a short code to type at a Microsoft page instead. That route needs the app's "Allow public client flows" setting set to Yes (Authentication, Advanced settings). Microsoft recommends that organizations block it, and many do.
 
@@ -75,9 +75,9 @@ znote works without seeing the link, because it matches files to meetings by tim
 ## What is stored, and how to undo it
 
 - One refresh token, in `~/.local/state/znote/graph_token.json`, readable only by you. Microsoft issues a new one each time it is used. Unused, it lasts 90 days. Your organization can make it end sooner (a sign-in frequency rule, a password change), and then you run `znote auth login` again.
-- No password. No calendar data is stored except the title, time, organizer and status of the meetings on your allowlist.
-- To undo everything: `znote auth logout` deletes the saved token from this computer. Then delete the app registration in the Entra admin center (App registrations, your app, Overview, Delete). Deleting the registration is what ends the access on Microsoft's side. If IT registered the app for you, ask them to delete it.
+- No password. For the meetings on your allowlist, and only those, znote's state folder holds the title, time, organizer, your response, Outlook's IDs for the meeting and its series, and the name of the field that held the Zoom link (not the link). Your notes carry the title, time and organizer.
+- To end the access: `znote auth logout` deletes the saved token from this computer. Then delete the app registration in the Entra admin center (App registrations, your app, Overview, Delete). Deleting the registration is what ends the access on Microsoft's side. If IT registered the app for you, ask them to delete it. Your notes and znote's state folder (`~/.local/state/znote`) stay until you delete them.
 
 ## Note for your IT desk
 
-> I would like to use a small read-only calendar tool on my own computer. It needs a single-tenant app registration: public client (no secret), platform "Mobile and desktop applications", redirect URI `http://localhost`, and one delegated Microsoft Graph permission, `Calendars.ReadBasic` (read-only, my own calendar, no invite text), plus `offline_access`. It sends calendar data nowhere else. Any one of these would work: (1) let me register it and approve the permission myself, for example with the Application Developer role, (2) approve the admin consent request for the app I registered, or (3) register it for me, add `Calendars.ReadBasic` under API permissions, grant consent (for my account only is enough), and send me the Application (client) ID and Directory (tenant) ID.
+> I would like to use a small read-only calendar tool on my own computer. It needs a single-tenant app registration: public client (no secret), platform "Mobile and desktop applications", redirect URI `http://localhost`, and one delegated Microsoft Graph permission, `Calendars.ReadBasic` (read-only, my own calendar, no invite text), plus `offline_access`. The tool talks to Microsoft only, and what it reads stays on my computer and in my own notes. Any one of these would work: (1) let me register it and approve the permission myself, for example with the Application Developer role, (2) approve the admin consent request for the app I registered, or (3) register it for me, add `Calendars.ReadBasic` under API permissions, grant consent (for my account only is enough), and send me the Application (client) ID and Directory (tenant) ID.

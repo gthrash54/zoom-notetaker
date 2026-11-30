@@ -26,6 +26,7 @@ from .summarize import LocalModel
 
 CHICAGO = ZoneInfo("America/Chicago")
 MARKER = ".znote-demo"
+LISTING = ".znote-demo-files"
 LINK_RIVERA = "https://example.zoom.us/j/91234567890?pwd=DemoPasscodeAAA111"  # fake. Shared by two series on purpose.
 LINK_ALEX = "https://example.zoom.us/j/92222222222?pwd=DemoPasscodeCCC333"
 LINK_SAM = "https://example.zoom.us/j/93333333333?pwd=DemoPasscodeDDD444"
@@ -212,12 +213,45 @@ def put(path: Path, content: bytes | str, written: str) -> None:
     os.utime(path, (stamp, stamp))
 
 
-def build(root: Path) -> Config:
-    """Create a fresh sandbox. An existing one is replaced, but only if znote made it."""
+def _listing(root: Path) -> dict[str, list[int]]:
+    """Every file you might have touched in the sandbox, with its size and time."""
+    found = {}
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        if path.is_file() and not path.is_symlink() and relative.parts[0] != "state" and path.name not in (MARKER, LISTING, "now.txt"):
+            info = path.stat()
+            found[str(relative)] = [info.st_size, info.st_mtime_ns]
+    return found
+
+
+def seal(root: Path) -> None:
+    """Remember what the finished demo looks like, so a later run can tell whether you changed it."""
+    (root / LISTING).write_text(json.dumps(_listing(root)), encoding="utf-8")
+
+
+def _untouched(root: Path) -> bool:
+    try:
+        return json.loads((root / LISTING).read_text(encoding="utf-8")) == _listing(root)
+    except (OSError, ValueError):
+        return False  # no listing: the demo did not finish, so nobody can say what is yours
+
+
+def build(root: Path, say: Callable[[str], None] | None = None) -> Config:
+    """Create a fresh sandbox.
+
+    An existing one is replaced only if znote made it and nothing in it was changed since the
+    demo finished. Otherwise it is kept under another name, so nothing you added or edited is lost.
+    """
     if root.exists() and any(root.iterdir()):
         if not (root / MARKER).exists():
             raise ConfigError(f"{root} is not empty and is not a znote demo folder. Pick another folder.")
-        shutil.rmtree(root)
+        if _untouched(root):
+            shutil.rmtree(root)
+        else:
+            kept = next(path for n in range(1, 10_000) if not (path := root.with_name(f"{root.name}.kept-{n}")).exists())
+            root.rename(kept)
+            if say:
+                say(f"The earlier demo folder was changed after it was made, so it was kept as {kept}")
     for folder in ("Zoom", "Inbox", "Vault/Meetings/Zoom", "state"):
         (root / folder).mkdir(parents=True, exist_ok=True)
     (root / MARKER).write_text("Made by `znote demo`. Safe to delete.\n")
@@ -276,8 +310,8 @@ def story(root: Path, say: Callable[[str], None], *, use_model: bool = True, mod
         (root / "now.txt").write_text(now)
 
     say(f"Sandbox: {root}")
-    say("It is rebuilt from scratch on every run. Anything in it from an earlier run is deleted now.")
-    cfg = build(root)
+    say("It is rebuilt on every run. A folder you changed after an earlier run is kept under another name.")
+    cfg = build(root, say)
     now = "2026-11-30 08:00"
     say(f"\n=== 1. Preview: what would be followed  (demo clock: {local(now):%a %b %-d, %-I:%M %p} Central) ===")
     start, end = local(now) - timedelta(days=cfg.lookback_days), local(now) + timedelta(days=cfg.lookahead_days)
@@ -314,6 +348,7 @@ def story(root: Path, say: Callable[[str], None], *, use_model: bool = True, mod
     say(f"\nJoin links or passcodes found in notes or the log: {len(leaked)}")
     say(f"Journal Club note kept your edits: {'my own line' in journal.read_text(encoding='utf-8') and 'is the dataset public' in journal.read_text(encoding='utf-8')}")
     say(f"\nNotes are in: {cfg.notes_dir}")
+    seal(root)
     with State(cfg.state_dir, lock=False) as state:
         return next(Path(r["note_path"]) for r in state.occurrences() if r["subject"] == "Rivera Lab Meeting" and r["note_path"])
 
@@ -325,4 +360,4 @@ def status_text(cfg: Config, now: datetime, timer: str = "off", show_all: bool =
     with State(cfg.state_dir, lock=False) as state:
         meta = {key: state.get(key) for key in ("calendar_error", "calendar_synced_utc")}
         unsupported = [str(p) for p in materials.unsupported_files([cfg.inbox, *cfg.extra_inboxes])]
-        return report.status(cfg, state.occurrences(), state.materials("ambiguous"), unsupported, meta, state.problems(), now, timer, show_all)
+        return report.status(cfg, state.occurrences(), state.materials("ambiguous"), unsupported, meta, state.problems(), now, timer, show_all, state.materials("empty"))

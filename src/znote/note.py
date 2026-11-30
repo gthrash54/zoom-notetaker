@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -314,8 +316,10 @@ def merge(
         new = blocks[block_id].strip("\n")
         new_hash = block_hash(new)
         spot = _locate(rows, block_id)
-        if spot is None:
-            continue  # you removed this block
+        if spot is None:  # you removed this block
+            if clear:
+                _drop_offer(rows, f"{block_id}.new")  # what znote offered next to it no longer belongs here
+            continue
         start, end, written_hash = spot
         current_hash = block_hash("\n".join(rows[start + 1 : end]))
         proposal_id = f"{block_id}.new"
@@ -373,20 +377,80 @@ def free_path(folder: Path, base: str, short: str, start_hhmm: str) -> Path:
     raise FileExistsError(f"Could not find a free file name for {base!r} in {folder}.")
 
 
+def _read_settled(path: Path, tries: int = 20) -> str:
+    """Read a file another program may be writing right now: wait until two reads in a row agree."""
+    last = path.read_text(encoding="utf-8", errors="replace")
+    for _ in range(tries):
+        time.sleep(0.05)
+        again = path.read_text(encoding="utf-8", errors="replace")
+        if again == last:
+            break
+        last = again
+    return last
+
+
 def save(path: Path, new_text: str, expected: str | None, backup_dir: Path, stamp: str) -> bool:
     """Write the note if it is still what we read. Returns False if it changed under us.
 
     Before an existing note is replaced, the old version is copied to `backup_dir`.
+
+    znote cannot lock a note against your editor, so it checks twice. Right before writing, the
+    note must still be the text that was merged. Right after, the old file (kept reachable under
+    a second name for that moment) must still be that text. If your editor saved into it in
+    between, your version is put back and the caller merges again. What is left is an editor that
+    replaces the whole file in the instant between two system calls.
     """
     current = path.read_text(encoding="utf-8") if path.exists() else None
     if current != expected:
         return False
     if current == new_text:
         return True
-    if current is not None:
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        atomic_write(backup_dir / f"{stamp}.md", current)
-        for old in sorted(backup_dir.glob("*.md"))[:-5]:
-            old.unlink()
-    atomic_write(path, new_text)
-    return True
+    if current is None:
+        return _create(path, new_text)
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    atomic_write(backup_dir / f"{stamp}.md", current)
+    for old in sorted(backup_dir.glob("*.md"))[:-5]:
+        old.unlink()
+
+    held: Path | None = path.with_name(f".{path.name}.znote-held")
+    try:
+        held.unlink(missing_ok=True)  # type: ignore[union-attr]
+        os.link(path, held)  # type: ignore[arg-type]  # a second name for the note as it is on disk now
+    except OSError:
+        held = None  # this file system has no hard links. The check before writing is all there is.
+    try:
+        if held is not None and held.read_text(encoding="utf-8", errors="replace") != current:
+            return False  # saved by your editor since the read a few lines up
+        atomic_write(path, new_text)
+        if held is None or held.read_text(encoding="utf-8", errors="replace") == current:
+            return True
+        # Your editor wrote into the old file while znote was replacing it. Its text wins.
+        yours = _read_settled(held)
+        atomic_write(backup_dir / f"{stamp}-your-save.md", yours)
+        if path.read_text(encoding="utf-8", errors="replace") == new_text:  # still znote's version: put yours back
+            atomic_write(path, yours)
+        return False
+    finally:
+        if held is not None:
+            held.unlink(missing_ok=True)
+
+
+def _create(path: Path, text: str) -> bool:
+    """Create a new note. False if a file with that name appeared in the meantime: it is never overwritten."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_name(f".{path.name}.znote-new")
+    atomic_write(draft, text)
+    try:
+        try:
+            os.link(draft, path)  # fails if the name is taken, and never shows a half-written note
+        except FileExistsError:
+            return False
+        except OSError:  # no hard links here
+            try:
+                with open(path, "x", encoding="utf-8") as handle:
+                    handle.write(text)
+            except FileExistsError:
+                return False
+        return True
+    finally:
+        draft.unlink(missing_ok=True)

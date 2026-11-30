@@ -53,8 +53,8 @@ Sources: <https://developers.zoom.us/docs/rtms/>, <https://developers.zoom.us/do
 
 - The host allows it in the meeting: Participants, then "More" next to your name, then "Allow Record" (KB0076922). You then choose More, Record, "Record to this computer". If nothing was arranged, "Request to record to this computer" asks the host on the spot (KB0062674).
 - Files go to `~/Documents/Zoom` on Linux (KB0063423). The video is "named video[random number].mp4 by default" and the audio "audio[random number].m4a" (KB0064394).
-- Zoom converts the recording after the meeting ends. Unconverted recordings show up as `double_click_to_convert_01.zoom` files (KB0061761). znote waits for those to disappear and for the files to stop changing.
-- Zoom does not document the name of the per-meeting folder. On the author's Linux machine it is `YYYY-MM-DD HH.MM.SS <meeting name>`, and znote reads the start time from that. If Zoom changes the pattern, znote finds nothing and says so in `znote status`. It does not guess.
+- Zoom converts the recording after the meeting ends. Unconverted recordings show up as `double_click_to_convert_01.zoom` files (KB0061761). znote waits for those to disappear and until no file in the folder has changed for two minutes.
+- Zoom does not document the name of the per-meeting folder. On the author's Linux machine it is `YYYY-MM-DD HH.MM.SS <meeting name>`, and znote reads the start time from that. If Zoom changes the pattern, znote finds nothing and the meeting shows as waiting. It does not guess. You can still hand the folder over with `znote assign`.
 
 ### 2. You attend and save the transcript
 
@@ -64,7 +64,7 @@ Since late May 2026 Zoom's "Meeting transcript" feature replaces saved captions 
 - Saving depends on two host settings: participants must be allowed to view the transcript during the meeting, and "Allow saving of transcripts to computer by" must include you. Its choices run from the host only to "all meeting participants". If you are outside the host's organization, only that last choice includes you.
 - Transcription has to be running. The host can start it, set it to start for all meetings, or you click "Request transcription" and the host gets a prompt.
 - You: More, then Transcript, then "Save transcript" at the bottom of the panel. "The .TXT file will be saved to your device", in the same `Documents/Zoom` folder (KB0085682).
-- Zoom does not document the file's name, whether it lands in a per-meeting folder, or its text format. znote reads any text file in the recording folder that is not a chat file, and its parser accepts the common shapes (`[Name] 10:02:31`, `10:02:31 Name: words`, `Name: words`, plain lines). This is untested with a real file.
+- Zoom does not document the file's name, whether it lands in a per-meeting folder, or its text format. znote reads `.txt`, `.md`, `.vtt` and `.srt` files in the recording folder, except a `.txt` or `.md` file whose name says chat, and its parser accepts the common shapes (`[Name] 10:02:31`, `10:02:31 Name: words`, `Name: words`, plain lines). A file lying loose in the recording folder has no start time in its name. If it has time stamps, znote works out the start from when the file was saved and how long it is. If it has none, znote names the meeting it probably belongs to in `znote status` and you confirm it. This is untested with a real file.
 
 ### 3. The host sends you something after the meeting
 
@@ -75,14 +75,14 @@ Any of these works when you were absent. Save what you get into the meeting's fo
 - **A cloud recording.** Cloud recordings "are only available to the host of the session" until shared (KB0058550). The host opens the recording, chooses "Share", adds you under "Share with specific people", and turns on "Viewers can download" and "Viewers can see transcript" (KB0067567). Zoom's docs do not say a viewer can download the transcript file. If you can only download the video, znote transcribes its audio locally. With "Create audio transcript" on, "the transcript is saved as a separate VTT file with the cloud recording" (KB0065911).
 - **The summary in the meeting's chat.** If the host's account keeps meeting chats, the summary is also "posted to the meeting's dedicated group chat in Chat" (KB0058013). Invitees in the host's organization can open that chat. Copy the text into the inbox. Whether an invitee who did not attend sees it is not stated.
 
-Files downloaded from a cloud recording are usually named like `GMT20261203-150130_Recording.transcript.vtt`. Zoom does not document this pattern. Forum users report it. znote reads the UTC start time from such names, and a file with any other name goes into the meeting's own inbox folder instead.
+Files downloaded from a cloud recording are usually named like `GMT20261203-150130_Recording.transcript.vtt`. Zoom does not document this pattern. Forum users report it. znote reads the UTC start time from such names. A name with a local date and time (`2026-12-03 15.01 sync.vtt`) is matched by time too. A file whose name has only a date, or none, is not filed by itself: save it into the meeting's own inbox folder, or confirm it with the command `znote status` prints.
 
 ### 4. The host's Zoom AI summary, shared automatically
 
 - Host setting, under Settings, Zoom AI, Meeting: "Meeting summary with AI", with "Auto-start when meeting starts" and "Automatically share summary with". The host's choices are "Only me (meeting host)", "Only meeting host, co-hosts, and alternative hosts", "Only meeting host and meeting invitees in our organization" and "All meeting invitees including those outside of our organization" (KB0057960).
 - "Meeting summaries are sent through email" and can also be read in the Zoom web portal under Profile, Summaries, "Shared with me" (KB0058013).
 - The catch for a missed meeting: Zoom's docs do not say that an invitee who did not attend gets the summary. They say "Participants must be signed in to their Zoom account during the meeting to receive the summary automatically". Test this once before you count on it. If it does not reach you, the host can share each summary by hand (route 3).
-- The email may hold only a link that "requires authentication before viewing". Save the summary text, or the email as `.eml`, into the meeting's inbox folder.
+- The email may hold only a link that "requires authentication before viewing". Then open the link and save the summary text itself into the meeting's inbox folder. A saved `.eml` holds only what the email holds. An email with the summary in it can be saved as `.eml`. Its text is used for the summary. It is copied into the note only if `transcript_in_note = true`.
 
 ## What to ask the organizer, once per series
 

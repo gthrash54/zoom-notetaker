@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Callable
 
 from .config import Config
-from .text import atomic_write, redact
+from .text import atomic_write, printable, redact
 
 # Fields asked for. Calendars.ReadBasic leaves out the invite body, so `body` is only
 # requested when the config says Calendars.Read.
@@ -75,7 +75,11 @@ def _request(url: str, *, data: dict | None = None, headers: dict | None = None)
         with _OPENER.open(request, timeout=30) as response:
             status, head, raw = response.status, dict(response.headers), response.read()
     except urllib.error.HTTPError as err:
-        status, head, raw = err.code, dict(err.headers), err.read()
+        status, head = err.code, dict(err.headers)
+        try:
+            raw = err.read()
+        except (OSError, http.client.HTTPException):
+            raw = b""  # the error page was cut off. The status code is what matters.
     except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as err:
         raise GraphError(f"Network problem reaching {urllib.parse.urlparse(url).hostname}: {type(err).__name__} {err}") from err
     try:
@@ -240,7 +244,8 @@ def login_device(cfg: Config, sleep: Callable[[float], None] = time.sleep) -> No
     status, _, start = _request(f"{authority}/devicecode", data={"client_id": cfg.graph_client_id, "scope": _scopes(cfg)})
     if status != 200 or "device_code" not in start:
         raise SignInNeeded(f"Could not start device sign-in: {_token_error(start)}")
-    print(start.get("message") or f"Go to {start.get('verification_uri')} and enter the code {start.get('user_code')}")
+    # Built from the two fields meant for you. The server's own "message" text is not printed as is.
+    print(f"Go to {printable(str(start.get('verification_uri') or 'https://microsoft.com/devicelogin'))} and enter the code {printable(str(start.get('user_code', '')))}")
     interval = int(start.get("interval", 5))
     deadline = time.monotonic() + int(start.get("expires_in", 900))
     while time.monotonic() < deadline:

@@ -712,7 +712,7 @@ def test_upcoming_says_which_calendar_fields_came_back_and_how_to_follow_a_recre
     (root / "config.toml").write_text((root / "config.toml").read_text().replace('who = "Rivera lab"', 'who = "Rivera lab"\nsubject = "Rivera Lab Meeting"'))
     cfg = config_module.load(root / "config.toml")
     shown = report.upcoming(cfg, events, demo.local("2026-11-30 08:00"), 15, False)
-    assert 'If it replaced the old one: znote series pin "Rivera Lab Meeting"' in shown
+    assert "If it replaced the old one: znote series pin 'Rivera Lab Meeting'" in shown  # quoted for the shell
     assert "Rivera Lab Meeting     accepted" not in shown  # the new series is not followed until you say so
 
     (root / "calendar.json").write_text(text.join(['{"value": ', "}"]))

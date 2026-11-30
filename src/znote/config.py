@@ -185,6 +185,14 @@ def _series(raw: dict, index: int) -> Series:
     )
 
 
+def _terms(table: dict) -> tuple[tuple[str, str], ...]:
+    """The [terms] table: "what speech to text writes" = "what was meant"."""
+    for heard, actual in table.items():
+        if not isinstance(actual, str) or not actual.strip() or not heard.strip():
+            raise ConfigError(f'[terms] {heard!r} must be text in quotes, for example "Kilo sort" = "Kilosort" (got {actual!r}).')
+    return tuple((heard, actual) for heard, actual in table.items())
+
+
 VOXTYPE_COMMAND = ("voxtype", "--quiet", "transcribe", "--engine", "whisper", "{wav}")
 
 
@@ -236,13 +244,19 @@ def load(path: Path | None = None) -> Config:
     unknown = set(data) - set(KNOWN_KEYS) - {"terms", "series"}
     if unknown:
         raise ConfigError(f"Unknown section [{sorted(unknown)[0]}] in {path}. Sections: {', '.join(sorted(KNOWN_KEYS))}, terms, series.")
-    series = tuple(_series(raw, i) for i, raw in enumerate(data.get("series", [])))
+    listed = data.get("series", [])
+    if not isinstance(listed, list) or not all(isinstance(raw, dict) for raw in listed):
+        raise ConfigError("Each followed meeting needs its own [[series]] table, with double brackets.")
+    series = tuple(_series(raw, i) for i, raw in enumerate(listed))
     labels = [s.name.casefold() for s in series]
     if len(labels) != len(set(labels)):
         raise ConfigError("Two [[series]] entries have the same name. Names must be unique.")
 
-    def number(table: dict, section: str, key: str, default: int) -> int:
-        return int(_get(table, section, key, int, default))  # type: ignore[call-overload]
+    def number(table: dict, section: str, key: str, default: int, low: int, high: int) -> int:
+        value = int(_get(table, section, key, int, default))  # type: ignore[call-overload]
+        if not low <= value <= high:
+            raise ConfigError(f"[{section}] {key} must be between {low} and {high} (got {value}).")
+        return value
 
     return Config(
         path=path,
@@ -251,9 +265,9 @@ def load(path: Path | None = None) -> Config:
         tz=tz,
         calendar_source=_choice(str(_get(cal, "calendar", "source", str, "graph")), ("graph", "fixture"), "[calendar] source"),
         calendar_fixture=_path(fixture, base) if fixture else None,
-        lookback_days=number(cal, "calendar", "lookback_days", 14),
-        lookahead_days=number(cal, "calendar", "lookahead_days", 14),
-        refresh_minutes=number(cal, "calendar", "refresh_minutes", 30),
+        lookback_days=number(cal, "calendar", "lookback_days", 14, 0, 366),
+        lookahead_days=number(cal, "calendar", "lookahead_days", 14, 1, 366),
+        refresh_minutes=number(cal, "calendar", "refresh_minutes", 30, 0, 10080),
         follow_tentative=bool(_get(cal, "calendar", "follow_tentative", bool, False)),
         notes_for_declined=bool(_get(cal, "calendar", "notes_for_declined", bool, False)),
         graph_tenant=str(_get(graph, "graph", "tenant", str, "")).strip(),
@@ -264,8 +278,8 @@ def load(path: Path | None = None) -> Config:
         graph_api_base=str(_get(graph, "graph", "api_base", str, "https://graph.microsoft.com/v1.0")).rstrip("/"),
         recordings_dir=_path(_get(zoom, "zoom", "recordings_dir", str, "~/Documents/Zoom"), base),
         recording_tz=None if recording_zone == "system" else _zone(recording_zone, "[zoom] timezone"),
-        settle_seconds=number(zoom, "zoom", "settle_seconds", 120),
-        grace_minutes=number(zoom, "zoom", "grace_minutes", 20),
+        settle_seconds=number(zoom, "zoom", "settle_seconds", 120, 0, 86400),
+        grace_minutes=number(zoom, "zoom", "grace_minutes", 20, 0, 1440),
         inbox=_path(_get(inbox, "inbox", "path", str, "~/Documents/Zoom Inbox"), base),
         extra_inboxes=tuple(_path(p, base) for p in _get(inbox, "inbox", "extra_paths", list, [])),  # type: ignore[union-attr]
         vault=vault,
@@ -273,12 +287,12 @@ def load(path: Path | None = None) -> Config:
         filename=str(_get(notes, "notes", "filename", str, "{date} {topic}")),
         transcript_in_note=bool(_get(notes, "notes", "transcript_in_note", bool, False)),
         placeholder_notes=bool(_get(notes, "notes", "placeholder_notes", bool, True)),
-        waiting_days=number(notes, "notes", "waiting_days", 30),
-        quiet_seconds=number(notes, "notes", "quiet_seconds", 30),
+        waiting_days=number(notes, "notes", "waiting_days", 30, 0, 3660),
+        quiet_seconds=number(notes, "notes", "quiet_seconds", 30, 0, 86400),
         whisper_backend=_choice(str(_get(whisper, "whisper", "backend", str, "voxtype")), ("voxtype", "command", "none"), "[whisper] backend"),
         whisper_command=_whisper_command(whisper),
-        whisper_chunk_seconds=number(whisper, "whisper", "chunk_seconds", 60),
-        terms=tuple((str(heard), str(actual)) for heard, actual in _section(data, "terms").items()),
+        whisper_chunk_seconds=number(whisper, "whisper", "chunk_seconds", 60, 20, 1800),
+        terms=_terms(_section(data, "terms")),
         summary_backend=_choice(str(_get(summary, "summary", "backend", str, "ollama")), ("ollama", "none"), "[summary] backend"),
         summary_url=summary_url,
         summary_model=str(_get(summary, "summary", "model", str, "gemma3:4b")),
@@ -327,6 +341,18 @@ def _save_checked(path: Path, lines: list[str]) -> None:
     atomic_write(path.resolve(), text)  # through a symlink, so a config kept in a dotfiles folder stays linked
 
 
+_ONE_VALUE = re.compile(r"""^\s*[A-Za-z0-9_\-]+\s*=\s*(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^#"']*?)(\s*#.*)?$""")
+
+
+def _trailing_comment(line: str) -> str:
+    """The comment after a `key = value` line, with the spaces before it. "" when there is none.
+
+    A "#" inside the quoted value is not a comment. A comment may hold quotes of its own.
+    """
+    found = _ONE_VALUE.match(line)
+    return (found.group(1) or "") if found else ""
+
+
 def set_series_key(path: Path, name: str, key: str, value: str | bool) -> None:
     """Set one key of one [[series]] table. Other lines and comments stay as they are."""
     lines = path.read_text(encoding="utf-8").split("\n")
@@ -336,8 +362,7 @@ def set_series_key(path: Path, name: str, key: str, value: str | bool) -> None:
     rendered = f"{key} = {json.dumps(value, ensure_ascii=False)}"  # JSON strings and booleans are valid TOML
     for i in range(start + 1, end):
         if re.match(rf"^\s*{re.escape(key)}\s*=", lines[i]):
-            comment = re.search(r"\s+#.*$", lines[i])
-            lines[i] = rendered + (comment.group(0) if comment and '"' not in comment.group(0) else "")
+            lines[i] = rendered + _trailing_comment(lines[i])
             break
     else:
         last = max(i for i in range(start, end) if lines[i].strip())  # after the last filled line

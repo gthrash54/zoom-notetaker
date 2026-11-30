@@ -7,8 +7,8 @@ Material is a host-authorized recording, a transcript or a summary. znote looks 
 
 Matching never uses the meeting title or the Zoom link, because several meetings can share
 both. It uses time: when the material starts compared with when each followed meeting runs.
-If two meetings fit about equally well, nothing is guessed and the file waits for
-`znote assign`.
+If two meetings fit about equally well, or a file carries only a date or only the time it was
+saved, nothing is filed and the file waits for `znote assign`.
 """
 
 from __future__ import annotations
@@ -113,15 +113,42 @@ def _transcript_order(path: Path) -> tuple[int, str]:
 
 
 def _has_words(path: Path) -> bool:
-    """False for a transcript file with nothing in it, so that audio next to it is used instead."""
+    """False for a transcript file with nothing said in it, so that audio next to it is used instead."""
+    from .transcript import parse_transcript  # imported here: transcript.py does not need this module
+
     try:
         if path.stat().st_size > 1_000_000:
             return True
-        text = path.read_text(encoding="utf-8", errors="replace")
+        return bool(parse_transcript(path.read_text(encoding="utf-8", errors="replace"), path.name).lines)
     except OSError:
         return False
-    body = re.sub(r"(?m)^WEBVTT.*$|^\d+$|^.*-->.*$", "", text)
-    return bool(re.search(r"[A-Za-z]{2,}", body))
+
+
+def readable(path: Path, roots: list[Path]) -> bool:
+    """True for a real file inside one of the watched folders. Checked again right before a file is read.
+
+    A file znote saw earlier can be swapped for a link to something else. This is the check that
+    stops such a link from being followed.
+    """
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        real = path.resolve()
+        return any(real.is_relative_to(root.resolve()) for root in roots if root.is_dir())
+    except OSError:
+        return False
+
+
+def unit_for(path: Path, roots: list[Path]) -> Path:
+    """The folder the scanner treats as one piece of material, for a file inside it.
+
+    A file in a meeting's folder (one level below a watched folder) is known to znote by that
+    folder. Using the same path everywhere keeps one recording from being recorded twice.
+    """
+    for root in roots:
+        if root.is_dir() and path.is_file() and path.parent.parent == root.resolve():
+            return path.parent
+    return path
 
 
 def _fingerprint(files: tuple[Path, ...]) -> str:
@@ -322,34 +349,43 @@ def choose(found: Found, slots: list[Slot], tz: ZoneInfo, duration: Callable[[],
     """Which meeting this material belongs to.
 
     Returns ("matched", [slot]), ("ambiguous", [slots that fit]) or ("unmatched", []).
+    "ambiguous" means znote will not file it by itself: you confirm with `znote assign`.
 
     A recording fits a meeting when it starts between 15 minutes before the meeting and the
     meeting's scheduled end. When its length is known it must also share real time with the
-    meeting. Something recorded after a followed meeting ended belongs to another call. A wrong
-    match puts another conversation in your note, so when in doubt the answer is "unmatched".
+    meeting. Something recorded after a followed meeting ended belongs to another call. A file
+    that only carries a date, or only the time it was saved, is never filed automatically. A
+    wrong match puts another conversation in your note, so when in doubt the answer is not "matched".
     """
     if found.short:
         hits = [s for s in slots if s.short == found.short]
         return ("matched", hits) if hits else ("unmatched", [])
     if found.started is not None:
-        near = [s for s in slots if s.start - EARLY <= found.started < s.end]
-        seconds = duration() if near else None
-        if seconds:
-            near = [s for s in near if _overlap(found.started, seconds, s) >= min(MIN_OVERLAP, seconds / 2)]
-        if len(near) <= 1:
-            return ("matched", near) if near else ("unmatched", [])
-        return _closest(found.started, near, seconds)
+        return _by_start(found.started, slots, duration())
     if found.saved is not None:
+        # A loose transcript only tells us when it was saved, which is about when its meeting ended.
+        # If the transcript has times, its length gives the start, and the usual rule applies.
+        # If not, the save time alone is too weak: the fit is reported and you confirm it.
+        seconds = duration()
+        if seconds:
+            return _by_start(found.saved - timedelta(seconds=seconds), slots, seconds)
         during = [s for s in slots if s.start <= found.saved <= s.end + EARLY]
-        if len(during) == 1:
-            return "matched", during
         return ("ambiguous", during) if during else ("unmatched", [])
     if found.day is not None:
+        # A date without a time is also too weak to file something on its own.
         same_day = [s for s in slots if s.start.astimezone(tz).date() == found.day]
-        if len(same_day) == 1:
-            return "matched", same_day
         return ("ambiguous", same_day) if same_day else ("unmatched", [])
     return "unmatched", []
+
+
+def _by_start(started: datetime, slots: list[Slot], seconds: float | None) -> tuple[str, list[Slot]]:
+    """Match on a known start time (and length, when there is one)."""
+    near = [s for s in slots if s.start - EARLY <= started < s.end]
+    if seconds:
+        near = [s for s in near if _overlap(started, seconds, s) >= min(MIN_OVERLAP, seconds / 2)]
+    if len(near) <= 1:
+        return ("matched", near) if near else ("unmatched", [])
+    return _closest(started, near, seconds)
 
 
 def _closest(started: datetime, near: list[Slot], seconds: float | None) -> tuple[str, list[Slot]]:
