@@ -768,3 +768,42 @@ def test_three_more_things_that_are_not_your_task() -> None:
     assert not addressed_to_me(1, "send the spike sorting config to the group", one("Dana Rivera", "Marcus, can you send your spike sorting config to the group?"), me)
     assert supports_me(1, "send the slides", one("Dana Rivera", "Jamie, can you send the slides?"), me)  # still yours
     assert addressed_to_me(1, "rerun it with the new threshold", one("Dana Rivera", "You should rerun it with the new threshold."), me)
+
+
+# ---- found by the author between reviews -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "ordinary",
+    [
+        "We stimulated at 130 160 185 hertz in three blocks.",  # three numbers, not a nine-digit meeting ID
+        "Participant 1002 had 250 300 350 microamp steps",
+        "The password policy changed in 2024.",
+        "IRB protocol 300012345 was approved",
+    ],
+)
+def test_numbers_from_a_research_meeting_are_not_taken_for_meeting_ids(ordinary: str) -> None:
+    assert redact(ordinary) == ordinary
+
+
+@pytest.mark.parametrize(
+    "dirty, secret",
+    [
+        ("Meeting ID 912 345 678 for the standup", "345"),
+        ("zoom room 123 456 789 is open", "456"),
+        ("Join with 912 3456 7890", "3456"),
+        ("The passcode is the same as last week: 424242", "424242"),
+    ],
+)
+def test_ids_and_a_passcode_given_later_in_the_sentence_are_still_removed(dirty: str, secret: str) -> None:
+    clean = redact(dirty)
+    assert secret not in clean and redact(clean) == clean
+
+
+def test_only_the_part_that_was_waved_off_stops_being_your_task() -> None:
+    from znote.summarize import supports_me
+    from znote.transcript import Line
+
+    said = "Jamie, you don't need to redo the figure, but please send the legend."
+    transcript = Transcript((Line(0.0, "Jamie", "Hi."), Line(1.0, "Dana Rivera", said), Line(2.0, "Jamie", "Okay.")))
+    assert supports_me(1, "send the legend", transcript, ("Jamie",)) and not supports_me(1, "redo the figure", transcript, ("Jamie",))

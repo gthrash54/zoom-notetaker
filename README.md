@@ -12,7 +12,7 @@ Early. Read this before you rely on it.
 
 | Part | State |
 |---|---|
-| Whole workflow on synthetic data (`znote demo`, 269 tests) | Works |
+| Whole workflow on synthetic data (`znote demo`, 278 tests) | Works |
 | Local speech to text and local summaries | Work on the author's Linux machine (voxtype and Ollama) |
 | Outlook sign-in and calendar reading | **Experimental.** Written to Microsoft's documentation and tested against a fake server. Not yet run against a real tenant |
 | Reading real Zoom files | Recording folder names and file names match Zoom's current desktop app. The text format of Zoom's "Save transcript" file is not documented by Zoom and is untested |
@@ -78,6 +78,8 @@ The demo builds a sandbox with a made-up calendar, made-up recordings and a made
 - a transcript lies loose in the recording folder, so only the time it was saved is known
 - a file in the inbox fits no followed meeting, for example because its name has no date at all
 - a recording began within 30 minutes of a meeting znote is still waiting for, but outside the rule above (a meeting that started late or ran over looks like this, and so does an unrelated call)
+
+An entry leaves that list when you assign the file, when you move or delete it, or after 14 days.
 
 A file saved in a meeting's own inbox folder goes to that meeting without a time check. So does a file you hand over with `znote assign FILE ID`. That replaces what the meeting was built from, and `--add` joins a second part of the same kind instead. A folder is read as one recording: to assign one file out of a folder that holds several, move it out first, and znote says so if you try. When a recording moves from one meeting to another, the old note is cleaned first and the new note is written after that (it waits up to 30 minutes for a note you are still editing).
 

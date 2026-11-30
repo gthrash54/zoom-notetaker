@@ -71,7 +71,12 @@ _PASSCODE_STATED = re.compile(
 _PWD_PARAM = re.compile(r"(?i)\bpwd=[A-Za-z0-9._\-]+")
 _MEETING_ID = re.compile(r"(?i)\b(meeting\s*id)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{7,13}\d")
 # A meeting ID written the way Zoom shows it, in groups: "912 3456 7890". Phone numbers match too.
-_GROUPED_ID = re.compile(r"(?<![\w.])\d{3}[ -]\d{3,4}[ -]\d{3,4}(?!\w|\.\d|[ -]\d)")
+# Ten or eleven digits (3-3-4, 3-4-4) are removed wherever they stand. Nine digits in threes ("130 160 185")
+# are also three ordinary numbers in a row, so that form needs one of the words below shortly before it.
+_GROUPED_ID = re.compile(r"(?<![\w.])(?:\d{3}[ -]\d{3}[ -]\d{4}|\d{3}[ -]\d{4}[ -]\d{3,4})(?!\w|\.\d|[ -]\d)")
+_GROUPED_NINE = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{3}[ -]\d{3}[ -]\d{3}(?!\w|\.\d|[ -]\d)")
+# "The passcode is the same as last week: 424242". The value comes after a later colon.
+_PASSCODE_LATER = re.compile(rf"(?i){_WORD}((?:(?!\[removed\])[^.\n]){{0,80}}?[:=]\s*)((?=[^\s.,;:!?]*\d)[^\s.,;:!?\"')\]]{{4,}})")
 # A plain run of 9 to 11 digits, but only shortly after a word that says what it is. A bare
 # "123456789 samples" in a research discussion is left alone.
 _PLAIN_ID = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{9,11}(?!\w|\.\d)")
@@ -120,7 +125,9 @@ def redact(text: str) -> str:
     text = _PASSCODE_NEXT.sub(lambda m: _mask(m, needs_digit=True), text)
     text = _PASSCODE_STATED.sub(lambda m: _mask(m, needs_digit=False), text)
     text = _MEETING_ID.sub(lambda m: f"{m.group(1)} [removed]", text)
+    text = _PASSCODE_LATER.sub(lambda m: f"{m.group(1)}{m.group(2)}[removed]", text)
     text = _GROUPED_ID.sub("[number removed]", text)
+    text = _GROUPED_NINE.sub(lambda m: f"{m.group(1)}{m.group(2)}[number removed]", text)
     text = _PLAIN_ID.sub(lambda m: f"{m.group(1)}{m.group(2)}[number removed]", text)
     return text
 

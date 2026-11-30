@@ -315,6 +315,15 @@ _NO_NEED = re.compile(r"(?i)\b(?:do(?:es)?n['\u2019]?t|do(?:es)? not|never)\s+(?
 _CALLS = r"\s*(?:(?:okay|ok|so|hey|hi|and|well|right|alright|thanks|thank you|good|great)\s*[,.]?\s+)?([A-Z][a-z]+)\s*,"
 
 
+def _waved_off(sentence: str, claim: str) -> bool:
+    """True when the part of the sentence about this claim says it is not needed.
+
+    "You don't need to redo the figure, but please send the legend" waves off the figure, not the legend.
+    """
+    parts = [part for part in re.split(r"(?i),?\s+\b(?:but|however|though|although|instead)\b\s*|;\s*", sentence) if part.strip()]
+    return bool(_NO_NEED.search(max(parts, key=lambda part: support(claim, part)) if parts else sentence))
+
+
 def _calls_someone_else(text: str, me_names: tuple[str, ...]) -> bool:
     """True for "Marcus, can you send it?": the remark opens by calling a person who is not you."""
     called = re.match(_CALLS, text)
@@ -410,7 +419,7 @@ def supports_me(index: int, claim: str, transcript: Transcript, me_names: tuple[
     """
     line = transcript.lines[index]
     sentence = best_sentence(line.text, claim)
-    if _NO_NEED.search(sentence):
+    if _waved_off(sentence, claim):
         return False  # "Jamie, you don't need to redo the figure"
     if line.speaker and _is_me(line.speaker, me_names):
         return not someone_else_does_it(sentence, me_names)
@@ -429,7 +438,7 @@ def addressed_to_me(index: int, claim: str, transcript: Transcript, me_names: tu
     """
     line = transcript.lines[index]
     sentence = best_sentence(line.text, claim)
-    if _COMMITS.search(sentence) or _NO_NEED.search(sentence) or names_another_doer(sentence, me_names):
+    if _COMMITS.search(sentence) or _waved_off(sentence, claim) or names_another_doer(sentence, me_names):
         return False
     if _calls_someone_else(line.text, me_names) or _calls_someone_else(sentence, me_names):
         return False  # "Jaime, your training expired", "Marcus, can you send it?": said to someone else
