@@ -30,12 +30,12 @@ SAFELINK = re.compile(rf"https?://[a-z0-9.-]*safelinks\.protection\.outlook\.com
 # Any other link with a Zoom domain inside it: a join link in some other wrapper or encoding.
 # (Not every link with the word in it. "napari.org/howtos/zoom.html" is not a meeting.)
 _WRAPPED_ZOOM = re.compile(
-    rf"(?i)\bhttps?://[^\s\"'<>\])]*(?:(?<=[./@_=])|(?<=%2F)|(?<=%2E)|(?<=%40)|(?<=%3D))zoom(?:gov)?(?:\.|%2E)(?:us|com)(?![a-z0-9-]){_URL_TAIL}"
+    rf"(?i)\bhttps?://[^\s\"'<>\])]*(?:(?<=[./@_=])|(?<=%2F)|(?<=%2E)|(?<=%40)|(?<=%3D))zoom(?:gov)?(?:\.|%2E)(?:us|com)(?:/|%2F)(?:j|w|s|wc|my|rec|meeting)(?![a-z0-9-]){_URL_TAIL}"
 )
 # A Zoom link written without "https://", such as zoom.us/my/someone.
 _BARE_ZOOM = re.compile(rf"(?i)(?<![\w@/.]){_ZOOM_HOSTS}/(?:j|w|s|wc|my)/{_URL_TAIL}")
 OTHER_JOIN = re.compile(
-    rf"https?://(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
+    rf"(?:https?://|(?<![\w@/.]))(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
     rf"[a-z0-9.-]*webex\.com)/{_URL_TAIL}",
     re.I,
 )
@@ -63,6 +63,7 @@ _NOT_A_VALUE = frozenset(
     "check least most case every each all any some more less one".split()
 )
 _CLAUSE_END = re.compile(r"\s*(?:$|[.,;:!?)\]]|\b(?:and|but|or|so|then)\b)", re.I)
+_NOT_A_LABEL_VALUE = frozenset("none nothing na n/a tbd tba see ask check not no required optional at same".split())
 _SAYS_ABOUT = re.compile(r"(?i)\b(?:is|was|are|will be)\s*$")
 _ALREADY = re.compile(r"\[?(?:removed|number removed|join link removed|dial-in removed)")
 _EM = r"[*_`~]{0,3}"  # Markdown emphasis marks around a label or a value: **Passcode:** x, Passcode: `x`
@@ -81,7 +82,11 @@ _MEETING_ID = re.compile(r"(?i)\b(meeting\s*id)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{7,
 _GROUPED_ID = re.compile(r"(?<![\w.])(?:\d{3}[ -]\d{3}[ -]\d{4}|\d{3}[ -]\d{4}[ -]\d{3,4})(?!\w|\.\d|[ -]\d)")
 _GROUPED_NINE = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{3}[ -]\d{3}[ -]\d{3}(?!\w|\.\d|[ -]\d)")
 # "The passcode is the same as last week: 424242". The value comes after a later colon.
-_PASSCODE_LATER = re.compile(rf"(?i){_WORD}((?:(?!\[removed\])[^.\n]){{0,80}}?[:=]\s*)((?=[^\s.,;:!?]*\d)[^\s.,;:!?\"')\]]{{4,}})")
+_PASSCODE_LATER = re.compile(
+    rf"(?i){_WORD}((?:(?!\[removed\])[^.\n]){{0,80}}?[:=]\s*)"
+    r"((?=[^\s.,;:!?]*\d)[^\s.,;:!?\"')\]]{4,}|(?!\[)[^\s.,;:!?\"')\]]{3,}(?=\s*(?:[.!?]|$)))",
+    re.M,
+)
 # A plain run of 9 to 11 digits, but only shortly after a word that says what it is. A bare
 # "123456789 samples" in a research discussion is left alone.
 _PLAIN_ID = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{9,11}(?!\w|\.\d)")
@@ -108,9 +113,9 @@ def _mask(match: re.Match, *, needs_digit: bool) -> str:
         return match.group(0)  # already redacted
     if needs_digit and not (len(value) >= 4 and any(ch.isdigit() for ch in value)):
         return match.group(0)  # "password policy": not a passcode
-    if not quote and value.lower() in _NOT_A_VALUE:
-        return match.group(0)  # "the password is on the wiki", "Password: none needed"
     said = bool(_SAYS_ABOUT.search(joiner.rstrip("*_`~ ")))
+    if not quote and value.lower() in (_NOT_A_VALUE if said else _NOT_A_LABEL_VALUE):
+        return match.group(0)  # "the password is on the wiki", "Password: none needed"
     plain_word = value.isalpha() and (value.islower() or value.istitle())
     if said and not quote and plain_word and not _CLAUSE_END.match(match.string, match.end()):
         return match.group(0)  # "the password is rotated every 90 days": the start of a remark, not a value
@@ -134,7 +139,7 @@ def redact(text: str) -> str:
     text = _PASSCODE_NEXT.sub(lambda m: _mask(m, needs_digit=True), text)
     text = _PASSCODE_STATED.sub(lambda m: _mask(m, needs_digit=False), text)
     text = _MEETING_ID.sub(lambda m: f"{m.group(1)} [removed]", text)
-    text = _PASSCODE_LATER.sub(lambda m: f"{m.group(1)}{m.group(2)}[removed]", text)
+    text = _PASSCODE_LATER.sub(lambda m: m.group(0) if m.group(3).lower() in _NOT_A_LABEL_VALUE else f"{m.group(1)}{m.group(2)}[removed]", text)
     text = _GROUPED_ID.sub("[number removed]", text)
     text = _GROUPED_NINE.sub(lambda m: f"{m.group(1)}{m.group(2)}[number removed]", text)
     text = _PLAIN_ID.sub(lambda m: f"{m.group(1)}{m.group(2)}[number removed]", text)

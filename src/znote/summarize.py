@@ -339,6 +339,15 @@ def _calls_someone_else(text: str, me_names: tuple[str, ...], speakers: set[str]
     if word.lower() in speakers:
         return True
     return word not in _NOT_A_NAME and word not in _DAY_OR_MONTH and not word.endswith("ly")
+
+
+def _ends_calling_someone_else(text: str, me_names: tuple[str, ...], speakers: set[str]) -> bool:
+    """True for "Could you send the slides, Marcus?": the remark ends by calling a person who is not you."""
+    called = re.search(r",\s*([A-Z][a-z]+)\s*[?.!]*\s*$", text)
+    if not called or _is_me(called.group(1), me_names):
+        return False
+    word = called.group(1)
+    return word.lower() in speakers or (word not in _NOT_A_NAME and word not in _DAY_OR_MONTH and not word.endswith("ly"))
 _MONTH_OF_MAY = re.compile(r"\b(?:in|by|until|before|after|of|early|late|mid|next|this|since)\s+May\b|\bMay\s+\d|\bMay\s+(?:first|second|third|\w+th)\b")
 _COMMITS = re.compile(r"\b(?:I(?:'ll| will| can| could|'m going to| am going to)|we(?:'ll| will)|let me)\b")
 _TAKES_IT = re.compile(r"\bI(?:'ll| will| can)\s+(?:take|do|handle|get|grab|cover|send|drop|run|write|fix|check)\s+(?:it|that|them|those|this|care of)\b", re.I)
@@ -452,8 +461,8 @@ def addressed_to_me(index: int, claim: str, transcript: Transcript, me_names: tu
     if _COMMITS.search(sentence) or _waved_off(sentence, claim) or names_another_doer(sentence, me_names):
         return False
     others = {word.lower() for name in transcript.speakers if not _is_me(name, me_names) for word in name.split()}
-    if _calls_someone_else(line.text, me_names, others) or _calls_someone_else(sentence, me_names, others):
-        return False  # "Jaime, your training expired", "Marcus, can you send it?": said to someone else
+    if _calls_someone_else(line.text, me_names, others) or _calls_someone_else(sentence, me_names, others) or _ends_calling_someone_else(sentence, me_names, others):
+        return False  # "Jaime, your training expired", "Marcus, can you send it?", "Could you send it, Marcus?": said to someone else
     if not (_ASKS.search(sentence) or _IMPERATIVE.match(sentence)):
         return False
     if not transcript.has_speakers:

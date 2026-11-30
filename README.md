@@ -12,7 +12,7 @@ Early. Read this before you rely on it.
 
 | Part | State |
 |---|---|
-| Whole workflow on synthetic data (`znote demo`, 312 tests) | Works |
+| Whole workflow on synthetic data (`znote demo`, 325 tests) | Works |
 | Local speech to text and local summaries | Work on the author's Linux machine (voxtype and Ollama) |
 | Outlook sign-in and calendar reading | **Experimental.** Written to Microsoft's documentation and tested against a fake server. Not yet run against a real tenant |
 | Reading real Zoom files | Recording folder names and file names match Zoom's current desktop app. The text format of Zoom's "Save transcript" file is not documented by Zoom and is untested |
@@ -67,7 +67,7 @@ The demo builds a sandbox with a made-up calendar, made-up recordings and a made
 
 ## How it works
 
-**When you attend.** If the host lets you record to your computer or save the transcript, and you do, Zoom writes files into its recording folder (`~/Documents/Zoom`). znote waits until Zoom's conversion marker is gone and no file has changed for two minutes. It prefers a transcript over audio and transcribes audio locally when there is no transcript. Nothing is processed before the meeting's scheduled end, because a transcript saved halfway through is not the whole meeting. A file you assign by hand is the exception and is processed at once. A finished note says which input was used.
+**When you attend.** If the host lets you record to your computer or save the transcript, and you do, Zoom writes files into its recording folder (`~/Documents/Zoom`). znote waits until Zoom's conversion marker is gone and no file has changed for two minutes. It prefers a transcript over audio and transcribes audio locally when there is no transcript. Nothing is processed before the meeting's scheduled end, because a transcript saved halfway through is not the whole meeting. A file you assign by hand is the exception and is processed on the next pass. A finished note says which input was used.
 
 **When you miss a meeting.** After the meeting ends, the note says "Waiting for host material" and znote makes a folder for that meeting in its inbox (`~/Documents/Zoom Inbox`). When the host shares a transcript, a recording or a written summary, save it there. Once the file has been unchanged for two minutes, the next pass picks it up, also days later and after a restart. [docs/zoom-options.md](docs/zoom-options.md) lists what a host can switch on once for a recurring series.
 
@@ -78,13 +78,13 @@ The demo builds a sandbox with a made-up calendar, made-up recordings and a made
 - a transcript lies loose in the recording folder with no date and time in its name, so only the time it was saved is known
 - a file in the inbox fits no followed meeting, for example because its name has no date at all
 - a recording began within 30 minutes of a meeting that is over, but outside the rule above (a meeting that started late or ran over looks like this, and so does an unrelated call)
-- a second recording fits a meeting that already has one (two parts of one meeting look like this, and so does another call in the time left when a meeting ended early). The command for this case is `znote assign --add`
+- a second recording fits a meeting that already has one (two parts of one meeting look like this, and so does another call in the time left when a meeting ended early). The command znote prints for this case is `znote assign --add` to join a part of the same kind, or plain `znote assign` to use the new file in place of the old one
 
 An entry leaves that list when you assign the file, when you move or delete it, or after 14 days.
 
-A file saved in a meeting's own inbox folder goes to that meeting without a time check. So does a file you hand over with `znote assign FILE ID`. That replaces what the meeting was built from, and `--add` joins a second part of the same kind instead. A folder is read as one recording, and so are the files of one cloud download, whichever of them you name. To assign one file out of a folder that holds several, move it out first, and znote says so if you try. When a recording moves from one meeting to another, the old note is cleaned first and the new note is written after that. If the old note cannot be cleaned, for example because you are editing it, the new one waits up to 30 minutes and is then written anyway.
+A file saved in a meeting's own inbox folder goes to that meeting without a time check. So does a file you hand over with `znote assign FILE ID`. That replaces what the meeting was built from, and `--add` joins a second part of the same kind instead. A folder is read as one recording, and so are the files of one cloud download, whichever of them you name. From several transcript files in one folder, the one saved last is read. To assign one file out of a folder that holds several, move it out first, and znote says so if you try. When a recording moves from one meeting to another, the old note is cleaned first and the new note is written after that. If the old note cannot be cleaned, for example because you are editing it, the new one waits up to 30 minutes and is then written anyway.
 
-Matching trusts the calendar and the clock. If two back-to-back meetings really ran at each other's scheduled time, their notes are swapped until you assign the files, and a short unrelated call that started just before a followed meeting can be taken for it. Zoom names its folders in the computer's local time, so znote reads those names in this computer's time zone unless `[zoom] timezone` says otherwise.
+Matching trusts the calendar and the clock, and that has a price. A recording that starts inside a followed meeting's scheduled time is filed under that meeting, also when it is really the overrun of the meeting before it. If two back-to-back meetings ran at each other's scheduled time, their notes are swapped. A short unrelated call that started just before a followed meeting can be taken for it. `znote assign` puts each of these right. Zoom names its folders in the computer's local time, so znote reads those names in this computer's time zone unless `[zoom] timezone` says otherwise.
 
 **A finished note stays finished.** Once a note has its summary, znote does not build it again because a file was touched, moved or deleted, and it keeps the recording it was made from even if the calendar changes afterwards. It is built again in four cases: something better arrives (a transcript for a note that came from audio, or either for a note that came from a written summary), the file it was made from has grown (a transcript you saved again after a meeting ran over), you assign a file to it, or you ask with `znote summarize ID`. Your edits are kept in all four. Another recording that turns up for the same meeting is never added by itself.
 
@@ -146,7 +146,7 @@ What that means when you read a note:
 - Audio transcribed locally has no speaker names, so a task is marked as yours only when a sentence names you ("Jamie, can you ...", "Jamie will send it"). Times are approximate (to the nearest audio chunk).
 - `.docx` and `.pdf` files are not read. Save them as text.
 - Only recurring series can be followed, and only from one Outlook calendar. Of a followed series, only the occurrences you accepted get notes (tentative ones with `follow_tentative = true`, declined ones with `notes_for_declined = true`).
-- The first run looks back 14 days (`lookback_days`) and makes a "Waiting for host material" note and an inbox folder for every followed meeting in that time. Set `lookback_days = 0` or `placeholder_notes = false` first if you do not want them.
+- The first run looks back 14 days (`lookback_days`) and makes a "Waiting for host material" note and an inbox folder for every followed meeting in that time. Set `lookback_days = 0` first if you want neither. `placeholder_notes = false` stops the notes and still makes the folders.
 - Use znote on one computer per vault. A second computer with its own state leaves a note alone as long as it has no file of its own for that meeting. If it has one, both computers write into the same note. Sync the vault, not znote.
 - znote must have seen a meeting in the calendar once: it has to run within 14 days after the meeting (`lookback_days`). A meeting it never saw gets no note, even if you save a file for it later. A meeting it did see still takes late files.
 - After a meeting ends, znote waits 20 minutes (`grace_minutes`) before it calls it missed, and a file must be unchanged for 2 minutes (`settle_seconds`) before it is read. A copy that stalls for longer than that can be read too early. If a note came out short for that reason, hand the finished file over again with `znote assign`.

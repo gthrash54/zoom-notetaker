@@ -812,18 +812,14 @@ def test_a_finished_note_is_not_redone_or_downgraded_when_files_change(root: Pat
 def test_a_call_made_after_a_missed_meeting_is_not_filed_under_it(root: Path, cfg: Config, model: FakeModel) -> None:
     demo.put(root / "Zoom" / "2026-12-02 13.25.00 My Personal Meeting Room" / "audio7.m4a", b"another call", "2026-12-02 13:55")
     demo.put(root / "Zoom" / "2026-12-02 11.20.00 Telehealth visit" / "audio8.m4a", b"another call", "2026-12-02 11:50")  # 11:20 to 11:45
-    run_at(cfg, "2026-12-02 14:30", model)
-    assert rows(cfg)[JOURNAL]["state"] == "waiting"
-    with State(cfg.state_dir, lock=False) as state:
-        assert state.all_materials() == []
-
-    # Journal Club is now waiting. The call that began 25 minutes after it ended is offered for it
-    # (a meeting that ran over looks the same), but it is never filed without you.
-    run_at(cfg, "2026-12-02 14:35", model)
-    journal = rows(cfg)[JOURNAL]
-    assert journal["state"] == "waiting" and "another call" not in note_text(journal)
-    with State(cfg.state_dir, lock=False) as state:
-        assert [(Path(m["path"]).name, m["status"]) for m in state.all_materials()] == [("2026-12-02 13.25.00 My Personal Meeting Room", "ambiguous")]
+    for when in ("2026-12-02 14:30", "2026-12-02 14:35"):
+        run_at(cfg, when, model)
+        journal = rows(cfg)[JOURNAL]
+        assert journal["state"] == "waiting" and "another call" not in note_text(journal)
+        # The call that began 25 minutes after Journal Club ended is offered for it (a meeting that
+        # ran over looks the same), but it is never filed without you. The earlier call is not even offered.
+        with State(cfg.state_dir, lock=False) as state:
+            assert [(Path(m["path"]).name, m["status"]) for m in state.all_materials()] == [("2026-12-02 13.25.00 My Personal Meeting Room", "ambiguous")]
     status = demo.status_text(cfg, demo.local("2026-12-02 14:35"))
     assert "may belong to Journal Club" in status and "Telehealth" not in status
 

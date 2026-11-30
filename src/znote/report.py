@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 from datetime import datetime, timedelta
 
 from .config import Config
@@ -123,6 +124,9 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
     return "\n".join(out)
 
 
+_A_KIND = {"transcript": "a transcript", "audio": "an audio recording", "summary": "a written summary"}
+
+
 def _real_path(item: sqlite3.Row) -> str:
     """A path that exists, to show and to put in a command: the record's own, or else its first file (a cloud download)."""
     return shown(item["path"], json.loads(item["files"]))
@@ -135,7 +139,7 @@ def _meeting(cfg: Config, row: sqlite3.Row) -> str:
 def status(
     cfg: Config, rows: list[sqlite3.Row], ambiguous: list[sqlite3.Row], unsupported: list[str], meta: dict[str, str],
     problems: dict[str, str], now: datetime, timer: str, show_all: bool, empty: list[sqlite3.Row] | None = None,
-    unmatched: list[sqlite3.Row] | None = None, extra: list[sqlite3.Row] | None = None,
+    unmatched: list[sqlite3.Row] | None = None, extra: list[sqlite3.Row] | None = None, kinds: dict[str, str] | None = None,
 ) -> str:
     """The status table: every followed occurrence and what it is waiting for."""
     local_now = now.astimezone(cfg.tz)
@@ -150,6 +154,7 @@ def status(
     out += [f"Auto-run: {timer}", ""]
 
     by_short = {r["short"]: r for r in rows}
+    kinds = kinds or {}  # meeting ID -> the kind of input its note was made from
     if not show_all:
         rows = [r for r in rows if now - timedelta(days=14) <= from_iso(r["start_utc"]) <= now + timedelta(days=7) or r["state"] in ("waiting", "pending_summary", "pending_transcription")]
     if not rows:
@@ -180,6 +185,8 @@ def status(
     unmatched = [item for item in unmatched or [] if item["origin"] == "inbox" and now - from_iso(item["first_seen_utc"]) <= recent]
     ambiguous = [item for item in ambiguous if now - from_iso(item["first_seen_utc"]) <= recent]
     extra = [item for item in extra or [] if now - from_iso(item["first_seen_utc"]) <= recent]
+    here = lambda items: [item for item in items if Path(_real_path(item)).exists()]  # noqa: E731 (a file removed since the last pass)
+    ambiguous, extra, unmatched, empty = here(ambiguous), here(extra), here(unmatched), here(empty)
     if ambiguous or unsupported or other or empty or unmatched or extra:
         out += ["", "NEEDS YOU"]
     out += [f"  {text}" for text in other]
@@ -203,7 +210,11 @@ def status(
         where = _real_path(item)
         out.append(f"  This {item['kind']} may be another part of {name}, which already has a recording. znote did not add it by itself:")
         out.append(f"    {printable(where)}")
-        out.append(f"    If it is: znote assign --add {shell_word(where)} {short}")
+        used = kinds.get(short, item["kind"])
+        if used == item["kind"]:
+            out.append(f"    If it is: znote assign --add {shell_word(where)} {short}")
+        else:  # parts of different kinds cannot be joined
+            out.append(f"    That note was made from {_A_KIND[used]}. To make it from this {item['kind']} instead: znote assign {shell_word(where)} {short}")
     for item in unmatched:
         where = _real_path(item)
         out.append(f"  This {item['kind']} in the inbox fits no followed meeting (znote goes by the date and time in the name, or the meeting's own folder):")

@@ -1016,3 +1016,118 @@ def test_more_ordinary_sentences_are_left_as_they_were_said(ordinary: str) -> No
 def test_spaced_digits_and_long_ids_are_removed_whole(dirty: str, leftover: str) -> None:
     clean = redact(dirty)
     assert leftover not in clean.replace("the room is 5", "") and redact(clean) == clean
+
+
+# ---- sixth review ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dirty, secret",
+    [
+        ("Passcode: Secret", "Secret"),  # after a label, a word that also reads like a remark is still the value
+        ("The passcode is the same as last week: bluebird", "bluebird"),
+        ("join at teams.microsoft.com/l/meetup-join/19%3ameeting_abc", "meetup-join"),  # no https in front
+        ("meet.google.com/abc-defg-hij works too", "abc-defg"),
+    ],
+)
+def test_word_passcodes_after_a_label_and_bare_join_addresses_are_removed(dirty: str, secret: str) -> None:
+    clean = redact(dirty)
+    assert secret not in clean and redact(clean) == clean
+
+
+@pytest.mark.parametrize(
+    "ordinary",
+    [
+        "The comparison is at https://example.org/lib/zoom.us",  # a path that ends in the words, not a Zoom meeting
+        "The password is on the wiki: check the onboarding page.",
+        "The password policy is described here: section 4 of the handbook.",
+    ],
+)
+def test_sentences_that_only_look_like_they_hold_a_credential_are_kept(ordinary: str) -> None:
+    assert redact(ordinary) == ordinary
+
+
+def test_a_cloud_download_kept_in_the_zoom_folder_is_one_record_too(root: Path, cfg: Config, model: FakeModel) -> None:
+    transcript = root / "Zoom" / "GMT20261203-150130_Recording.transcript.vtt"
+    audio = root / "Zoom" / "GMT20261203-150130_Recording.m4a"
+    demo.put(transcript, demo.data_file("weekly-sync-alex.vtt"), "2026-12-03 15:40")
+    demo.put(audio, b"its audio", "2026-12-03 15:40")
+    run_at(cfg, "2026-12-03 16:00", model)
+    assert "launch the new site" in note_text(rows(cfg)[ALEX])
+    assert _assign(cfg, "2026-12-03T16:05", str(audio), rows(cfg)[SAM]["short"]) == 0  # naming the audio file this time
+    run_at(cfg, "2026-12-03 16:10", model)
+    assert "launch the new site" in note_text(rows(cfg)[SAM]) and "launch the new site" not in note_text(rows(cfg)[ALEX])
+    with State(cfg.state_dir, lock=False) as state:
+        assert [(Path(m["path"]).name, m["status"]) for m in state.all_materials()] == [("GMT20261203-150130", "assigned")]
+
+
+def test_a_second_call_with_captions_does_not_take_over_a_finished_audio_note(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.put(root / "Zoom" / "2026-12-02 12.01.00 Journal Club" / "audio1.m4a", b"the meeting", "2026-12-02 12:40")
+    run_at(cfg, "2026-12-02 13:05", model)
+    journal = rows(cfg)[JOURNAL]
+    before = note_text(journal)
+    assert journal["state"] == "done" and "the audio recording" in journal["source"]
+
+    other = root / "Zoom" / "2026-12-02 12.42.00 Quick call with a colleague"  # another call in the unused time, this one with captions
+    demo.put(other / "meeting_saved_closed_caption.txt", demo.data_file("weekly-sync-alex.vtt"), "2026-12-02 13:10")
+    run_at(cfg, "2026-12-02 13:15", model)
+    assert note_text(rows(cfg)[JOURNAL]) == before  # a transcript is the better input, but this is another recording
+    status = demo.status_text(cfg, demo.local("2026-12-02 13:15"))
+    assert "may be another part of Journal Club" in status
+    assert "That note was made from an audio recording. To make it from this transcript instead: znote assign" in status and "--add" not in status
+
+
+def test_a_stuck_conversion_next_to_unused_audio_does_not_hold_up_a_transcript_you_assign(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.add_monday_recordings(root)
+    run_at(cfg, "2026-11-30 11:55", model)
+    assert "the audio recording" in rows(cfg)[ONE]["source"]
+    demo.put(root / "Zoom" / ONE_FOLDER / "double_click_to_convert_01.zoom", b"zoom never finished this", "2026-11-30 11:56")
+    better = root / "elsewhere" / "one on one.vtt"
+    demo.put(better, demo.data_file("weekly-sync-alex.vtt"), "2026-11-30 11:57")
+    assert _assign(cfg, "2026-11-30T12:00", str(better), rows(cfg)[ONE]["short"]) == 0
+    run_at(cfg, "2026-11-30 12:05", model)
+    one = rows(cfg)[ONE]
+    assert one["state"] == "done" and "the transcript file" in one["source"] and "launch the new site" in note_text(one)
+
+
+def test_status_only_offers_files_that_are_still_there(root: Path, cfg: Config, model: FakeModel) -> None:
+    loose = root / "Inbox" / "2026-12-02 notes.vtt"
+    demo.put(loose, demo.data_file("journal-club.vtt"), "2026-12-02 13:10")
+    transcript = root / "Inbox" / "GMT20261202-203000_Recording.transcript.vtt"  # 14:30 Central: fits no followed meeting
+    audio = root / "Inbox" / "GMT20261202-203000_Recording.m4a"
+    demo.put(transcript, demo.data_file("weekly-sync-alex.vtt"), "2026-12-02 15:10")
+    demo.put(audio, b"its audio", "2026-12-02 15:10")
+    run_at(cfg, "2026-12-02 15:30", model)
+    status = demo.status_text(cfg, demo.local("2026-12-02 15:30"))
+    assert str(loose) in status and shlex.quote(str(transcript)) in status
+
+    loose.unlink()
+    transcript.unlink()  # no pass has run since
+    status = demo.status_text(cfg, demo.local("2026-12-02 15:31"))
+    assert str(loose) not in status  # gone, so not offered
+    assert shlex.quote(str(audio)) in status and str(transcript) not in status  # the download is still there: its other file is named
+
+
+def test_a_request_that_ends_with_someone_elses_name_is_not_yours() -> None:
+    from znote.summarize import addressed_to_me
+    from znote.transcript import Line
+
+    def said(text: str) -> Transcript:
+        return Transcript((Line(0.0, "Jamie", "Morning."), Line(5.0, "Dana Rivera", text), Line(9.0, "Jamie", "Okay.")))
+
+    assert not addressed_to_me(1, "send the slides", said("Could you send the slides, Marcus?"), ("Jamie",))
+    assert addressed_to_me(1, "send the slides", said("Could you send the slides, please?"), ("Jamie",))
+
+
+def test_a_known_recording_waits_while_zoom_still_writes_its_own_files(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.add_monday_recordings(root)
+
+    def not_installed(*args: object) -> None:
+        raise Unavailable("speech to text is not installed")
+
+    run_at(cfg, "2026-11-30 11:55", model, transcribe=not_installed)
+    demo.put(root / "Zoom" / ONE_FOLDER / "recording.conf", '{"items":[],"magic_number":2}', "2026-11-30 12:09")  # Zoom touched the folder a minute ago
+    run_at(cfg, "2026-11-30 12:10", model)
+    assert rows(cfg)[ONE]["state"] == "pending_transcription"
+    run_at(cfg, "2026-11-30 12:15", model)
+    assert rows(cfg)[ONE]["state"] == "done"

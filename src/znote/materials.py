@@ -231,9 +231,14 @@ def scan_zoom_folder(root: Path, tz: ZoneInfo | None, now: datetime, settle_seco
     if not root.is_dir():
         return found
     root = root.resolve()
+    downloads: dict[str, list[Path]] = {}
     for entry in sorted(root.iterdir()):
         try:
             if not _inside(entry, root):
+                continue
+            stamped = _GMT_STAMP.search(entry.name) if entry.is_file() else None
+            if stamped:  # a cloud download someone kept here: its files are one recording, as in the inbox
+                downloads.setdefault(stamped.group(0), []).append(entry)
                 continue
             if entry.is_file() and classify(entry) == "transcript":
                 # "Save transcript" may write a text file straight into this folder. Its name carries
@@ -256,6 +261,14 @@ def scan_zoom_folder(root: Path, tz: ZoneInfo | None, now: datetime, settle_seco
             if not usable or not settled(files, now, settle_seconds):  # also Zoom's own recording.conf, which it writes last
                 continue
             item = _build(entry, "zoom_folder", usable, started, None, "")
+            if item:
+                found.append(item)
+        except OSError:
+            continue
+    for stamp, files in downloads.items():
+        try:
+            started, _ = _time_from_name(stamp, tz)
+            item = _ready(root / stamp, files, started, None, "", now, settle_seconds, origin="zoom_folder")
             if item:
                 found.append(item)
         except OSError:
@@ -338,13 +351,15 @@ def _download_files(key: Path) -> list[Path]:
     return [p for p in sorted(key.parent.iterdir()) if p.is_file() and not p.is_symlink() and key.name in p.name]
 
 
-def _ready(path: Path, files: list[Path], started: datetime | None, day: date | None, short: str, now: datetime, settle: int) -> Found | None:
+def _ready(
+    path: Path, files: list[Path], started: datetime | None, day: date | None, short: str, now: datetime, settle: int, origin: str = "inbox"
+) -> Found | None:
     if any(classify(p) == "partial" for p in files):
         return None  # still downloading
     usable = [p for p in files if classify(p) in ("transcript", "audio", "video", "summary")]
     if not settled(usable, now, settle):
         return None
-    return _build(path, "inbox", usable, started, day, short)
+    return _build(path, origin, usable, started, day, short)
 
 
 def describe(path: Path, origin: str = "inbox") -> Found | None:
@@ -360,8 +375,26 @@ def describe(path: Path, origin: str = "inbox") -> Found | None:
 
 
 def shown(row_path: str, files: list[str]) -> str:
-    """A path that exists, for messages and for the command to copy: the record's own, or else its first file."""
-    return row_path if Path(row_path).exists() or not files else files[0]
+    """A path that exists, for messages and for the command to copy.
+
+    The record's own path if it is on disk. For a cloud download (which is named by its time
+    stamp, not by a file) the first of its files that is still there.
+    """
+    if Path(row_path).exists():
+        return row_path
+    there = [name for name in files if Path(name).exists()] or [str(p) for p in _download_files(Path(row_path))]
+    return there[0] if there else row_path
+
+
+def all_files(row_path: str, files: list[Path]) -> list[Path]:
+    """Every file whose change means "still being written": the whole recording folder, not only the files znote reads."""
+    folder = Path(row_path)
+    try:
+        if folder.is_dir():
+            return [p for p in folder.iterdir() if p.is_file() and not p.is_symlink()] or files
+    except OSError:
+        pass
+    return files
 
 
 def unsupported_files(roots: list[Path]) -> list[Path]:

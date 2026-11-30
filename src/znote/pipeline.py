@@ -221,7 +221,9 @@ def usable_materials(cfg: Config, state: State, key: str, now: datetime | None =
         by_hand = row["status"] == "assigned"
         try:
             real = bool(files) and all(materials.readable(p, watched(cfg)) or (by_hand and p.is_file() and not p.is_symlink()) for p in files)
-            still = now is not None and (materials.converting(Path(row["path"])) or not materials.settled(files, now, cfg.settle_seconds))
+            still = now is not None and (
+                materials.converting(Path(row["path"])) or not materials.settled(materials.all_files(row["path"], files), now, cfg.settle_seconds)
+            )
             if real and not still:
                 rows.append(row)
         except OSError:
@@ -342,7 +344,11 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
         if status == "unmatched" and item.started is not None:
             # A meeting that began late or ran over leaves a recording just outside the rule. So does an unrelated call.
             near = materials.near_miss(item.started, over)
-            lacking = [slot for slot in near if states.get(slot.key) == "waiting"]
+            grace = timedelta(minutes=cfg.grace_minutes)
+            lacking = [
+                slot for slot in near
+                if states.get(slot.key) == "waiting" or (states.get(slot.key) == "scheduled" and now >= slot.end + grace and not usable_materials(cfg, state, slot.key))
+            ]
             having = [slot for slot in near if usable_materials(cfg, state, slot.key)]
             if lacking:
                 status, hits = "ambiguous", lacking
@@ -388,7 +394,10 @@ def _has_another(cfg: Config, state: State, key: str, item: Found, row: sqlite3.
     """True when the meeting already has a recording of this kind from the same place, other than this one."""
     if row is not None and row["status"] == "matched" and row["occurrence_key"] == key:
         return False  # this is the one it has
-    return any(m["kind"] == item.kind and m["origin"] == item.origin and (row is None or m["id"] != row["id"]) for m in usable_materials(cfg, state, key))
+    others = [m for m in usable_materials(cfg, state, key) if m["origin"] == item.origin and (row is None or m["id"] != row["id"])]
+    if item.origin == "zoom_folder":
+        return bool(others)  # each folder there is a recording of its own, with captions or without
+    return any(m["kind"] == item.kind for m in others)  # in the inbox, a transcript may still replace a summary
 
 
 def _forget_missing(state: State, here: set[str]) -> None:
@@ -660,9 +669,11 @@ def build_summary(cfg: Config, state: State, now: datetime, report: Report, row:
 
 
 def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, model: LocalModel | None, transcribe: Transcribe) -> None:
-    rows = usable_materials(cfg, state, row["key"], now)
-    if len(rows) < len(usable_materials(cfg, state, row["key"])):
-        # One of its files changed a moment ago, or Zoom is still converting. Next pass.
+    rows = usable_materials(cfg, state, row["key"])
+    ready = {r["id"] for r in usable_materials(cfg, state, row["key"], now)}
+    if rows and any(r["id"] not in ready for r in _pick_group(rows, row["used_set"])):
+        # A file it would read changed a moment ago, or Zoom is still converting it. Next pass.
+        # (Other material of this meeting that is not going to be read does not hold it up.)
         if row["state"] in ("scheduled", "waiting") and row["detail"] != STILL_CHANGING:
             state.update_occurrence(row["key"], now, detail=STILL_CHANGING)
         return
