@@ -339,8 +339,8 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
             # A date or a save time is a weak hint. It is only worth your attention for a meeting that still lacks a note.
             hits = [slot for slot in hits if states.get(slot.key) != "done"]
             status = "ambiguous" if hits else "unmatched"
-        if status == "matched" and _has_another(cfg, state, hits[0].key, item, row):
-            status = "extra"  # that meeting already has a recording of this kind. A second one is added only on your word.
+        if status == "matched" and _has_another(cfg, state, hits[0].key, item, row, states.get(hits[0].key) == "done"):
+            status = "extra"  # that meeting already has a recording. Another one is added, or takes its place, only on your word.
         if status == "unmatched" and item.started is not None:
             # A meeting that began late or ran over leaves a recording just outside the rule. So does an unrelated call.
             near = materials.near_miss(item.started, over)
@@ -390,10 +390,19 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
                 _try_again_by_hand(cfg, state, now, report, item, row)
 
 
-def _has_another(cfg: Config, state: State, key: str, item: Found, row: sqlite3.Row | None) -> bool:
-    """True when the meeting already has a recording of this kind from the same place, other than this one."""
+def _has_another(cfg: Config, state: State, key: str, item: Found, row: sqlite3.Row | None, done: bool) -> bool:
+    """True when this recording must not go to the meeting by itself, because the meeting already has one.
+
+    A finished note is never handed to a different recording on the strength of its time alone,
+    wherever that recording lies and whatever it is made of: a call in the time left when a
+    meeting ended early looks exactly like that. A file in the meeting's own inbox folder is
+    your word, and so is `znote assign`. Before a note is finished, the first recording from a
+    place holds it against a second one from the same place.
+    """
     if row is not None and row["status"] == "matched" and row["occurrence_key"] == key:
         return False  # this is the one it has
+    if done and not item.short:
+        return True
     others = [m for m in usable_materials(cfg, state, key) if m["origin"] == item.origin and (row is None or m["id"] != row["id"])]
     if item.origin == "zoom_folder":
         return bool(others)  # each folder there is a recording of its own, with captions or without
@@ -406,7 +415,7 @@ def _forget_missing(state: State, here: set[str]) -> None:
         for row in state.materials(status):
             if row["occurrence_key"]:
                 continue  # set aside, but assigned by you: remembered until you say otherwise
-            gone = not Path(row["path"]).exists() and not any(Path(name).exists() for name in json.loads(row["files"]))
+            gone = not any(Path(name).exists() for name in json.loads(row["files"]))  # an emptied folder counts as gone too
             if row["path"] not in here and gone:
                 state.db.execute("DELETE FROM material WHERE id = ?", (row["id"],))
     state.db.commit()

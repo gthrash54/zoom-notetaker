@@ -185,7 +185,7 @@ def status(
     unmatched = [item for item in unmatched or [] if item["origin"] == "inbox" and now - from_iso(item["first_seen_utc"]) <= recent]
     ambiguous = [item for item in ambiguous if now - from_iso(item["first_seen_utc"]) <= recent]
     extra = [item for item in extra or [] if now - from_iso(item["first_seen_utc"]) <= recent]
-    here = lambda items: [item for item in items if Path(_real_path(item)).exists()]  # noqa: E731 (a file removed since the last pass)
+    here = lambda items: [item for item in items if any(Path(name).exists() for name in json.loads(item["files"]))]  # noqa: E731 (removed since the last pass)
     ambiguous, extra, unmatched, empty = here(ambiguous), here(extra), here(unmatched), here(empty)
     if ambiguous or unsupported or other or empty or unmatched or extra:
         out += ["", "NEEDS YOU"]

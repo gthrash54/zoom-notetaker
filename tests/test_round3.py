@@ -1104,8 +1104,10 @@ def test_status_only_offers_files_that_are_still_there(root: Path, cfg: Config, 
     loose.unlink()
     transcript.unlink()  # no pass has run since
     status = demo.status_text(cfg, demo.local("2026-12-02 15:31"))
-    assert str(loose) not in status  # gone, so not offered
-    assert shlex.quote(str(audio)) in status and str(transcript) not in status  # the download is still there: its other file is named
+    assert str(loose) not in status and str(transcript) not in status  # gone, so not offered
+    run_at(cfg, "2026-12-02 15:35", model)
+    status = demo.status_text(cfg, demo.local("2026-12-02 15:35"))
+    assert "This audio in the inbox fits no followed meeting" in status and shlex.quote(str(audio)) in status  # what is left of the download, as what it is
 
 
 def test_a_request_that_ends_with_someone_elses_name_is_not_yours() -> None:
@@ -1131,3 +1133,71 @@ def test_a_known_recording_waits_while_zoom_still_writes_its_own_files(root: Pat
     assert rows(cfg)[ONE]["state"] == "pending_transcription"
     run_at(cfg, "2026-11-30 12:15", model)
     assert rows(cfg)[ONE]["state"] == "done"
+
+
+# ---- seventh review --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dirty, secret",
+    [
+        ("the passcode is the same as last week: bluebird, if you need it", "bluebird"),  # more words follow the value
+        ('The passcode is the same as last week: "bluebird"', "bluebird"),
+        ("The passcode is unchanged: 424242, if you need it.", "424242"),  # the word after "is" must not hide the value
+        ("Passcode: Optional", "Optional"),
+        ("link https://example.com/r?u=https%3A%2F%2Fuab.zoom.us%2Flaunch%2Fjoin%3Fpwd%3DAbC123x", "AbC123x"),
+    ],
+)
+def test_a_passcode_after_a_later_colon_is_removed_whatever_follows_it(dirty: str, secret: str) -> None:
+    clean = redact(dirty)
+    assert secret not in clean and redact(clean) == clean
+
+
+def test_a_finished_note_is_not_replaced_by_another_recording_from_any_folder(root: Path, cfg: Config, model: FakeModel) -> None:
+    import shutil
+
+    first = root / "Zoom" / "2026-12-02 12.01.00 Journal Club"
+    demo.put(first / "audio1.m4a", b"the meeting", "2026-12-02 12:40")
+    run_at(cfg, "2026-12-02 13:05", model)
+    journal = rows(cfg)[JOURNAL]
+    before = note_text(journal)
+    assert journal["state"] == "done" and "the audio recording" in journal["source"]
+
+    shutil.move(str(first), str(root / "archive of old recordings"))  # you tidy the finished recording away
+    other = root / "Zoom" / "2026-12-02 12.42.00 Quick call with a colleague"  # another call, with captions, in the time left
+    demo.put(other / "meeting_saved_closed_caption.txt", demo.data_file("weekly-sync-alex.vtt"), "2026-12-02 13:10")
+    shared = root / "Inbox" / "GMT20261202-184500_Recording.transcript.vtt"  # 12:45 Central: a third call's transcript, from the inbox
+    demo.put(shared, demo.data_file("weekly-sync-sam.vtt"), "2026-12-02 13:10")
+    run_at(cfg, "2026-12-02 13:15", model)
+    assert note_text(rows(cfg)[JOURNAL]) == before  # better inputs, but other recordings: the note is left as it is
+    status = demo.status_text(cfg, demo.local("2026-12-02 13:15"))
+    assert status.count("may be another part of Journal Club") == 2
+    command = next(line.split("instead: ")[1] for line in status.splitlines() if "instead: " in line and "GMT20261202" in line)
+    assert shlex.split(command) == ["znote", "assign", str(shared), journal["short"]]
+
+    assert main(["--config", str(cfg.path), "--now", "2026-12-02T13:20", *shlex.split(command)[1:]]) == 0  # it really was this meeting's transcript
+    run_at(cfg, "2026-12-02 13:25", model)
+    assert "order two more monitors" in note_text(rows(cfg)[JOURNAL])
+
+
+def test_a_file_in_the_meetings_own_inbox_folder_still_replaces_a_weaker_note(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.put(root / "Zoom" / "2026-12-02 12.01.00 Journal Club" / "audio1.m4a", b"the meeting", "2026-12-02 12:40")
+    run_at(cfg, "2026-12-02 13:05", model)
+    assert "the audio recording" in rows(cfg)[JOURNAL]["source"]
+    demo.put(demo.journal_club_folder(cfg) / "from the host.vtt", demo.data_file("journal-club.vtt"), "2026-12-04 08:50")  # put there on purpose
+    run_at(cfg, "2026-12-04 09:00", model)
+    journal = rows(cfg)[JOURNAL]
+    assert "the transcript file" in journal["source"] and "Welcome to journal club" in note_text(journal)
+
+
+def test_an_offered_folder_that_was_emptied_leaves_status(root: Path, cfg: Config, model: FakeModel) -> None:
+    run_at(cfg, "2026-11-30 11:55", model)
+    late = root / "Zoom" / "2026-11-30 11.31.10 Dana Rivera's Zoom Meeting"
+    demo.put(late / "audio9.m4a", b"a call", "2026-11-30 11:58")
+    run_at(cfg, "2026-11-30 12:05", model)
+    assert "may belong to Rivera 1:1" in demo.status_text(cfg, demo.local("2026-11-30 12:05"))
+    (late / "audio9.m4a").unlink()  # the folder itself stays
+    assert "NEEDS YOU" not in demo.status_text(cfg, demo.local("2026-11-30 12:06"))
+    run_at(cfg, "2026-11-30 12:10", model)
+    with State(cfg.state_dir, lock=False) as state:
+        assert state.all_materials() == []
