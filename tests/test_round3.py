@@ -370,3 +370,52 @@ def test_device_sign_in_prints_only_the_address_and_the_code(root: Path, cfg: Co
     shown = capsys.readouterr().out
     assert "https://microsoft.com/devicelogin" in shown and "ABCD-1234" in shown
     assert "private-device-code" not in shown and "\x1b" not in shown
+
+
+# ---- found after the third review ------------------------------------------------------------
+
+
+def test_an_inbox_file_that_fits_no_meeting_is_named_in_status_not_ignored(root: Path, cfg: Config, model: FakeModel) -> None:
+    stray = root / "Inbox" / "notes from the host.vtt"  # no date, no time, not in a meeting's folder
+    demo.put(stray, demo.data_file("journal-club.vtt"), "2026-12-02 13:10")
+    said = run_at(cfg, "2026-12-02 13:30", model).lines
+    assert any("in the inbox fits no followed meeting" in line for line in said)
+    status = demo.status_text(cfg, demo.local("2026-12-02 13:30"))
+    command = next(line.split("Assign it with: ")[1] for line in status.splitlines() if "Assign it with: " in line)
+    assert shlex.split(command) == ["znote", "assign", str(stray), "ID"]
+    assert not any("fits no followed meeting" in line for line in run_at(cfg, "2026-12-02 13:35", model).lines)  # said once
+    assert _assign(cfg, "2026-12-02T13:36", str(stray), rows(cfg)[JOURNAL]["short"]) == 0
+    run_at(cfg, "2026-12-02 13:40", model)
+    assert rows(cfg)[JOURNAL]["state"] == "done" and "NEEDS YOU" not in demo.status_text(cfg, demo.local("2026-12-02 13:40"))
+
+
+def test_an_unrelated_recording_in_the_zoom_folder_is_not_reported(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.add_monday_recordings(root)  # includes a personal recording from two days earlier
+    run_at(cfg, "2026-11-30 11:55", model)
+    assert "NEEDS YOU" not in demo.status_text(cfg, demo.local("2026-11-30 11:55"))
+
+
+def test_a_folder_or_link_you_added_also_keeps_the_demo_folder(tmp_path: Path) -> None:
+    root, outside = tmp_path / "demo", tmp_path / "my files"
+    outside.mkdir()
+    (outside / "thesis.md").write_text("mine", encoding="utf-8")
+    demo.build(root)
+    demo.seal(root)
+    (root / "Vault" / "linked").symlink_to(outside, target_is_directory=True)
+    demo.build(root)
+    assert (tmp_path / "demo.kept-1" / "Vault" / "linked").is_symlink() and (outside / "thesis.md").read_text(encoding="utf-8") == "mine"
+    demo.seal(root)
+    (root / "Vault" / "empty folder of mine").mkdir()
+    demo.build(root)
+    assert (tmp_path / "demo.kept-2" / "Vault" / "empty folder of mine").is_dir()
+
+
+def test_a_note_you_keep_elsewhere_through_a_link_stays_linked(tmp_path: Path) -> None:
+    real, link = tmp_path / "elsewhere" / "note.md", tmp_path / "vault" / "note.md"
+    real.parent.mkdir()
+    link.parent.mkdir()
+    real.write_text("old\n", encoding="utf-8")
+    link.symlink_to(real)
+    assert note.save(link, "new\n", "old\n", tmp_path / "backups", "stamp") is True
+    assert link.is_symlink() and real.read_text(encoding="utf-8") == "new\n"
+    assert sorted(p.name for p in real.parent.iterdir()) == ["note.md"] and sorted(p.name for p in link.parent.iterdir()) == ["note.md"]

@@ -128,6 +128,7 @@ def _meeting(cfg: Config, row: sqlite3.Row) -> str:
 def status(
     cfg: Config, rows: list[sqlite3.Row], ambiguous: list[sqlite3.Row], unsupported: list[str], meta: dict[str, str],
     problems: dict[str, str], now: datetime, timer: str, show_all: bool, empty: list[sqlite3.Row] | None = None,
+    unmatched: list[sqlite3.Row] | None = None,
 ) -> str:
     """The status table: every followed occurrence and what it is waiting for."""
     local_now = now.astimezone(cfg.tz)
@@ -167,8 +168,10 @@ def status(
             out.append(f"{'':>12}NOTE NOT WRITTEN. {note_problem}")
 
     other = [text for key, text in problems.items() if not key.startswith(("note:", "calendar"))]
-    empty = [item for item in empty or [] if now - from_iso(item["first_seen_utc"]) <= timedelta(days=14)]
-    if ambiguous or unsupported or other or empty:
+    recent = timedelta(days=14)  # older leftovers are not listed forever
+    empty = [item for item in empty or [] if now - from_iso(item["first_seen_utc"]) <= recent]
+    unmatched = [item for item in unmatched or [] if now - from_iso(item["first_seen_utc"]) <= recent]
+    if ambiguous or unsupported or other or empty or unmatched:
         out += ["", "NEEDS YOU"]
     out += [f"  {text}" for text in other]
     for item in ambiguous:
@@ -184,6 +187,10 @@ def status(
             out.append(f"    {printable(item['path'])}")
             out += [f"      {name}" for name in names]
             out.append(f"    Assign it with: znote assign {shell_word(item['path'])} ID")
+    for item in unmatched:
+        out.append(f"  This {item['kind']} in the inbox fits no followed meeting (znote goes by the date and time in the name, or the meeting's own folder):")
+        out.append(f"    {printable(item['path'])}")
+        out.append(f"    Assign it with: znote assign {shell_word(item['path'])} ID")
     for item in empty:
         out.append(f"  Nothing was said in this {item['kind']}, so it was set aside. It is read again if the file changes: {printable(item['path'])}")
     for path in unsupported:

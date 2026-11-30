@@ -316,7 +316,12 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
         key = hits[0].key if status == "matched" else None
         candidates = ",".join(s.short for s in hits) if status == "ambiguous" else ""
         if row is None and status == "unmatched":
-            continue  # nothing to do with a followed meeting. Not recorded at all.
+            if item.origin == "inbox":
+                # The inbox is only for znote, so a file there that fits nothing is worth a hint.
+                # (The Zoom folder holds every recording you ever made. Those are left alone.)
+                save_material(state, now, item, "unmatched", None, "")
+                report.add(f"{_KIND_NAME[item.kind].capitalize()} in the inbox fits no followed meeting. Run `znote status` to assign it.")
+            continue  # nothing to do with a followed meeting
         if row is not None and (row["status"], row["occurrence_key"], row["fingerprint"], row["candidates"]) == (status, key, item.fingerprint, candidates):
             continue  # same answer as last time
         previous = _used_by(state, row) if row is not None and row["occurrence_key"] != key else None

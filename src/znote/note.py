@@ -400,6 +400,8 @@ def save(path: Path, new_text: str, expected: str | None, backup_dir: Path, stam
     between, your version is put back and the caller merges again. What is left is an editor that
     replaces the whole file in the instant between two system calls.
     """
+    if path.is_symlink():
+        path = path.resolve()  # you keep this note somewhere else and linked it: write there, keep the link
     current = path.read_text(encoding="utf-8") if path.exists() else None
     if current != expected:
         return False

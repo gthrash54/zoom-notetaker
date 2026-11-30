@@ -12,7 +12,7 @@ Early. Read this before you rely on it.
 
 | Part | State |
 |---|---|
-| Whole workflow on synthetic data (`znote demo`, 228 tests) | Works |
+| Whole workflow on synthetic data (`znote demo`, 232 tests) | Works |
 | Local speech to text and local summaries | Work on the author's Linux machine (voxtype and Ollama) |
 | Outlook sign-in and calendar reading | **Experimental.** Written to Microsoft's documentation and tested against a fake server. Not yet run against a real tenant |
 | Reading real Zoom files | Recording folder names and file names match Zoom's current desktop app. The text format of Zoom's "Save transcript" file is not documented by Zoom and is untested |
@@ -71,11 +71,12 @@ The demo builds a sandbox with a made-up calendar, made-up recordings and a made
 
 **When you miss a meeting.** After the meeting ends, the note says "Waiting for host material" and znote makes a folder for that meeting in its inbox (`~/Documents/Zoom Inbox`). When the host shares a transcript, a recording or a written summary, save it there. Once the file has been unchanged for two minutes, the next pass picks it up, also days later and after a restart. [docs/zoom-options.md](docs/zoom-options.md) lists what a host can switch on once for a recurring series.
 
-**Matching.** A file is matched to a meeting by time, never by title or Zoom link, because several meetings can share both. A recording fits a meeting when it starts between 15 minutes before the meeting and its scheduled end, and shares real time with it. A call you made after a followed meeting ended is not filed under that meeting. Three cases are not filed without you, and `znote status` lists them under "NEEDS YOU" with the command to run:
+**Matching.** A file is matched to a meeting by time, never by title or Zoom link, because several meetings can share both. A recording fits a meeting when it starts between 15 minutes before the meeting and its scheduled end, and shares real time with it. A call you made after a followed meeting ended is not filed under that meeting. Four cases are not filed without you, and `znote status` lists them under "NEEDS YOU" with the command to run:
 
 - two meetings fit about equally well
 - the file name carries only a date
 - a loose transcript carries no start time and no time stamps (znote otherwise works out its start from when it was saved and how long it is)
+- a file in the inbox fits no followed meeting, for example because its name has no date at all
 
 A file saved in a meeting's own inbox folder goes to that meeting without a time check. So does a file you hand over with `znote assign FILE ID`. That replaces what the meeting was built from, and `--add` joins a second part instead. Matching trusts the calendar and the clock: if two back-to-back meetings really ran at each other's scheduled time, their notes are swapped until you assign the files, and a short unrelated call that started just before a followed meeting can be taken for it. Zoom names its folders in the computer's local time, so znote reads those names in this computer's time zone unless `[zoom] timezone` says otherwise.
 

@@ -213,14 +213,21 @@ def put(path: Path, content: bytes | str, written: str) -> None:
     os.utime(path, (stamp, stamp))
 
 
-def _listing(root: Path) -> dict[str, list[int]]:
-    """Every file you might have touched in the sandbox, with its size and time."""
-    found = {}
-    for path in sorted(root.rglob("*")):
-        relative = path.relative_to(root)
-        if path.is_file() and not path.is_symlink() and relative.parts[0] != "state" and path.name not in (MARKER, LISTING, "now.txt"):
-            info = path.stat()
-            found[str(relative)] = [info.st_size, info.st_mtime_ns]
+def _listing(root: Path) -> dict[str, list[int] | str]:
+    """Everything you might have added or changed in the sandbox: files with size and time, folders and links by name."""
+    found: dict[str, list[int] | str] = {}
+    for folder, folders, files in os.walk(root, followlinks=False):
+        here = Path(folder)
+        if here == root:
+            folders[:] = [name for name in folders if name != "state"]  # znote's own bookkeeping
+        for name in folders:
+            found[str((here / name).relative_to(root))] = "link" if (here / name).is_symlink() else "folder"
+        for name in files:
+            path = here / name
+            if here == root and name in (MARKER, LISTING, "now.txt"):
+                continue
+            info = path.lstat()
+            found[str(path.relative_to(root))] = "link" if path.is_symlink() else [info.st_size, info.st_mtime_ns]
     return found
 
 
@@ -360,4 +367,4 @@ def status_text(cfg: Config, now: datetime, timer: str = "off", show_all: bool =
     with State(cfg.state_dir, lock=False) as state:
         meta = {key: state.get(key) for key in ("calendar_error", "calendar_synced_utc")}
         unsupported = [str(p) for p in materials.unsupported_files([cfg.inbox, *cfg.extra_inboxes])]
-        return report.status(cfg, state.occurrences(), state.materials("ambiguous"), unsupported, meta, state.problems(), now, timer, show_all, state.materials("empty"))
+        return report.status(cfg, state.occurrences(), state.materials("ambiguous"), unsupported, meta, state.problems(), now, timer, show_all, state.materials("empty"), state.materials("unmatched"))
