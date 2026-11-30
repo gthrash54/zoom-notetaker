@@ -29,7 +29,9 @@ ZOOM_MEETING = re.compile(rf"https?://{_ZOOM_HOSTS}/(?:j|w|s|wc/join|wc|my)/([A-
 SAFELINK = re.compile(rf"https?://[a-z0-9.-]*safelinks\.protection\.outlook\.com/{_URL_TAIL}", re.I)
 # Any other link with a Zoom domain inside it: a join link in some other wrapper or encoding.
 # (Not every link with the word in it. "napari.org/howtos/zoom.html" is not a meeting.)
-_WRAPPED_ZOOM = re.compile(rf"(?i)\bhttps?://[^\s\"'<>\])]*zoom(?:gov)?(?:\.|%2E)(?:us|com){_URL_TAIL}")
+_WRAPPED_ZOOM = re.compile(
+    rf"(?i)\bhttps?://[^\s\"'<>\])]*(?:(?<=[./@_=])|(?<=%2F)|(?<=%2E)|(?<=%40)|(?<=%3D))zoom(?:gov)?(?:\.|%2E)(?:us|com)(?![a-z0-9-]){_URL_TAIL}"
+)
 # A Zoom link written without "https://", such as zoom.us/my/someone.
 _BARE_ZOOM = re.compile(rf"(?i)(?<![\w@/.]){_ZOOM_HOSTS}/(?:j|w|s|wc|my)/{_URL_TAIL}")
 OTHER_JOIN = re.compile(
@@ -38,7 +40,8 @@ OTHER_JOIN = re.compile(
     re.I,
 )
 # Zoom's "one tap mobile" dial strings: +13125550100,,91234567890#,,,,*424242#
-_DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d,#*]*(?:,,|#))(?:[,#*]+\d*)+")  # needs ",," or "#": "30000*384" is arithmetic
+# It needs ",," or a "#" with more digits after it. "30000*384" is arithmetic, and "line 10000#" is a footnote.
+_DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d*]*(?:,,|#[,#*]*\d))(?:[,#*]+\d*)+")
 _QUOTE = r"([\"'(\[]?)"
 # The value: everything inside quotes when it is quoted, else the next word.
 # An unquoted value runs to the next space and may hold dots ("abc.def"), but not the sentence's own last mark.
@@ -46,7 +49,7 @@ _QUOTE = r"([\"'(\[]?)"
 _DIGIT_WORDS = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
 _VALUE = (
     r"((?<=\")[^\"\n]{1,60}(?=\")|(?<=')[^'\n]{1,60}(?=')"
-    r"|\d{2,5}(?:[ -]\d{2,5}){1,3}(?!\w)"
+    r"|\d{1,5}(?:[ -]\d{1,5}){1,7}(?!\w)"
     rf"|{_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])"
     r"|[^\s\"')\]]*[^\s.,;:!?\"')\]])"
 )
@@ -56,8 +59,10 @@ _NOT_A_VALUE = frozenset(
     "same set shared sent posted there here available missing expired invalid valid still also only now being going protected stored kept "
     "written listed that this it what where which how why changed reset working broken empty blank unknown known fine ok okay good bad weak "
     "strong too very so just always never usually probably really your my our their his her its something anything everything back enabled "
-    "disabled off pinned saved hidden visible public private secret safe unsafe long short new old".split()
+    "disabled off pinned saved hidden visible public private secret safe unsafe long short new old none nothing na n/a tbd tba see ask "
+    "check least most case every each all any some more less one".split()
 )
+_CLAUSE_END = re.compile(r"\s*(?:$|[.,;:!?)\]]|\b(?:and|but|or|so|then)\b)", re.I)
 _SAYS_ABOUT = re.compile(r"(?i)\b(?:is|was|are|will be)\s*$")
 _ALREADY = re.compile(r"\[?(?:removed|number removed|join link removed|dial-in removed)")
 _EM = r"[*_`~]{0,3}"  # Markdown emphasis marks around a label or a value: **Passcode:** x, Passcode: `x`
@@ -69,7 +74,7 @@ _PASSCODE_STATED = re.compile(
     rf"(?i){_WORD}({_EM}(?:(?!\[removed\])[^.\n]){{0,40}}?(?:\b(?:is|was|are|will be)\b\s*:?|[:=|\u2014\u2013]|\s-\s){_EM}\s*{_EM}){_QUOTE}{_VALUE}"
 )
 _PWD_PARAM = re.compile(r"(?i)\bpwd=[A-Za-z0-9._\-]+")
-_MEETING_ID = re.compile(r"(?i)\b(meeting\s*id)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{7,13}\d")
+_MEETING_ID = re.compile(r"(?i)\b(meeting\s*id)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{7,22}\d")  # Zoom has 9 to 11 digits, Teams up to 15
 # A meeting ID written the way Zoom shows it, in groups: "912 3456 7890". Phone numbers match too.
 # Ten or eleven digits (3-3-4, 3-4-4) are removed wherever they stand. Nine digits in threes ("130 160 185")
 # are also three ordinary numbers in a row, so that form needs one of the words below shortly before it.
@@ -83,7 +88,7 @@ _PLAIN_ID = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]
 _SCHEME = re.compile(r"(?i)\b[a-z][a-z0-9+.\-]{0,30}:/+")
 _ODD_SPACE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
 # Zero-width spaces and text-direction marks. The joiners that Persian, Hindi and emoji need (U+200C, U+200D) stay.
-_INVISIBLE = re.compile(r"[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+_INVISIBLE = re.compile(r"[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
 
 
 def unwrap_links(text: str) -> str:
@@ -103,8 +108,12 @@ def _mask(match: re.Match, *, needs_digit: bool) -> str:
         return match.group(0)  # already redacted
     if needs_digit and not (len(value) >= 4 and any(ch.isdigit() for ch in value)):
         return match.group(0)  # "password policy": not a passcode
-    if not quote and value.lower() in _NOT_A_VALUE and _SAYS_ABOUT.search(joiner):
-        return match.group(0)  # "the password is on the wiki", "the passcode is optional"
+    if not quote and value.lower() in _NOT_A_VALUE:
+        return match.group(0)  # "the password is on the wiki", "Password: none needed"
+    said = bool(_SAYS_ABOUT.search(joiner.rstrip("*_`~ ")))
+    plain_word = value.isalpha() and (value.islower() or value.istitle())
+    if said and not quote and plain_word and not _CLAUSE_END.match(match.string, match.end()):
+        return match.group(0)  # "the password is rotated every 90 days": the start of a remark, not a value
     return f"{word}{joiner}[removed" if quote == "[" else f"{word}{joiner}{quote}[removed]"  # never "[[removed]]", a wikilink
 
 

@@ -65,8 +65,8 @@ Since late May 2026 Zoom's "Meeting transcript" feature replaces saved captions 
 - Transcription has to be running. The host can start it, set it to start for all meetings, or you click "Request transcription" and the host gets a prompt.
 - You: More, then Transcript, then "Save transcript" at the bottom of the panel. "The .TXT file will be saved to your device", in the same `Documents/Zoom` folder (KB0085682).
 - Zoom does not document the file's name, whether it lands in a per-meeting folder, or its text format. The older "saved captions" went into the meeting's own folder, whose name carries the start time, and znote files those by that time. Its parser accepts the common shapes (`[Name] 10:02:31`, `10:02:31 Name: words`, `Name: words`, plain lines). This is untested with a real file.
-- A transcript lying loose in the recording folder has no start time in its name. znote does not file it by itself. If it was saved during a followed meeting, or up to six hours after one ended, `znote status` names that meeting and prints the command to confirm it.
-- If you save the transcript more than once, the last save counts. znote does not process a meeting before its scheduled end, and a file that has grown since the note was made is read again.
+- A transcript lying loose in the recording folder usually has no start time in its name. znote then does not file it by itself. If it was saved during a followed meeting that still has no note, or up to six hours after one ended, `znote status` names that meeting and prints the command to confirm it. (A name with a date and a time in it, such as `2026-12-03 15.01 transcript.txt`, is matched by that time.)
+- If you save the transcript more than once, the last save counts, also when Zoom gives it a new name in the same folder. znote does not process a meeting before its scheduled end, and a file that has grown since the note was made is read again.
 
 ### 3. The host sends you something after the meeting
 

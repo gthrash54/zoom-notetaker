@@ -57,7 +57,6 @@ class Found:
     saved: datetime | None  # UTC time a loose Zoom file was written, when its name has no time
     short: str  # occurrence id from an inbox drop folder name, else ""
     fingerprint: str  # changes when the files change
-    members: tuple[Path, ...] = ()  # for a download of several loose files: all of them, whichever one names it
 
 
 @dataclass(frozen=True)
@@ -110,10 +109,15 @@ def _files(folder: Path, root: Path) -> list[Path]:
     return [p for p in sorted(folder.iterdir()) if p.is_file() and _inside(p, root)]
 
 
-def _transcript_order(path: Path) -> tuple[int, str]:
+def _transcript_order(path: Path) -> tuple[int, float, str]:
+    """Which transcript to read when a place holds several: the best format, and of those the one saved last."""
     name = path.name.lower()
     best = 0 if name.endswith(".vtt") else 1 if ("caption" in name or "transcript" in name) else 2
-    return best, name
+    try:
+        saved = path.stat().st_mtime
+    except OSError:
+        saved = 0.0
+    return best, -saved, name
 
 
 def _has_words(path: Path) -> bool:
@@ -143,6 +147,14 @@ def readable(path: Path, roots: list[Path]) -> bool:
         return False
 
 
+def converting(path: Path) -> bool:
+    """True while a recording folder still holds one of Zoom's unconverted files or a partial download."""
+    try:
+        return path.is_dir() and any(classify(p) == "partial" for p in path.iterdir())
+    except OSError:
+        return False
+
+
 def unit_for(path: Path, roots: list[Path]) -> Path:
     """The folder the scanner treats as one piece of material, for a file inside it.
 
@@ -152,6 +164,8 @@ def unit_for(path: Path, roots: list[Path]) -> Path:
     for root in roots:
         if root.is_dir() and path.is_file() and path.parent.parent == root.resolve():
             return path.parent
+        if root.is_dir() and path.is_file() and path.parent == root.resolve() and download_key(path):
+            return download_key(path)  # type: ignore[return-value]  # one file of a cloud download
     return path
 
 
@@ -172,8 +186,7 @@ def settled(files: list[Path], now: datetime, settle_seconds: int) -> bool:
 
 
 def _build(
-    path: Path, origin: str, files: list[Path], started: datetime | None, day: date | None, short: str, saved: datetime | None = None,
-    members: tuple[Path, ...] = (),
+    path: Path, origin: str, files: list[Path], started: datetime | None, day: date | None, short: str, saved: datetime | None = None
 ) -> Found | None:
     """Pick the best input from a group of files. None when the group has nothing usable."""
     kinds: dict[str, list[Path]] = {}
@@ -193,7 +206,7 @@ def _build(
         kind, chosen, summaries, unused = "summary", summaries, (), ""
     else:
         return None
-    return Found(path, origin, kind, chosen, summaries, unused, started, day, saved, short, _fingerprint(chosen + summaries), members)
+    return Found(path, origin, kind, chosen, summaries, unused, started, day, saved, short, _fingerprint(chosen + summaries))
 
 
 def _folder_time(stamp: re.Match, tz: ZoneInfo | None) -> datetime | None:
@@ -240,7 +253,7 @@ def scan_zoom_folder(root: Path, tz: ZoneInfo | None, now: datetime, settle_seco
             if any(classify(p) == "partial" for p in files):
                 continue  # Zoom is still converting the recording
             usable = [p for p in files if classify(p) in ("transcript", "audio", "video", "summary")]
-            if not settled(usable, now, settle_seconds):
+            if not usable or not settled(files, now, settle_seconds):  # also Zoom's own recording.conf, which it writes last
                 continue
             item = _build(entry, "zoom_folder", usable, started, None, "")
             if item:
@@ -299,7 +312,7 @@ def scan_inbox(roots: list[Path], tz: ZoneInfo, now: datetime, settle_seconds: i
         for files in loose.values():
             try:
                 started, day = _time_from_name(files[0].name, tz)
-                item = _ready(files[0], files, started, day, "", now, settle_seconds, members=tuple(files))
+                item = _ready(download_key(files[0]) or files[0], files, started, day, "", now, settle_seconds)
                 if item:
                     found.append(item)
             except OSError:
@@ -307,22 +320,48 @@ def scan_inbox(roots: list[Path], tz: ZoneInfo, now: datetime, settle_seconds: i
     return found
 
 
-def _ready(
-    path: Path, files: list[Path], started: datetime | None, day: date | None, short: str, now: datetime, settle: int, members: tuple[Path, ...] = ()
-) -> Found | None:
+def download_key(path: Path) -> Path | None:
+    """The name znote keeps for a cloud download: its folder plus the time stamp its files share.
+
+    The transcript, audio and video of one download are one piece of material. Naming it after
+    the stamp, and not after one of the files, keeps it the same record when a file arrives
+    later or is deleted. None for a file that carries no such stamp.
+    """
+    stamp = _GMT_STAMP.search(path.name)
+    return path.parent / stamp.group(0) if stamp else None
+
+
+def _download_files(key: Path) -> list[Path]:
+    """The files on disk that belong to the download with this name."""
+    if not key.parent.is_dir():
+        return []
+    return [p for p in sorted(key.parent.iterdir()) if p.is_file() and not p.is_symlink() and key.name in p.name]
+
+
+def _ready(path: Path, files: list[Path], started: datetime | None, day: date | None, short: str, now: datetime, settle: int) -> Found | None:
     if any(classify(p) == "partial" for p in files):
         return None  # still downloading
     usable = [p for p in files if classify(p) in ("transcript", "audio", "video", "summary")]
     if not settled(usable, now, settle):
         return None
-    return _build(path, "inbox", usable, started, day, short, members=members)
+    return _build(path, "inbox", usable, started, day, short)
 
 
 def describe(path: Path, origin: str = "inbox") -> Found | None:
-    """A file or folder you point at by hand (`znote assign`). No time is read from its name."""
-    files = [p for p in sorted(path.iterdir()) if p.is_file() and not p.is_symlink()] if path.is_dir() else [path]
+    """A file, a folder or a download you point at by hand (`znote assign`). No time is read from its name."""
+    if path.is_dir():
+        files = [p for p in sorted(path.iterdir()) if p.is_file() and not p.is_symlink()]
+    elif path.exists():
+        files = [path]
+    else:
+        files = _download_files(path) if _GMT_STAMP.fullmatch(path.name) else []
     usable = [p for p in files if classify(p) in ("transcript", "audio", "video", "summary")]
     return _build(path, origin, usable, None, None, "")
+
+
+def shown(row_path: str, files: list[str]) -> str:
+    """A path that exists, for messages and for the command to copy: the record's own, or else its first file."""
+    return row_path if Path(row_path).exists() or not files else files[0]
 
 
 def unsupported_files(roots: list[Path]) -> list[Path]:

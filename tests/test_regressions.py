@@ -330,8 +330,9 @@ def test_a_recording_waits_for_its_own_meeting_instead_of_the_one_before(root: P
     demo.add_monday_recordings(root)
     run_at(config_module.load(cfg.path), "2026-11-30 11:55", model)
     with State(cfg.state_dir, lock=False) as state:  # the 11:02 recording started after lab meeting ended: not filed under it
-        assert [m["kind"] for m in state.all_materials()] == ["transcript"]
+        assert [(m["kind"], m["status"]) for m in state.all_materials()] == [("transcript", "matched"), ("audio", "extra")]
     assert "Spring Symposium" not in note_text(rows(cfg)[LAB])
+    assert "may be another part of Rivera Lab Meeting" in demo.status_text(cfg, demo.local("2026-11-30 11:55"))  # offered, since it began two minutes after
 
     config_module.set_series_key(cfg.path, "Rivera 1:1", "enabled", True)
     run_at(config_module.load(cfg.path), "2026-11-30 12:00", model, force_calendar=True)

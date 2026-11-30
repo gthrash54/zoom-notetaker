@@ -25,7 +25,11 @@ _CUE = re.compile(r"^\s*((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d+:)?\d
 _CAPTION_HEAD = re.compile(r"^\[(?P<name>[^\]]{1,60})\]\s+(?P<time>\d{1,2}:\d{2}:\d{2})\s*$")
 _TIME_FIRST = re.compile(r"^\[?(?P<time>\d{1,2}:\d{2}:\d{2})\]?\s+(?P<rest>.+)$")
 _SPEAKER = re.compile(r"^(?P<name>[A-Z][\w.'’\-]*(?: [A-Z(][\w.'’\-()]*){0,3}):\s+(?P<text>\S.*)$")
-_LABELS = {"Note", "Notes", "Summary", "Agenda", "Action", "Actions", "Decision", "Decisions", "Topic", "Attendees", "Date", "Time", "Subject", "Update", "Question", "Answer", "Result", "Results", "Warning", "Reminder"}
+_LABELS = {
+    "Note", "Notes", "Summary", "Agenda", "Action", "Actions", "Decision", "Decisions", "Topic", "Attendees", "Date", "Time", "Subject", "Update",
+    "Question", "Answer", "Result", "Results", "Warning", "Reminder", "Passcode", "Password", "Meeting", "Meeting ID", "Link", "Join", "Host",
+    "Organizer", "Location", "Duration", "Recording", "Title", "From", "To", "Cc", "Sent", "When", "Where", "Dial", "Phone",
+}
 _VOICE_TAG = re.compile(r"<v(?:\.[^ >]*)?\s+([^>]+)>")
 _TAG = re.compile(r"<[^>]+>")
 

@@ -6,6 +6,7 @@ and never touch the network or the disk.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timedelta
 
@@ -13,6 +14,7 @@ from .config import Config
 from .events import Event, calendar_status, match_series
 from .pipeline import STATUS_TEXT, is_active, skip_reason
 from .state import from_iso
+from .materials import shown
 from .text import printable, shell_word
 
 
@@ -121,6 +123,11 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
     return "\n".join(out)
 
 
+def _real_path(item: sqlite3.Row) -> str:
+    """A path that exists, to show and to put in a command: the record's own, or else its first file (a cloud download)."""
+    return shown(item["path"], json.loads(item["files"]))
+
+
 def _meeting(cfg: Config, row: sqlite3.Row) -> str:
     return f"{row['series']} on {from_iso(row['start_utc']).astimezone(cfg.tz):%a %b %-d, %-I:%M %p} ({row['short']})"
 
@@ -128,7 +135,7 @@ def _meeting(cfg: Config, row: sqlite3.Row) -> str:
 def status(
     cfg: Config, rows: list[sqlite3.Row], ambiguous: list[sqlite3.Row], unsupported: list[str], meta: dict[str, str],
     problems: dict[str, str], now: datetime, timer: str, show_all: bool, empty: list[sqlite3.Row] | None = None,
-    unmatched: list[sqlite3.Row] | None = None,
+    unmatched: list[sqlite3.Row] | None = None, extra: list[sqlite3.Row] | None = None,
 ) -> str:
     """The status table: every followed occurrence and what it is waiting for."""
     local_now = now.astimezone(cfg.tz)
@@ -172,28 +179,38 @@ def status(
     empty = [item for item in empty or [] if now - from_iso(item["first_seen_utc"]) <= recent]
     unmatched = [item for item in unmatched or [] if item["origin"] == "inbox" and now - from_iso(item["first_seen_utc"]) <= recent]
     ambiguous = [item for item in ambiguous if now - from_iso(item["first_seen_utc"]) <= recent]
-    if ambiguous or unsupported or other or empty or unmatched:
+    extra = [item for item in extra or [] if now - from_iso(item["first_seen_utc"]) <= recent]
+    if ambiguous or unsupported or other or empty or unmatched or extra:
         out += ["", "NEEDS YOU"]
     out += [f"  {text}" for text in other]
     for item in ambiguous:
         ids = [short for short in item["candidates"].split(",") if short]
         names = [_meeting(cfg, by_short[short]) if short in by_short else short for short in ids]
+        where = _real_path(item)
         # The command is quoted for the shell, so a file name can never be read as part of the command.
         if len(ids) == 1:
             out.append(f"  This {item['kind']} may belong to {names[0]}. Its name and time do not settle it, so znote did not file it:")
-            out.append(f"    {printable(item['path'])}")
-            out.append(f"    If that is right: znote assign {shell_word(item['path'])} {ids[0]}")
+            out.append(f"    {printable(where)}")
+            out.append(f"    If that is right: znote assign {shell_word(where)} {ids[0]}")
         else:
             out.append(f"  This {item['kind']} fits more than one meeting:")
-            out.append(f"    {printable(item['path'])}")
+            out.append(f"    {printable(where)}")
             out += [f"      {name}" for name in names]
-            out.append(f"    Assign it with: znote assign {shell_word(item['path'])} ID")
+            out.append(f"    Assign it with: znote assign {shell_word(where)} ID")
+    for item in extra:
+        short = item["candidates"].split(",")[0]
+        name = _meeting(cfg, by_short[short]) if short in by_short else short
+        where = _real_path(item)
+        out.append(f"  This {item['kind']} may be another part of {name}, which already has a recording. znote did not add it by itself:")
+        out.append(f"    {printable(where)}")
+        out.append(f"    If it is: znote assign --add {shell_word(where)} {short}")
     for item in unmatched:
+        where = _real_path(item)
         out.append(f"  This {item['kind']} in the inbox fits no followed meeting (znote goes by the date and time in the name, or the meeting's own folder):")
-        out.append(f"    {printable(item['path'])}")
-        out.append(f"    Assign it with: znote assign {shell_word(item['path'])} ID")
+        out.append(f"    {printable(where)}")
+        out.append(f"    Assign it with: znote assign {shell_word(where)} ID")
     for item in empty:
-        out.append(f"  Nothing was said in this {item['kind']}, so it was set aside. It is read again if the file changes: {printable(item['path'])}")
+        out.append(f"  Nothing was said in this {item['kind']}, so it was set aside. It is read again if the file changes: {printable(_real_path(item))}")
     for path in unsupported:
         out.append(f"  Cannot read this file type. Save it as .txt, .vtt, .md, .html or .eml: {printable(path)}")
     return "\n".join(out)

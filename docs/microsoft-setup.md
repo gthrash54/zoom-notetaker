@@ -53,7 +53,7 @@ After a successful sign-in:
 znote upcoming --all
 ```
 
-lists each recurring series you accepted, once. It joins nothing, records nothing and writes no notes. For followed meetings it says where a Zoom link was found, or that none is visible. With at least one meeting in the window it also prints which of the fields that can hold a link came back filled.
+lists the coming meetings of the series you follow, and every other recurring series you accepted once. It joins nothing, records nothing and writes no notes. For followed meetings it says where a Zoom link was found, or that none is visible. With at least one meeting in the window it also prints which of the fields that can hold a link came back filled.
 
 If the browser route is blocked, `znote auth login --device` prints a short code to type at a Microsoft page instead. That route needs the app's "Allow public client flows" setting set to Yes (Authentication, Advanced settings). Microsoft recommends that organizations block it, and many do.
 

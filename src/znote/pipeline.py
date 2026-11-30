@@ -49,6 +49,7 @@ STATUS_TEXT = {
 }
 _HAS_NOTE = ("waiting", "expired", "pending_transcription", "pending_summary", "done", "failed")
 _TEMP_NAME = re.compile(r"\.znote-[A-Za-z0-9_]{4,16}\.tmp")
+STILL_CHANGING = "a file for this meeting changed a moment ago and may still be being written"
 HOLD_LIMIT = timedelta(minutes=30)  # how long a moved recording's new note waits for the old note to be cleaned
 RETRY_FAILED = timedelta(minutes=60)  # how long to wait before trying failed material again
 _KIND_NAME = {"transcript": "a transcript", "audio": "a recording", "summary": "a written summary"}
@@ -220,7 +221,8 @@ def usable_materials(cfg: Config, state: State, key: str, now: datetime | None =
         by_hand = row["status"] == "assigned"
         try:
             real = bool(files) and all(materials.readable(p, watched(cfg)) or (by_hand and p.is_file() and not p.is_symlink()) for p in files)
-            if real and (now is None or materials.settled(files, now, cfg.settle_seconds)):
+            still = now is not None and (materials.converting(Path(row["path"])) or not materials.settled(files, now, cfg.settle_seconds))
+            if real and not still:
                 rows.append(row)
         except OSError:
             continue  # it vanished while we looked
@@ -296,10 +298,13 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
     """Find finished material and attach each piece to the one meeting it belongs to.
 
     A match is looked at again on every pass until a note has been built from it, so a calendar
-    change that makes it ambiguous is noticed.
+    change that makes it ambiguous is noticed. Whatever is not certain is offered to you under
+    NEEDS YOU and never filed: a weak hint (a date, a save time), a recording that just misses a
+    meeting, and a second recording for a meeting that already has one.
     """
     slots = _slots(cfg, state)
-    open_keys = {r["key"] for r in state.occurrences("state = 'waiting'")}  # meetings znote already calls "waiting for material"
+    states = {r["key"]: r["state"] for r in state.occurrences()}
+    over = [slot for slot in slots if slot.end <= now]
     scanned = _scan(cfg, state, now, report)
     here = {str(item.path) for item in scanned}
     for key in state.problems():
@@ -307,7 +312,7 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
             resolved(state, key)  # the file that could not be read is gone
     _forget_missing(state, here)
     for item in scanned:
-        row = state.material_at(item.path) or _same_material(state, item)
+        row = state.material_at(item.path)
         if row is not None and row["status"] == "assigned":
             if row["fingerprint"] != item.fingerprint:  # you assigned it by hand: keep that, note the new files
                 save_material(state, now, item, "assigned", row["occurrence_key"], "")
@@ -328,11 +333,23 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
             problem(state, report, f"material:{item.path}", f"Could not read {item.path.name}: {err}")
             continue
         resolved(state, f"material:{item.path}")
+        if status == "ambiguous" and item.started is None:
+            # A date or a save time is a weak hint. It is only worth your attention for a meeting that still lacks a note.
+            hits = [slot for slot in hits if states.get(slot.key) != "done"]
+            status = "ambiguous" if hits else "unmatched"
+        if status == "matched" and _has_another(cfg, state, hits[0].key, item, row):
+            status = "extra"  # that meeting already has a recording of this kind. A second one is added only on your word.
         if status == "unmatched" and item.started is not None:
-            hits = materials.near_miss(item.started, [slot for slot in slots if slot.key in open_keys])
-            status = "ambiguous" if hits else status
+            # A meeting that began late or ran over leaves a recording just outside the rule. So does an unrelated call.
+            near = materials.near_miss(item.started, over)
+            lacking = [slot for slot in near if states.get(slot.key) == "waiting"]
+            having = [slot for slot in near if usable_materials(cfg, state, slot.key)]
+            if lacking:
+                status, hits = "ambiguous", lacking
+            elif having:
+                status, hits = "extra", having[:1]
         key = hits[0].key if status == "matched" else None
-        candidates = ",".join(s.short for s in hits) if status == "ambiguous" else ""
+        candidates = ",".join(slot.short for slot in hits) if status in ("ambiguous", "extra") else ""
         if row is None and status == "unmatched":
             if item.origin == "inbox":
                 # The inbox is only for znote, so a file there that fits nothing is worth a hint.
@@ -347,12 +364,16 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
             _forget_material(cfg, state, now, previous)
             if key:
                 state.put(f"hold:{key}", iso(now))  # its new note waits until the old one is cleaned
+        told = row is not None and (row["status"], row["candidates"]) == (status, candidates)  # only the files changed
         save_material(state, now, item, status, key, candidates)
+        place = f"{_KIND_NAME[item.kind].capitalize()} in the {_origin_name(item.origin)}"
         if status == "matched":
             report.add(f"Found {_KIND_NAME[item.kind]} for {state.occurrence(key)['series']} in the {_origin_name(item.origin)}.")
-        elif status == "ambiguous":
+        elif status == "ambiguous" and not told:
             why = "fits more than one meeting" if len(hits) > 1 else f"may belong to {state.occurrence(hits[0].key)['series']}, but its name and time do not settle it"
-            report.add(f"{_KIND_NAME[item.kind].capitalize()} in the {_origin_name(item.origin)} {why}. Run `znote status` to confirm it.")
+            report.add(f"{place} {why}. Run `znote status` to confirm it.")
+        elif status == "extra" and not told:
+            report.add(f"{place} may be another part of {state.occurrence(hits[0].key)['series']}, which already has a recording. Run `znote status` to add it.")
     for row in state.materials("empty"):  # set aside, assigned by you, and not seen by the scan (it may lie anywhere)
         if row["occurrence_key"] and row["path"] not in here:
             try:
@@ -363,26 +384,21 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
                 _try_again_by_hand(cfg, state, now, report, item, row)
 
 
-def _same_material(state: State, item: Found) -> sqlite3.Row | None:
-    """The record of this material under an earlier name, renamed to the current one.
-
-    The files of one cloud download share a time stamp and are one piece of material. znote
-    names it after the first file, and that changes when a companion file arrives later.
-    """
-    for member in item.members:
-        other = state.material_at(member) if member != item.path else None
-        if other is not None:
-            state.db.execute("UPDATE material SET path = ? WHERE id = ?", (str(item.path), other["id"]))
-            state.db.commit()
-            return state.material_at(item.path)
-    return None
+def _has_another(cfg: Config, state: State, key: str, item: Found, row: sqlite3.Row | None) -> bool:
+    """True when the meeting already has a recording of this kind from the same place, other than this one."""
+    if row is not None and row["status"] == "matched" and row["occurrence_key"] == key:
+        return False  # this is the one it has
+    return any(m["kind"] == item.kind and m["origin"] == item.origin and (row is None or m["id"] != row["id"]) for m in usable_materials(cfg, state, key))
 
 
 def _forget_missing(state: State, here: set[str]) -> None:
     """Drop the record of a file that waited for you (under NEEDS YOU) and is gone now."""
-    for status in ("ambiguous", "unmatched", "empty"):
+    for status in ("ambiguous", "unmatched", "extra", "empty"):
         for row in state.materials(status):
-            if row["path"] not in here and not Path(row["path"]).exists():
+            if row["occurrence_key"]:
+                continue  # set aside, but assigned by you: remembered until you say otherwise
+            gone = not Path(row["path"]).exists() and not any(Path(name).exists() for name in json.loads(row["files"]))
+            if row["path"] not in here and gone:
                 state.db.execute("DELETE FROM material WHERE id = ?", (row["id"],))
     state.db.commit()
 
@@ -429,8 +445,14 @@ def reassign(cfg: Config, state: State, now: datetime, path: Path, target: sqlit
     given = path.resolve()
     if given in roots:
         raise ConfigError(f"{given} is a whole watched folder. Give one meeting's own folder or file.")
+    skipped = skip_reason(cfg, target)
+    if skipped:
+        raise ConfigError(
+            f"{target['series']} on {_day(cfg, target)} is not followed ({skipped.lower()}), so no note is written for it. "
+            "znote follows the occurrences you accepted in Outlook."
+        )
     path = materials.unit_for(given, roots)
-    if path != given:  # a file inside a meeting's folder. znote reads such a folder as one recording.
+    if path != given and path.is_dir():  # a file inside a meeting's folder. znote reads such a folder as one recording.
         whole = materials.describe(path)
         if whole is None or given not in (*whole.files, *whole.summaries):
             reads = " and ".join(p.name for p in whole.files) if whole else "nothing"
@@ -441,7 +463,7 @@ def reassign(cfg: Config, state: State, now: datetime, path: Path, target: sqlit
     inside = [m for m in state.all_materials() if path in Path(m["path"]).parents]
     if len(inside) > 1:
         raise ConfigError(f"{path} holds {len(inside)} recordings. Give one meeting's own folder or file.")
-    known = [m for m in state.all_materials() if Path(m["path"]) == path or Path(m["path"]) in path.parents] or inside
+    known = [m for m in state.all_materials() if Path(m["path"]) == path or Path(m["path"]) in path.parents or str(given) in json.loads(m["files"])] or inside
     in_zoom_folder = cfg.recordings_dir.is_dir() and path.is_relative_to(cfg.recordings_dir.resolve())
     described = None if known else materials.describe(path, "zoom_folder" if in_zoom_folder else "inbox")
     if not known and described is None:
@@ -560,7 +582,8 @@ def build_transcript(cfg: Config, state: State, now: datetime, report: Report, r
     host_summary = "\n\n".join(read_document(Path(p)) for r in group for p in json.loads(r["summaries"]))
 
     if material_kind == "transcript":
-        transcript = _join([parse_transcript(p.read_text(encoding="utf-8", errors="replace"), p.name) for p in files])
+        # Redacted first, as whole text: a line such as "Passcode: X" must not be split into a speaker and words before that.
+        transcript = _join([parse_transcript(redact(p.read_text(encoding="utf-8", errors="replace")), p.name) for p in files])
         how, label = "the transcript file", "from the transcript file"
     elif material_kind == "summary":
         host_summary = "\n\n".join(read_document(p) for p in files)
@@ -639,7 +662,10 @@ def build_summary(cfg: Config, state: State, now: datetime, report: Report, row:
 def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, model: LocalModel | None, transcribe: Transcribe) -> None:
     rows = usable_materials(cfg, state, row["key"], now)
     if len(rows) < len(usable_materials(cfg, state, row["key"])):
-        return  # one of its files changed a moment ago and may still be being written. Next pass.
+        # One of its files changed a moment ago, or Zoom is still converting. Next pass.
+        if row["state"] in ("scheduled", "waiting") and row["detail"] != STILL_CHANGING:
+            state.update_occurrence(row["key"], now, detail=STILL_CHANGING)
+        return
     cached = _cached_for(_work(cfg, row))
     if rows:
         group = _pick_group(rows, row["used_set"])
@@ -654,8 +680,10 @@ def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: 
         used_rank = materials.RANK.get(stage["kind"], 0) if stage else 0
         rank = materials.RANK[group[0]["kind"]] if group else 0
         better = stage is None or rank > used_rank
-        # The same input, larger than when the note was made: saved again later in a meeting that ran over.
-        grown = stage is not None and rank == used_rank and _total_size(group) > stage.get("size", float("inf"))
+        # The same files, larger than when the note was made: saved again later in a meeting that ran over.
+        # Another recording that turned up since is not "growth". That one is offered to you (see collect).
+        same_files = {str(r["id"]) for r in group} == {part.split(":")[0] for part in row["used_set"].split(",") if part}
+        grown = stage is not None and same_files and rank == used_rank and _total_size(group) > stage.get("size", float("inf"))
         if unchanged or not group or not (better or grown):
             return
     if unchanged and row["state"] == "failed" and row["retry_after_utc"] and now < from_iso(row["retry_after_utc"]):
@@ -676,8 +704,11 @@ def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: 
 def process_all(cfg: Config, state: State, now: datetime, report: Report, model: LocalModel | None, transcribe: Transcribe) -> None:
     """Process every followed occurrence that has something new. One bad file does not stop the others."""
     for row in state.occurrences():
-        if is_active(cfg, row) and not skip_reason(cfg, row) and now >= from_iso(row["end_utc"]):
-            # Not before the scheduled end: a transcript saved halfway through is not the whole meeting.
+        if not is_active(cfg, row) or skip_reason(cfg, row):
+            continue
+        # Not before the scheduled end: a transcript saved halfway through is not the whole meeting.
+        # A file you assigned by hand is your word that it is, so that goes at once.
+        if now >= from_iso(row["end_utc"]) or any(m["status"] == "assigned" for m in state.materials_for(row["key"])):
             _process_one(cfg, state, now, report, row, model, transcribe)
 
 
@@ -703,6 +734,11 @@ def _fail(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3
 
 def advance(cfg: Config, state: State, now: datetime, report: Report) -> None:
     """Move every open occurrence to the state the clock and the calendar call for."""
+    for key in state.problems():
+        if key.startswith("folder:"):
+            owner = state.by_short(key[len("folder:") :])
+            if owner is None or owner["state"] != "waiting":
+                resolved(state, key)  # that meeting no longer needs an inbox folder
     for row in state.occurrences("state NOT IN ('done')"):
         if not is_active(cfg, row):
             continue

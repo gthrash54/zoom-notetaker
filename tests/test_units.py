@@ -339,7 +339,8 @@ def test_scanning_the_zoom_folder_and_the_inbox(root: Path, cfg: config_module.C
     assert zoom["saved transcript.txt"].saved == demo.local("2026-12-02 13:05").astimezone(UTC)
 
     inbox = {f.path.name: f for f in materials.scan_inbox([cfg.inbox], cfg.tz, now, 120)}
-    assert inbox["GMT20261203-150130_Recording.transcript.vtt"].started == datetime(2026, 12, 3, 15, 1, 30, tzinfo=UTC)
+    download = inbox["GMT20261203-150130"]  # a cloud download is named by the stamp its files share, not by one of the files
+    assert download.started == datetime(2026, 12, 3, 15, 1, 30, tzinfo=UTC) and download.files[0].name == "GMT20261203-150130_Recording.transcript.vtt"
     assert (inbox["2026-12-02 from Elena"].kind, inbox["2026-12-02 from Elena"].day) == ("summary", date(2026, 12, 2))
     assert "talk.mp4.part" not in inbox and "slides.pdf" not in inbox
     assert [p.name for p in materials.unsupported_files([cfg.inbox])] == ["slides.pdf"]

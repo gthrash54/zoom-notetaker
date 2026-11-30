@@ -807,3 +807,212 @@ def test_only_the_part_that_was_waved_off_stops_being_your_task() -> None:
     said = "Jamie, you don't need to redo the figure, but please send the legend."
     transcript = Transcript((Line(0.0, "Jamie", "Hi."), Line(1.0, "Dana Rivera", said), Line(2.0, "Jamie", "Okay.")))
     assert supports_me(1, "send the legend", transcript, ("Jamie",)) and not supports_me(1, "redo the figure", transcript, ("Jamie",))
+
+
+# ---- fifth review and second adversarial re-test ---------------------------------------------
+
+ALEX = ("Weekly Sync (Alex)", "12-03 09:00")
+SAM = ("Weekly Sync (Sam)", "12-03 15:00")
+
+
+def _all_written(cfg: Config) -> bytes:
+    return b"".join(p.read_bytes() for p in [*cfg.state_dir.rglob("*"), *cfg.notes_dir.rglob("*")] if p.is_file())
+
+
+def test_a_plain_passcode_line_in_a_text_transcript_is_not_read_as_a_speaker(root: Path, cfg: Config, model: FakeModel) -> None:
+    cfg = _config(root, "transcript_in_note = true", "transcript_in_note = false")
+    run_at(cfg, "2026-12-02 13:30", model)
+    shared = "Meeting ID: 912 3456 7890\nPasscode: BlueFox93\nDana: We agreed to keep this format.\nJamie: Thanks.\n"
+    demo.put(demo.journal_club_folder(cfg) / "transcript from the host.txt", shared, "2026-12-04 08:50")
+    run_at(cfg, "2026-12-04 09:00", model)
+    assert rows(cfg)[JOURNAL]["state"] == "done"
+    written = _all_written(cfg)
+    assert b"BlueFox93" not in written and b"3456" not in written
+
+
+def test_a_cloud_download_is_one_record_whichever_of_its_files_you_name(root: Path, cfg: Config, model: FakeModel, capsys: pytest.CaptureFixture) -> None:
+    demo.add_thursday_transcripts(root)
+    audio = root / "Inbox" / "GMT20261203-150130_Recording.m4a"
+    demo.put(audio, b"its audio", "2026-12-03 15:40")
+    run_at(cfg, "2026-12-03 16:00", model)
+    assert "launch the new site" in note_text(rows(cfg)[ALEX])  # matched by its time stamp
+
+    transcript = root / "Inbox" / "GMT20261203-150130_Recording.transcript.vtt"  # the file you can read, not the one znote lists first
+    assert _assign(cfg, "2026-12-03T16:05", str(transcript), rows(cfg)[SAM]["short"]) == 0
+    assert "Taken away from Weekly Sync (Alex)" in capsys.readouterr().out
+    run_at(cfg, "2026-12-03 16:10", model)
+    assert "launch the new site" in note_text(rows(cfg)[SAM]) and "launch the new site" not in note_text(rows(cfg)[ALEX])
+
+    audio.unlink()  # you delete the audio you do not need
+    run_at(cfg, "2026-12-03 16:20", model)
+    assert "launch the new site" in note_text(rows(cfg)[SAM]) and "launch the new site" not in note_text(rows(cfg)[ALEX])
+    with State(cfg.state_dir, lock=False) as state:
+        assert [m["status"] for m in state.all_materials() if "GMT20261203-150130" in m["path"]] == ["assigned"]
+
+
+def test_a_second_recording_is_offered_and_never_added_to_a_finished_note_by_itself(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.put(root / "Zoom" / "2026-12-02 12.01.00 Journal Club" / "audio1.m4a", b"the meeting", "2026-12-02 12:40")
+    run_at(cfg, "2026-12-02 13:05", model)  # it ended early, and its note is finished
+    journal = rows(cfg)[JOURNAL]
+    before = note_text(journal)
+    assert journal["state"] == "done"
+
+    other = root / "Zoom" / "2026-12-02 12.42.00 Quick call with a colleague"  # another call in the unused time
+    demo.put(other / "audio2.m4a", b"another call", "2026-12-02 13:10")
+    said = run_at(cfg, "2026-12-02 13:15", model).lines
+    assert note_text(rows(cfg)[JOURNAL]) == before and rows(cfg)[JOURNAL]["source"] == journal["source"]  # nothing was appended
+    assert any("may be another part of Journal Club" in line for line in said)
+    status = demo.status_text(cfg, demo.local("2026-12-02 13:15"))
+    command = next(line.split("If it is: ")[1] for line in status.splitlines() if "If it is: " in line)
+    assert shlex.split(command) == ["znote", "assign", "--add", str(other), journal["short"]]
+
+    assert main(["--config", str(cfg.path), "--now", "2026-12-02T13:20", *shlex.split(command)[1:]]) == 0  # it really was a second part
+    run_at(cfg, "2026-12-02 13:25", model)
+    assert "2 files, joined in order" in rows(cfg)[JOURNAL]["source"] and "NEEDS YOU" not in demo.status_text(cfg, demo.local("2026-12-02 13:25"))
+
+
+def test_a_recording_restarted_after_the_scheduled_end_is_offered_as_another_part(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.put(root / "Zoom" / "2026-12-02 12.01.10 Elena's Zoom Meeting" / "audio1.m4a", b"first part", "2026-12-02 12:58")
+    demo.put(root / "Zoom" / "2026-12-02 13.06.00 Elena's Zoom Meeting" / "audio2.m4a", b"second part", "2026-12-02 13:40")
+    run_at(cfg, "2026-12-02 13:45", model)
+    assert rows(cfg)[JOURNAL]["state"] == "done" and "2 files" not in rows(cfg)[JOURNAL]["source"]
+    assert "may be another part of Journal Club" in demo.status_text(cfg, demo.local("2026-12-02 13:45"))
+
+
+def test_a_file_you_assign_is_processed_at_once_and_a_skipped_meeting_says_why(root: Path, cfg: Config, model: FakeModel, capsys: pytest.CaptureFixture) -> None:
+    run_at(cfg, "2026-11-30 08:00", model)
+    early = root / "elsewhere" / "we met on monday instead.vtt"
+    demo.put(early, demo.data_file("journal-club.vtt"), "2026-11-30 09:00")
+    assert _assign(cfg, "2026-11-30T09:30", str(early), rows(cfg)[JOURNAL]["short"]) == 0  # Wednesday's meeting, held today
+    run_at(cfg, "2026-11-30 09:35", model)
+    assert rows(cfg)[JOURNAL]["state"] == "done"  # not held back until Wednesday
+
+    demo.set_calendar(root, 2)  # the organizer's changes: you declined the Journal Club of December 9
+    run_at(cfg, "2026-12-05 09:00", model, force_calendar=True)
+    declined = rows(cfg)[("Journal Club", "12-09 12:00")]
+    capsys.readouterr()
+    assert _assign(cfg, "2026-12-05T09:05", str(early), declined["short"]) == 2
+    assert "is not followed (you declined)" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "speaker, said, task",
+    [
+        ("Dana Rivera", "Jamie, you don't need to redo the figure, but please update the caption by Friday.", "update the caption"),
+        ("Dana Rivera", "Jamie, no need to rush, but send me the draft when it is ready.", "send the draft"),
+        ("Dana Rivera", "Jamie, never mind the old figure, please make a new one with error bars.", "make a new figure with error bars"),
+        ("Dana Rivera", "Jamie will send the consent forms, there is no need to wait for Priya.", "send the consent forms"),
+        ("Dana Rivera", "Jamie, you do not have to finish the whole analysis, just send me the first two figures.", "send the first two figures"),
+        ("Jamie", "I don't have to be there, but I will send the slides beforehand.", "send the slides"),
+        ("Dana Rivera", "Jamie, send the slides and don't bother with the appendix.", "send the slides"),
+        ("Dana Rivera", "Let's get Jamie on the schedule to present next week.", "present next week"),
+        ("Dana Rivera", "We will have Jamie in charge of the animal protocol renewal.", "take charge of the animal protocol renewal"),
+    ],
+)
+def test_a_real_task_of_yours_survives_a_sentence_that_also_waves_something_off(speaker: str, said: str, task: str) -> None:
+    from znote.summarize import supports_me
+    from znote.transcript import Line
+
+    transcript = Transcript((Line(0.0, "Jamie", "Morning."), Line(5.0, speaker, said), Line(9.0, "Priya Shah", "Okay.")))
+    assert supports_me(1, task, transcript, ("Jamie",))
+
+
+@pytest.mark.parametrize(
+    "said, task, expected",
+    [
+        ("Unfortunately, you will need to redo the IRB training by Friday.", "redo the IRB training", True),  # an opening word, not a person
+        ("Hopefully, you can rerun the model with the ozone term this week.", "rerun the model with the ozone term", True),
+        ("Monday, can you present the pilot data?", "present the pilot data", True),
+        ("Okay, Marcus, can you send the slides?", "send the slides", False),  # said to Marcus
+        ("Priya, your training expired, you should redo it.", "redo the training", False),
+    ],
+)
+def test_a_request_without_your_name_is_yours_only_if_nobody_else_is_called(said: str, task: str, expected: bool) -> None:
+    from znote.summarize import addressed_to_me
+    from znote.transcript import Line
+
+    transcript = Transcript((Line(0.0, "Jamie", "Morning."), Line(5.0, "Dana Rivera", said), Line(9.0, "Jamie", "Okay.")))
+    assert addressed_to_me(1, task, transcript, ("Jamie",)) is expected
+
+
+def test_a_transcript_saved_again_under_a_new_name_is_the_one_that_counts(root: Path, cfg: Config, model: FakeModel) -> None:
+    folder = root / "Zoom" / "2026-12-02 12.01.00 Journal Club"
+    whole = demo.data_file("journal-club.vtt").decode("utf-8")
+    half = whole[: whole.index("\n\n", len(whole) // 2)] + "\n"
+    last_words = whole.strip().rsplit("\n", 1)[-1].split(": ", 1)[-1]
+    demo.put(folder / "captions 1.txt", half, "2026-12-02 12:55")
+    run_at(cfg, "2026-12-02 13:05", model)
+    assert rows(cfg)[JOURNAL]["state"] == "done" and last_words not in note_text(rows(cfg)[JOURNAL])
+    demo.put(folder / "captions 2.txt", whole, "2026-12-02 13:20")  # saved again when the meeting really ended
+    run_at(cfg, "2026-12-02 13:25", model)
+    journal = rows(cfg)[JOURNAL]
+    assert last_words in note_text(journal) and "1 more transcript file(s) in the same place were not used" in journal["source"]
+
+
+def test_a_known_recording_that_zoom_is_converting_again_is_left_alone(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.add_monday_recordings(root)
+
+    def not_installed(*args: object) -> None:
+        raise Unavailable("speech to text is not installed")
+
+    run_at(cfg, "2026-11-30 11:55", model, transcribe=not_installed)
+    marker = root / "Zoom" / ONE_FOLDER / "double_click_to_convert_01.zoom"
+    demo.put(marker, b"zoom is converting", "2026-11-30 11:40")
+    read: list[Path] = []
+
+    def spy(files: list[Path], *rest: object) -> object:
+        read.extend(files)
+        return fake_transcribe(files, *rest)  # type: ignore[arg-type]
+
+    run_at(cfg, "2026-11-30 12:10", model, transcribe=spy)
+    assert read == [] and rows(cfg)[ONE]["state"] == "pending_transcription"
+    marker.unlink()
+    run_at(cfg, "2026-11-30 12:15", model, transcribe=spy)
+    assert rows(cfg)[ONE]["state"] == "done"
+
+
+def test_a_weak_hint_is_not_shown_for_meetings_that_have_their_notes(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.add_monday_recordings(root)
+    run_at(cfg, "2026-11-30 11:55", model)
+    demo.put(root / "Zoom" / "meeting_saved_transcript.txt", "Dana: hello there everyone\n", "2026-11-30 11:35")  # some other call
+    run_at(cfg, "2026-11-30 12:05", model)
+    assert "NEEDS YOU" not in demo.status_text(cfg, demo.local("2026-11-30 12:05"))
+
+
+def test_an_inbox_folder_problem_is_gone_once_the_meeting_has_its_note(root: Path, cfg: Config, model: FakeModel) -> None:
+    run_at(cfg, "2026-12-02 12:30", model)
+    blocked = demo.journal_club_folder(cfg)
+    blocked.parent.mkdir(parents=True, exist_ok=True)
+    blocked.write_text("a file where the folder should go", encoding="utf-8")
+    run_at(cfg, "2026-12-02 13:30", model)
+    assert "Could not make the inbox folder" in demo.status_text(cfg, demo.local("2026-12-02 13:30"))
+    blocked.unlink()
+    transcript = root / "elsewhere" / "journal club.vtt"
+    demo.put(transcript, demo.data_file("journal-club.vtt"), "2026-12-02 13:31")
+    assert _assign(cfg, "2026-12-02T13:35", str(transcript), rows(cfg)[JOURNAL]["short"]) == 0
+    run_at(cfg, "2026-12-02 13:40", model)
+    status = demo.status_text(cfg, demo.local("2026-12-02 13:40"))
+    assert rows(cfg)[JOURNAL]["state"] == "done" and "Could not make the inbox folder" not in status
+
+
+@pytest.mark.parametrize(
+    "ordinary",
+    [
+        "The cluster password is rotated every 90 days",
+        "The password is case sensitive",
+        "The password is updated by the core every semester",
+        "The passcode requirement is annoying for guests",
+        "Password: none needed, the folder is open",
+        "Password policy: at least twelve characters",
+        "Budget line 10000# was cut",
+        "The comparison is at https://notzoom.comparison.org/a",
+    ],
+)
+def test_more_ordinary_sentences_are_left_as_they_were_said(ordinary: str) -> None:
+    assert redact(ordinary) == ordinary
+
+
+@pytest.mark.parametrize("dirty, leftover", [("The passcode is 4 2 4 2 4 2", "2 4"), ("Meeting ID: 281 234 567 890 12", "12"), ("the passcode is tiger and the room is 5", "tiger")])
+def test_spaced_digits_and_long_ids_are_removed_whole(dirty: str, leftover: str) -> None:
+    clean = redact(dirty)
+    assert leftover not in clean.replace("the room is 5", "") and redact(clean) == clean

@@ -367,4 +367,4 @@ def status_text(cfg: Config, now: datetime, timer: str = "off", show_all: bool =
     with State(cfg.state_dir, lock=False) as state:
         meta = {key: state.get(key) for key in ("calendar_error", "calendar_synced_utc")}
         unsupported = [str(p) for p in materials.unsupported_files([cfg.inbox, *cfg.extra_inboxes])]
-        return report.status(cfg, state.occurrences(), state.materials("ambiguous"), unsupported, meta, state.problems(), now, timer, show_all, state.materials("empty"), state.materials("unmatched"))
+        return report.status(cfg, state.occurrences(), state.materials("ambiguous"), unsupported, meta, state.problems(), now, timer, show_all, state.materials("empty"), state.materials("unmatched"), state.materials("extra"))
