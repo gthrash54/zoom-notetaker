@@ -24,7 +24,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Protocol
 
 from .kinds import Kind
@@ -91,6 +91,7 @@ class Point:
 
     text: str
     line: int  # index into the transcript's lines
+    later: int | None = None  # a later line that changes it (a decision) or answers it (a question)
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ class Action:
     due: str
     line: int
     likely: bool = False  # asked of "you" without your name, next to a line of yours. Probably yours, not certain.
+    later: int | None = None  # a later line that changes it ("Tomasz will take over the order")
 
 
 @dataclass(frozen=True)
@@ -569,6 +571,61 @@ def _similar(a: str, b: str) -> bool:
     return difflib.SequenceMatcher(None, a.lower(), b.lower()).ratio() > 0.8
 
 
+_EMPTY_TEXT = {"", "none", "n/a", "na", "null", "nothing", "-", "no", "tbd", "none stated", "not stated"}
+_DOUBT = re.compile(
+    r"(?i)\b(?:(?:don'?t|do not|doesn'?t|didn'?t)(?: \w+)? know|not sure|no idea|unclear|unknown|hasn'?t|haven'?t|figure (?:that|it) out|find out|look into|"
+    r"leave (?:that|it) open|good question|depends|we'?ll see|let me check|i'?ll check|i'?ll ask|ask (?:her|him|them)|not yet|maybe|might|"
+    r"no one knows|nobody knows|tbd|to be decided|open question)\b"
+)
+_MOVES_ON = re.compile(r"(?i)^\W*(?:anyway|moving on|next|let'?s move|on another note|separately|okay,? next|switching gears|unrelated)\b")
+_EVERYONE = re.compile(r"(?i)\b(?:everyone|everybody|each of you|all of you|you all|y'?all|the whole (?:lab|group|team))\b")
+_REQUEST = re.compile(r"(?i)\b(?:can|could|would|will) you\b|\bplease\b|\bI(?:'d| would) like you to\b|\bI need you to\b")
+
+
+def _answered_next(index: int, transcript: Transcript) -> bool:
+    """True when another speaker answers the question within the next two lines.
+
+    "Which test are you using?" followed by "A paired t-test." is not an open question. Doubt
+    in the question's own line, in the reply or in the line right after the reply ("I don't
+    know", "I'm honestly not sure"), a reply that asks back, or one that moves on, keeps it
+    open. Without speaker names there is no telling who answers, so nothing is decided here.
+    """
+    asked = transcript.lines[index]
+    if not transcript.has_speakers or not asked.speaker:
+        return False
+    if _DOUBT.search(asked.text):
+        return False  # "Do we need an amendment? I could not tell."
+    for at in range(index + 1, min(index + 3, len(transcript.lines))):
+        reply = transcript.lines[at]
+        if not reply.speaker or reply.speaker == asked.speaker:
+            continue  # the asker goes on ("Last time it was a bit unclear."): not the answer yet
+        text = reply.text.strip()
+        first = (sentences(text) or [text])[0]
+        after = transcript.lines[at + 1].text if at + 1 < len(transcript.lines) else ""
+        return not (first.endswith("?") or _DOUBT.search(text) or _DOUBT.search(after) or _MOVES_ON.match(text))
+    return False
+
+
+def _owner_from_request(owner: str, index: int, task: str, transcript: Transcript) -> str:
+    """The owner of a request, when the model gave the person who asked.
+
+    "So, Jaime, can you rerun the stats?" said by Ruth is Jaime's task, not Ruth's. "So,
+    everyone, please update the report" belongs to everyone.
+    """
+    line = transcript.lines[index]
+    sentence = best_sentence(line.text, task)
+    if _EVERYONE.search(sentence) and (_REQUEST.search(sentence) or _IMPERATIVE.match(sentence.split(", ", 1)[-1])):
+        return "Everyone"
+    if not owner or not line.speaker or support(owner, line.speaker)[0] == 0 or not _REQUEST.search(sentence):
+        return owner
+    called = re.match(_CALLS, sentence) or re.search(r",\s*([A-Z][a-z]+)\s*[,?]", sentence)
+    if called and called.group(1) not in _NOT_A_NAME and support(called.group(1), line.speaker)[0] == 0:
+        if called.group(1).lower() in task.lower():
+            return ""  # "Send the spreadsheet to Jamie" for "Jamie, can you send me ...": the wording is the asker's. Unclear.
+        return called.group(1)
+    return ""  # asked of someone, not of the speaker: unclear who
+
+
 def verify(raw: dict, transcript: Transcript, first: int, last: int, me_names: tuple[str, ...]) -> dict:
     """Check one model answer (for transcript lines first..last) against the transcript."""
     out: dict = {"overview": [], "actions": [], "deadlines": [], "unverified": [], "dropped": 0, **{name: [] for name in POINT_LISTS.values()}}
@@ -603,7 +660,11 @@ def verify(raw: dict, transcript: Transcript, first: int, last: int, me_names: t
     for name, target in POINT_LISTS.items():
         for item in raw.get(name, [])[:15]:
             claim = _clean(item.get("text"))
-            index = place(claim, item.get("line"), exact=target == "papers") if claim else None
+            if claim.lower().strip(" .") in _EMPTY_TEXT:
+                continue  # "None" is no item
+            index = place(claim, item.get("line"), exact=target == "papers")
+            if index is not None and target == "questions" and _answered_next(index, transcript):
+                continue  # answered right away: not an open question
             if index is not None and not any(_similar(claim, kept.text) for kept in out[target]):
                 out[target].append(Point(claim, index))
     for item in raw.get("deadlines", [])[:15]:
@@ -617,17 +678,18 @@ def verify(raw: dict, transcript: Transcript, first: int, last: int, me_names: t
             out["unverified"].append(f"{when}: {what}")  # the date was not said about this
     for item in raw.get("action_items", [])[:20]:
         task, owner, due = _clean(item.get("task")), _clean(item.get("owner"), 60), _clean(item.get("due"), 60)
-        index = place(task, item.get("line")) if task else None
+        index = place(task, item.get("line")) if task.lower().strip(" .") not in _EMPTY_TEXT else None
         if index is None:
             continue
         if owner.lower() in ("unknown", "unclear", "none", "n/a", "someone", "everyone", "all", "team"):
             owner = ""
+        owner = _owner_from_request(owner, index, task, transcript)
         named_me = bool(owner) and _is_me(owner, me_names)
         mine = named_me and supports_me(index, task, transcript, me_names)
         likely = named_me and not mine and addressed_to_me(index, task, transcript, me_names)
         if named_me and not mine:
             owner = ""  # the model named you, the transcript does not: leave the owner open
-        elif owner and not mine and not support(owner, _window(transcript, index))[0]:
+        elif owner and owner != "Everyone" and not mine and not support(owner, _window(transcript, index))[0]:
             owner = ""  # that name is not at the supporting line
         due = due if due and _spoken(due, task, index, transcript) else ""
         _keep_action(out["actions"], Action(owner, mine, task, due, index, likely))
@@ -642,14 +704,74 @@ def _keep_action(kept: list[Action], new: Action) -> None:
 
     for position, old in enumerate(kept):
         if _similar(new.task, old.task):
+            if old.owner and new.owner and not support(old.owner, new.owner)[0] and not (old.mine or new.mine):
+                continue  # the same task for two different people: both rows stay
             if says(new) > says(old):
                 kept[position] = new
             return
     kept.append(new)
 
 
-def merge(parts: list[dict], model: str) -> Summary:
-    """Join the checked answers for each chunk, drop repeats, and put each list in meeting order."""
+_CHANGES = re.compile(
+    r"(?i)\b(?:scratch that|never ?mind|instead|actually|on second thought|change of plans?|changed? (?:my|our) minds?|take over|taking over|"
+    r"took over|swap|switch(?:ed|ing)?|stays? in|keep(?:ing)? (?:it|him|her|them|\w+) in|back in|not anymore|no longer|reverse|revert|"
+    r"undo|rather than|after all|let'?s not|don'?t (?:drop|order|exclude|do|bother)|not (?:going to|gonna) (?:drop|order|exclude))\b"
+)
+
+
+def _spread(per_part: list[list[str]], limit: int = 8) -> tuple[str, ...]:
+    """Up to `limit` overview sentences from every part of the meeting, in meeting order.
+
+    Each part gives its first sentence before any part gives a second, so a long meeting's
+    overview does not stop where the first few parts filled it.
+    """
+    picked: list[tuple[int, int, str]] = []
+    for depth in range(max((len(texts) for texts in per_part), default=0)):
+        for part, texts in enumerate(per_part):
+            if depth < len(texts) and len(picked) < limit:
+                picked.append((part, depth, texts[depth]))
+    return tuple(text for _, _, text in sorted(picked))
+
+
+def _mark_later(items: list, later_items: list, transcript: Transcript, needs_cue: bool, text_of) -> list:  # type: ignore[no-untyped-def]
+    """Point each item to a later one about the same thing.
+
+    "The same thing" means at least two shared key words, one of them rare in this meeting
+    ("M7" in a ripple lab's meeting, not "ripple"). Of several, the closest match counts. For
+    decisions and tasks the later line must also say that something changed ("M7 stays in",
+    "Tomasz will take over"). For an open question, a later decision or deadline on it is the
+    answer.
+    """
+    seen: dict[str, int] = {}
+    for line in transcript.lines:
+        for word in key_words(line.text):
+            seen[word] = seen.get(word, 0) + 1
+    rare = max(3, len(transcript.lines) // 50)
+    marked = []
+    for item in items:
+        words = key_words(text_of(item))
+        best, best_score = None, 0.0
+        for other in later_items:
+            if other.line <= item.line or other is item:
+                continue
+            shared = words & key_words(text_of(other))
+            if len(shared) < 2 or not any(seen.get(word, 0) <= rare for word in shared):
+                continue
+            if needs_cue and not _CHANGES.search(transcript.lines[other.line].text):
+                continue
+            score = sum(1 / max(seen.get(word, 1), 1) for word in shared)
+            if score > best_score:
+                best, best_score = other.line, score
+        marked.append(replace(item, later=best) if best is not None else item)
+    return marked
+
+
+def merge(parts: list[dict], model: str, transcript: Transcript | None = None) -> Summary:
+    """Join the checked answers for each chunk, drop repeats, and put each list in meeting order.
+
+    With the transcript, an earlier decision or task that a later line changes, and an open
+    question that a later decision or deadline answers, are marked as such.
+    """
     points: dict[str, list[Point]] = {name: [] for name in ("deadlines", *POINT_LISTS.values())}
     actions: list[Action] = []
     for part in parts:
@@ -661,9 +783,15 @@ def merge(parts: list[dict], model: str) -> Summary:
             _keep_action(actions, action)
     for bucket in points.values():
         bucket.sort(key=lambda point: point.line)
+    if transcript is not None:
+        decisions = _mark_later(points["decisions"], points["decisions"], transcript, True, lambda p: p.text)
+        answers = sorted([*points["decisions"], *points["deadlines"]], key=lambda p: p.line)
+        points["questions"] = _mark_later(points["questions"], answers, transcript, False, lambda p: p.text)
+        points["decisions"] = decisions
+        actions = _mark_later(sorted(actions, key=lambda a: a.line), sorted(actions, key=lambda a: a.line), transcript, True, lambda a: a.task)
     actions.sort(key=lambda a: (not a.mine, not a.likely, a.line))
     return Summary(
-        overview=tuple(text for part in parts for text in part["overview"])[:8],
+        overview=_spread([part["overview"] for part in parts]),
         actions=tuple(actions),
         unverified=tuple(text for part in parts for text in part["unverified"]),
         dropped=sum(part["dropped"] for part in parts),
@@ -672,17 +800,32 @@ def merge(parts: list[dict], model: str) -> Summary:
     )
 
 
+def _leaves_open(text: str) -> bool:
+    """True for a line whose answer usually comes next: a question or a request."""
+    return text.rstrip().endswith("?") or bool(_REQUEST.search(text))
+
+
 def chunks(transcript: Transcript, limit: int = CHUNK_CHARS) -> list[tuple[int, int]]:
-    """Split the transcript into (first line, last line) ranges of about `limit` characters."""
+    """Split the transcript into (first line, last line) ranges of about `limit` characters.
+
+    A cut never falls right after a question or a request if it can move up to three lines
+    later, so that "Jamie, can you draft the reply?" and "Sure, by Friday." are read together.
+    """
+    lines = transcript.lines
     ranges: list[tuple[int, int]] = []
-    start, size = 0, 0
-    for index, line in enumerate(transcript.lines):
-        size += len(line.text) + len(line.speaker) + 20
+    start, size, index = 0, 0, 0
+    while index < len(lines):
+        size += len(lines[index].text) + len(lines[index].speaker) + 20
         if size > limit and index > start:
-            ranges.append((start, index - 1))
-            start, size = index, len(line.text)
-    if transcript.lines:
-        ranges.append((start, len(transcript.lines) - 1))
+            cut = index
+            while cut < min(index + 3, len(lines) - 1) and _leaves_open(lines[cut - 1].text):
+                cut += 1
+            ranges.append((start, cut - 1))
+            start, size, index = cut, 0, cut
+            continue
+        index += 1
+    if lines:
+        ranges.append((start, len(lines) - 1))
     return ranges
 
 
@@ -813,4 +956,4 @@ def summarize(transcript: Transcript, me_names: tuple[str, ...], model: LocalMod
             # The prompt numbers lines from 1. Everything else in this file counts from 0.
             raw[key] = [dict(item, line=item["line"] - 1) for item in raw.get(key, []) if isinstance(item, dict) and isinstance(item.get("line"), int)]
         parts.append(verify(raw, transcript, first, last, me_names))
-    return merge(parts, model.name)
+    return merge(parts, model.name, transcript)

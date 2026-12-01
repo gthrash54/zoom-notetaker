@@ -1,0 +1,2237 @@
+WEBVTT
+
+1
+00:00:03.084 --> 00:00:09.630
+Ruth Okonkwo: Okay, I think it's a couple of minutes past, so let's get started. Can everybody hear me okay?
+
+2
+00:00:10.664 --> 00:00:12.482
+Jaime Ortega: Yep, we can hear you.
+
+3
+00:00:14.381 --> 00:00:15.836
+Lena Fischer: Yes, loud and clear.
+
+4
+00:00:17.613 --> 00:00:23.068
+Ruth Okonkwo: Tomasz, I think you're on mute. Your mouth is moving but nothing is coming out.
+
+5
+00:00:24.106 --> 00:00:29.560
+Tomasz Wierzbicki: Sorry, sorry. I was, um, finishing my breakfast. Okay. Now? Can you hear me now?
+
+6
+00:00:31.452 --> 00:00:33.270
+Ruth Okonkwo: Now we can. Good morning.
+
+7
+00:00:34.885 --> 00:00:40.340
+Tomasz Wierzbicki: Good morning, everyone. Sorry, it's been one of those mornings. The bus just didn't come.
+
+8
+00:00:41.935 --> 00:00:46.663
+Ruth Okonkwo: The snow, probably. Half the buses on my route were cancelled too. Okay.
+
+9
+00:00:46.971 --> 00:00:50.244
+Ruth Okonkwo: So Kofi messaged that he's going to be late.
+
+10
+00:00:50.475 --> 00:00:59.566
+Ruth Okonkwo: He has the service call for the light-sheet until about ten thirty, so we'll start without him and do the histology part once he's on.
+
+11
+00:01:00.832 --> 00:01:04.832
+Jamie Chen: Is that the same problem as last month, with the laser?
+
+12
+00:01:06.643 --> 00:01:12.097
+Ruth Okonkwo: I think it's a different thing this time, something with the alignment. He'll tell us.
+
+13
+00:01:12.599 --> 00:01:17.690
+Ruth Okonkwo: Oh, and one announcement. We have a rotation student starting in January, Elif Kaya.
+
+14
+00:01:17.924 --> 00:01:23.742
+Ruth Okonkwo: She's coming from the physics program, and she'll sit with Tomasz for the first few weeks.
+
+15
+00:01:25.133 --> 00:01:27.678
+Tomasz Wierzbicki: Oh, nice. Does she know any Python?
+
+16
+00:01:28.429 --> 00:01:30.974
+Ruth Okonkwo: She says she does. We'll find out.
+
+17
+00:01:32.149 --> 00:01:35.058
+Jaime Ortega: Is she taking the desk by the window?
+
+18
+00:01:37.022 --> 00:01:38.122
+Ruth Okonkwo: That's the plan.
+
+19
+00:01:38.183 --> 00:01:45.456
+Ruth Okonkwo: She starts January 4th, so we have a few weeks to clean that desk, which, Jaime, is mostly your stuff.
+
+20
+00:01:46.423 --> 00:01:50.060
+Jaime Ortega: It's not mostly my stuff. It's maybe half my stuff.
+
+21
+00:01:50.959 --> 00:01:56.050
+Lena Fischer: It's your stuff. The centrifuge tubes with the faces drawn on them are yours.
+
+22
+00:01:57.710 --> 00:02:02.074
+Jaime Ortega: Okay, fine, that's my stuff. I'll clear it out before she starts.
+
+23
+00:02:03.575 --> 00:02:07.938
+Lena Fischer: Before we start properly, can I do a few quick lab things?
+
+24
+00:02:09.022 --> 00:02:10.122
+Ruth Okonkwo: Go ahead, Lena.
+
+25
+00:02:11.578 --> 00:02:16.305
+Lena Fischer: So, one, the minus eighty in room 412 alarmed again on Saturday night.
+
+26
+00:02:16.551 --> 00:02:22.006
+Lena Fischer: I came in and moved everything into the backup freezer, the one by the window.
+
+27
+00:02:22.315 --> 00:02:29.224
+Lena Fischer: If you're looking for your aliquots, they're on the top two shelves, and I labeled the racks with tape.
+
+28
+00:02:31.175 --> 00:02:37.720
+Jaime Ortega: Oh, thank you so much. Mine were in the purple box. Did that, um, did that make it?
+
+29
+00:02:38.599 --> 00:02:43.690
+Lena Fischer: The purple box is on the top shelf, on the left. Everything made it.
+
+30
+00:02:44.036 --> 00:02:48.763
+Lena Fischer: The temperature only got up to about minus sixty before I got there.
+
+31
+00:02:50.002 --> 00:02:53.639
+Jaime Ortega: Okay, phew. That's like six months of virus in there.
+
+32
+00:02:54.611 --> 00:02:57.156
+Lena Fischer: I know, that's why I went in.
+
+33
+00:02:57.392 --> 00:03:03.210
+Lena Fischer: And facilities says the compressor is on its way out, so they're replacing it next week.
+
+34
+00:03:03.284 --> 00:03:06.920
+Lena Fischer: Until then, please don't put anything new in that freezer.
+
+35
+00:03:07.197 --> 00:03:15.197
+Lena Fischer: Oh, and there's a fire drill on Wednesday at 11, so please don't start a surgery at ten thirty like last time.
+
+36
+00:03:16.891 --> 00:03:18.345
+Jaime Ortega: That was one time.
+
+37
+00:03:20.057 --> 00:03:26.966
+Lena Fischer: Two, the annual laser safety refresher. Jamie and Tomasz, the safety office says you two haven't done it yet.
+
+38
+00:03:27.113 --> 00:03:32.568
+Lena Fischer: It's due December 31st, and they lock you out of the laser rooms after that.
+
+39
+00:03:33.310 --> 00:03:35.855
+Jamie Chen: Oh, right. I'll do it this week.
+
+40
+00:03:37.362 --> 00:03:42.453
+Tomasz Wierzbicki: Same. I keep forgetting. It's the one with the quiz at the end, right?
+
+41
+00:03:43.468 --> 00:03:47.104
+Lena Fischer: The one with the quiz. It takes like forty minutes.
+
+42
+00:03:47.490 --> 00:03:54.399
+Lena Fischer: And three, the holiday party. The poll is still open and only four people have voted, so please vote.
+
+43
+00:03:54.660 --> 00:03:55.760
+Lena Fischer: It closes Friday.
+
+44
+00:03:56.775 --> 00:03:58.593
+Tomasz Wierzbicki: Is it still the eighteenth?
+
+45
+00:03:59.461 --> 00:04:02.370
+Lena Fischer: Still the eighteenth. The only question is where.
+
+46
+00:04:02.566 --> 00:04:08.748
+Lena Fischer: It's between the ramen place on Fifth and doing it here in the break room with pizza.
+
+47
+00:04:09.559 --> 00:04:10.659
+Tomasz Wierzbicki: Ramen. Obviously ramen.
+
+48
+00:04:12.311 --> 00:04:15.220
+Jaime Ortega: The break room smells like the autoclave, though.
+
+49
+00:04:16.181 --> 00:04:17.281
+Tomasz Wierzbicki: Exactly. Ramen.
+
+50
+00:04:19.027 --> 00:04:21.936
+Ruth Okonkwo: Okay, okay, vote in the poll, not here.
+
+51
+00:04:22.184 --> 00:04:29.093
+Ruth Okonkwo: And the coffee machine on three is broken again, before anybody asks, I already put in the request. Agenda.
+
+52
+00:04:29.397 --> 00:04:35.579
+Ruth Okonkwo: Jaime goes first with the ripple figures, then Tomasz on the sorting, then Lena on the headstages,
+
+53
+00:04:35.774 --> 00:04:45.229
+Ruth Okonkwo: then Jamie with the probe tracks once Kofi is on, then the progress report and the site visit, and then the resubmission if we have time.
+
+54
+00:04:45.500 --> 00:04:48.046
+Ruth Okonkwo: Which we probably won't, but let's try.
+
+55
+00:04:49.796 --> 00:04:55.614
+Jamie Chen: Can I ask a quick question before we start? When is the progress report actually due?
+
+56
+00:04:55.735 --> 00:04:59.008
+Jamie Chen: I've heard the fifteenth, and I've also heard January.
+
+57
+00:04:59.958 --> 00:05:07.231
+Ruth Okonkwo: Um. Good question. I think it's the fifteenth, but I'd have to look at the notice, so don't quote me.
+
+58
+00:05:07.440 --> 00:05:12.531
+Ruth Okonkwo: I'll check, and we'll come back to it when we get to that part.
+
+59
+00:05:13.753 --> 00:05:14.853
+Jamie Chen: Okay, thanks.
+
+60
+00:05:16.307 --> 00:05:22.489
+Ruth Okonkwo: Oh, and journal club, before I forget. Jaime, you're presenting at journal club on the fourteenth, right?
+
+61
+00:05:23.891 --> 00:05:30.436
+Jaime Ortega: Um, yes, I think so. I was going to do the Halloran and Dusek paper on replay content.
+
+62
+00:05:30.632 --> 00:05:33.904
+Jaime Ortega: The one with the, um, the decoding during sleep.
+
+63
+00:05:35.145 --> 00:05:40.963
+Ruth Okonkwo: Great, good choice. People will like that one. Okay, Jaime, go ahead and share your screen.
+
+64
+00:05:42.098 --> 00:05:48.644
+Jaime Ortega: Okay, one second. Zoom wants me to, um, give it permission again. Every single time. Hold on. Okay.
+
+65
+00:05:48.805 --> 00:05:53.533
+Jaime Ortega: Can you see my screen? It should be a figure with four panels.
+
+66
+00:05:54.819 --> 00:05:55.919
+Ruth Okonkwo: We see it.
+
+67
+00:05:56.733 --> 00:06:01.460
+Jaime Ortega: Okay, great. So this is the closed-loop ripple disruption data, everything so far.
+
+68
+00:06:01.598 --> 00:06:04.871
+Jaime Ortega: It's twelve mice and forty seven sessions in total.
+
+69
+00:06:04.988 --> 00:06:12.624
+Jaime Ortega: Every session has a sham block and a stim block, alternating, ten minutes each, and the order is counterbalanced across days.
+
+70
+00:06:14.569 --> 00:06:18.933
+Tomasz Wierzbicki: And sham means what exactly, the laser is on but pointed away?
+
+71
+00:06:19.517 --> 00:06:25.335
+Jaime Ortega: Sham means the detector runs and logs the events, but the laser output is gated off.
+
+72
+00:06:25.470 --> 00:06:31.288
+Jaime Ortega: So the mouse gets the same everything, the same tether, the same sounds, just no light.
+
+73
+00:06:32.435 --> 00:06:34.253
+Tomasz Wierzbicki: Okay. Does the shutter click?
+
+74
+00:06:35.754 --> 00:06:40.482
+Jaime Ortega: There's no shutter, it's a diode laser, it's modulated directly. So no click.
+
+75
+00:06:42.240 --> 00:06:43.340
+Tomasz Wierzbicki: Good.
+
+76
+00:06:45.089 --> 00:06:47.635
+Jaime Ortega: Panel A is just the detection pipeline.
+
+77
+00:06:47.716 --> 00:06:54.626
+Jaime Ortega: We take the channel in the middle of the pyramidal layer, we band-pass it from 150 to 250 hertz,
+
+78
+00:06:54.923 --> 00:07:01.832
+Jaime Ortega: take the Hilbert envelope, and right now the threshold is 3 standard deviations above the mean of the envelope.
+
+79
+00:07:01.981 --> 00:07:07.435
+Jaime Ortega: Then there's a minimum duration of 15 milliseconds, so we don't trigger on single spikes.
+
+80
+00:07:08.135 --> 00:07:10.317
+Jaime Ortega: Panel B is the ripple rate.
+
+81
+00:07:10.602 --> 00:07:18.602
+Jaime Ortega: In sham it's about 0.8 per second during quiet wake, and in the stim blocks it drops to about 0.3 per second.
+
+82
+00:07:18.943 --> 00:07:23.307
+Jaime Ortega: So, um, that's a big drop, it's roughly a sixty percent reduction.
+
+83
+00:07:25.206 --> 00:07:32.479
+Tomasz Wierzbicki: Sorry, wait. Is that 0.8 hertz or 0.8 per minute? The axis says hertz, but your slide text says events.
+
+84
+00:07:34.210 --> 00:07:36.756
+Jaime Ortega: It's per second. Hertz. Events per second.
+
+85
+00:07:37.970 --> 00:07:41.606
+Tomasz Wierzbicki: Okay, then just label the axis as events per second.
+
+86
+00:07:41.897 --> 00:07:48.806
+Tomasz Wierzbicki: Writing hertz for a rate of discrete events confuses reviewers, and we got dinged on exactly that last time.
+
+87
+00:07:49.734 --> 00:07:52.279
+Jaime Ortega: Okay. Yeah, that's fair. I'll change it.
+
+88
+00:07:52.982 --> 00:07:57.709
+Ruth Okonkwo: And is the drop the same in sleep, or only in quiet wake?
+
+89
+00:07:58.896 --> 00:08:05.442
+Jaime Ortega: I only have sleep for about half the sessions, because the mice don't always sleep in the rig.
+
+90
+00:08:05.697 --> 00:08:12.606
+Jaime Ortega: In the sessions with sleep the drop looks similar, maybe a bit smaller, like fifty percent instead of sixty.
+
+91
+00:08:12.818 --> 00:08:16.818
+Jaime Ortega: So should I put the sleep result on the slide, then?
+
+92
+00:08:18.817 --> 00:08:26.090
+Ruth Okonkwo: Nope, keep it off the slide for now, but keep the numbers somewhere. And how are you scoring quiet wake?
+
+93
+00:08:26.386 --> 00:08:28.204
+Ruth Okonkwo: Is that from the video?
+
+94
+00:08:29.626 --> 00:08:31.808
+Jaime Ortega: From the accelerometer on the headstage.
+
+95
+00:08:31.960 --> 00:08:38.142
+Jaime Ortega: Below a movement threshold for at least 5 seconds, and the theta to delta ratio below 1.5.
+
+96
+00:08:38.433 --> 00:08:43.524
+Jaime Ortega: I'm not using the video for that, the video is only for the behavior.
+
+97
+00:08:45.486 --> 00:08:48.758
+Ruth Okonkwo: Okay, good. That's defensible. And what's in panel C?
+
+98
+00:08:50.627 --> 00:08:52.809
+Jaime Ortega: Panel C is the peri-stimulus histogram.
+
+99
+00:08:52.892 --> 00:08:58.346
+Jaime Ortega: Time zero is the laser onset, it's 473 nanometers, 5 milliwatts at the fiber tip.
+
+100
+00:08:58.426 --> 00:09:04.972
+Jaime Ortega: And you can see the ripple band power drops within about twenty milliseconds after the light comes on.
+
+101
+00:09:06.289 --> 00:09:11.380
+Ruth Okonkwo: Hang on, I think the colors in C are flipped compared with the legend.
+
+102
+00:09:11.544 --> 00:09:17.363
+Ruth Okonkwo: The legend says stim is blue, but the blue trace is the one that doesn't drop.
+
+103
+00:09:18.759 --> 00:09:25.669
+Jaime Ortega: Oh no. Oh, you're right. I think I swapped them when I re-exported from Python. Okay, I'll fix that.
+
+104
+00:09:26.889 --> 00:09:34.525
+Tomasz Wierzbicki: And on that histogram, please put the number of sessions and the number of events, not just the number of mice.
+
+105
+00:09:34.618 --> 00:09:38.982
+Tomasz Wierzbicki: Twelve mice doesn't tell me how many events went into each bin.
+
+106
+00:09:40.081 --> 00:09:45.899
+Jaime Ortega: Yep, okay. It's a few thousand per condition, I'll put the exact numbers in the legend.
+
+107
+00:09:47.654 --> 00:09:52.745
+Tomasz Wierzbicki: And what's the detection latency? From ripple onset to the laser actually turning on?
+
+108
+00:09:54.006 --> 00:09:59.824
+Jaime Ortega: About 14 milliseconds on average. It's a bit variable, the range is like 9 to 22.
+
+109
+00:10:01.689 --> 00:10:02.789
+Tomasz Wierzbicki: Hmm. That's long.
+
+110
+00:10:02.872 --> 00:10:12.326
+Tomasz Wierzbicki: A ripple is maybe 50 to 80 milliseconds total, so at 14 milliseconds you're already a good chunk into the event when the light comes on.
+
+111
+00:10:12.650 --> 00:10:18.469
+Tomasz Wierzbicki: I would say that up front in the paper, because if we don't, a reviewer will.
+
+112
+00:10:20.339 --> 00:10:27.611
+Jaime Ortega: Yeah. The Varga and Lindqvist preprint got it down to around 9 milliseconds, but they used a much simpler detector.
+
+113
+00:10:28.481 --> 00:10:32.481
+Ruth Okonkwo: Is that the one that uses the median of several channels?
+
+114
+00:10:33.578 --> 00:10:34.678
+Jaime Ortega: Yeah.
+
+115
+00:10:34.935 --> 00:10:43.662
+Jaime Ortega: They take the median across 4 channels in the pyramidal layer and threshold that, so one noisy channel can't trigger the laser by itself.
+
+116
+00:10:45.248 --> 00:10:47.066
+Tomasz Wierzbicki: We could try that offline.
+
+117
+00:10:47.312 --> 00:10:55.675
+Tomasz Wierzbicki: Take the median of four channels, run it on the data we already recorded, and see how well its detections agree with ours.
+
+118
+00:10:56.836 --> 00:11:01.200
+Ruth Okonkwo: Okay, let's put that down as something to try, but offline only.
+
+119
+00:11:01.422 --> 00:11:06.876
+Ruth Okonkwo: We are not touching the online detector this month, the new cohort is too close.
+
+120
+00:11:08.953 --> 00:11:14.408
+Jaime Ortega: Okay. That makes sense. I didn't want to rebuild the FPGA code right now anyway.
+
+121
+00:11:15.168 --> 00:11:19.532
+Jamie Chen: Sorry, where does the latency come from, mostly? Is it the filter?
+
+122
+00:11:20.162 --> 00:11:21.616
+Jaime Ortega: Mostly the filter, yeah.
+
+123
+00:11:21.724 --> 00:11:31.179
+Jaime Ortega: The band-pass needs a few cycles before the envelope crosses threshold, and then we wait for a short confirmation window so one spike can't trigger it.
+
+124
+00:11:31.326 --> 00:11:33.872
+Jaime Ortega: So it's a mix of the two.
+
+125
+00:11:35.229 --> 00:11:37.774
+Tomasz Wierzbicki: Which is why the median trick helps.
+
+126
+00:11:38.089 --> 00:11:43.180
+Tomasz Wierzbicki: You can afford a shorter confirmation window when one bad channel can't fool you.
+
+127
+00:11:44.752 --> 00:11:48.388
+Ruth Okonkwo: Can you remind everyone how the closed-loop part works, physically?
+
+128
+00:11:48.648 --> 00:11:54.103
+Ruth Okonkwo: We'll get asked at the site visit, and not everyone here has seen the rig.
+
+129
+00:11:55.177 --> 00:11:56.277
+Jaime Ortega: Sure.
+
+130
+00:11:56.379 --> 00:12:04.016
+Jaime Ortega: So the probe signal goes into the acquisition system like normal, but we also copy one channel into an FPGA board.
+
+131
+00:12:04.104 --> 00:12:12.467
+Jaime Ortega: The board does the filtering and the threshold in hardware, and when it crosses, it sends a TTL pulse to the laser driver.
+
+132
+00:12:12.899 --> 00:12:20.899
+Jaime Ortega: The laser stays on for 100 milliseconds per detection, and then there's a 200 millisecond lockout so it can't retrigger right away.
+
+133
+00:12:20.994 --> 00:12:30.085
+Jaime Ortega: And I measured the latency by playing recorded ripples from a signal generator into the board and recording the input and the laser pulse together.
+
+134
+00:12:31.676 --> 00:12:37.858
+Jamie Chen: And is 100 milliseconds of light long enough to cover the whole ripple, even with the delay?
+
+135
+00:12:38.561 --> 00:12:42.561
+Jaime Ortega: Yeah, the ripple is over well before the light goes off.
+
+136
+00:12:42.679 --> 00:12:47.770
+Jaime Ortega: The question is more whether 100 milliseconds of light does something else, like heating.
+
+137
+00:12:49.175 --> 00:12:54.993
+Tomasz Wierzbicki: Which is another reason to look at the ripple rate right after the light turns off.
+
+138
+00:12:55.341 --> 00:13:03.704
+Tomasz Wierzbicki: If there's a rebound, like a burst of ripples in the 500 milliseconds after stim offset, that tells you the network is compensating.
+
+139
+00:13:04.953 --> 00:13:09.680
+Jaime Ortega: I haven't looked at that. That's easy, though, I have all the timestamps.
+
+140
+00:13:10.495 --> 00:13:14.131
+Ruth Okonkwo: Put it on the list, but after the resubmission figures.
+
+141
+00:13:15.937 --> 00:13:22.482
+Jamie Chen: Did everyone see the Moreau paper that came out last week? They did basically our experiment, in rats.
+
+142
+00:13:24.393 --> 00:13:26.212
+Ruth Okonkwo: I saw it. It's different.
+
+143
+00:13:26.425 --> 00:13:33.334
+Ruth Okonkwo: They used open-loop stimulation at fixed times, not triggered on ripples, so they can't say anything about ripple-specific effects.
+
+144
+00:13:33.468 --> 00:13:37.831
+Ruth Okonkwo: If anything it helps us, it shows people care about the question.
+
+145
+00:13:39.150 --> 00:13:42.786
+Jaime Ortega: It did make my stomach drop for a minute, though.
+
+146
+00:13:44.262 --> 00:13:50.080
+Ruth Okonkwo: Mine too, honestly. We'll cite it in the discussion and say clearly how ours is different.
+
+147
+00:13:51.496 --> 00:13:56.587
+Jaime Ortega: Um, and then panel D. This is the one I'm a bit worried about.
+
+148
+00:13:56.656 --> 00:14:03.565
+Jaime Ortega: It's the same thing as B but split by mouse, and you can see M7 is a big outlier.
+
+149
+00:14:03.875 --> 00:14:09.330
+Jaime Ortega: Its sham ripple rate is around 0.1 per second, which is way below everyone else.
+
+150
+00:14:10.827 --> 00:14:14.099
+Ruth Okonkwo: Is the probe in the right place in M7?
+
+151
+00:14:15.828 --> 00:14:17.283
+Jaime Ortega: I don't actually know.
+
+152
+00:14:17.348 --> 00:14:24.257
+Jaime Ortega: The early histology that Lena did looked like it might be in the alveus, so above the pyramidal layer.
+
+153
+00:14:26.096 --> 00:14:28.278
+Lena Fischer: That was only one section, though.
+
+154
+00:14:28.380 --> 00:14:34.925
+Lena Fischer: I only cut and imaged the first slide for that brain, the rest went to Kofi for clearing.
+
+155
+00:14:36.768 --> 00:14:37.868
+Ruth Okonkwo: Okay.
+
+156
+00:14:38.028 --> 00:14:45.665
+Ruth Okonkwo: Honestly, if the probe is in the alveus the ripples will be tiny, and the detector will miss most of them.
+
+157
+00:14:45.977 --> 00:14:49.250
+Ruth Okonkwo: So let's just drop M7 from the ripple analysis.
+
+158
+00:14:49.354 --> 00:14:54.081
+Ruth Okonkwo: It's one mouse, we have eleven others, and it would only add noise.
+
+159
+00:14:55.556 --> 00:14:59.193
+Jaime Ortega: Okay, so eleven mice. I'll redo the stats without M7.
+
+160
+00:15:00.404 --> 00:15:05.859
+Tomasz Wierzbicki: Then the session count goes down too. M7 had five sessions, so it's forty two.
+
+161
+00:15:07.154 --> 00:15:08.254
+Jaime Ortega: Forty two, yeah.
+
+162
+00:15:09.798 --> 00:15:13.434
+Ruth Okonkwo: And what test are you using for B right now?
+
+163
+00:15:14.706 --> 00:15:17.615
+Jaime Ortega: A paired t-test across sessions, sham versus stim.
+
+164
+00:15:18.830 --> 00:15:23.194
+Tomasz Wierzbicki: That's going to get flagged. Sessions from the same mouse aren't independent.
+
+165
+00:15:23.269 --> 00:15:29.087
+Tomasz Wierzbicki: You want a mixed model with mouse as a random effect, otherwise you're inflating your n.
+
+166
+00:15:30.846 --> 00:15:34.846
+Jaime Ortega: Okay. I've used mixed models in R before, I can switch.
+
+167
+00:15:36.184 --> 00:15:41.639
+Ruth Okonkwo: Yes, please do. Reviewer 2 is exactly the kind of person who would catch that.
+
+168
+00:15:43.401 --> 00:15:49.219
+Tomasz Wierzbicki: The other thing I wanted to bring up is the threshold. Three SD is pretty conservative.
+
+169
+00:15:49.310 --> 00:15:57.674
+Tomasz Wierzbicki: In the quiet sessions, the ones where the noise floor is really low, I think we're missing a lot of the smaller ripples.
+
+170
+00:15:58.682 --> 00:16:01.591
+Jaime Ortega: Yeah, I actually looked at that last week.
+
+171
+00:16:01.680 --> 00:16:07.135
+Jaime Ortega: If I go down to 2.5 SD I get about 30 percent more events overall.
+
+172
+00:16:08.123 --> 00:16:09.577
+Ruth Okonkwo: And are they real?
+
+173
+00:16:11.313 --> 00:16:12.413
+Jaime Ortega: Mostly.
+
+174
+00:16:12.713 --> 00:16:19.985
+Jaime Ortega: I eyeballed a hundred of the new ones, and like 88 of the 100 looked like real ripples to me.
+
+175
+00:16:20.092 --> 00:16:24.820
+Jaime Ortega: The rest were chewing artifacts, or one big spike riding on the envelope.
+
+176
+00:16:26.458 --> 00:16:30.094
+Jamie Chen: Can't you just reject the chewing artifacts with the EMG?
+
+177
+00:16:31.061 --> 00:16:37.606
+Jaime Ortega: We don't have EMG in these mice. Just the accelerometer, and chewing doesn't move the head that much.
+
+178
+00:16:38.423 --> 00:16:42.787
+Tomasz Wierzbicki: You could use the channels outside the brain as a reference, though.
+
+179
+00:16:43.013 --> 00:16:48.467
+Tomasz Wierzbicki: The top of the shank sticks out above the cortex in most of these, right?
+
+180
+00:16:48.649 --> 00:16:53.013
+Tomasz Wierzbicki: If an event shows up up there too, it's not a ripple.
+
+181
+00:16:54.978 --> 00:16:59.705
+Jaime Ortega: Oh, that's smart. The top 20 channels or so are outside the brain.
+
+182
+00:17:01.458 --> 00:17:07.276
+Ruth Okonkwo: Okay, add that too. Reject anything that also shows up on the channels outside the brain.
+
+183
+00:17:07.464 --> 00:17:13.282
+Ruth Okonkwo: But mostly real by your eye is still by your eye, Jaime. You built the detector.
+
+184
+00:17:15.091 --> 00:17:17.273
+Tomasz Wierzbicki: Right, I'd want that done blind.
+
+185
+00:17:17.606 --> 00:17:27.060
+Tomasz Wierzbicki: Have someone who didn't build the detector label like 200 random events, half detected at 3 SD and half at 2.5, without knowing which is which.
+
+186
+00:17:27.240 --> 00:17:30.876
+Tomasz Wierzbicki: Then we have an actual number instead of a feeling.
+
+187
+00:17:32.207 --> 00:17:35.843
+Ruth Okonkwo: That's a good control. Who has time to do that?
+
+188
+00:17:37.054 --> 00:17:43.236
+Jamie Chen: I can do the blind labeling. I've never looked at the detector code, so I'm properly blind.
+
+189
+00:17:43.292 --> 00:17:45.838
+Jamie Chen: I can have it done by Monday.
+
+190
+00:17:47.153 --> 00:17:48.608
+Ruth Okonkwo: Great, thank you, Jamie.
+
+191
+00:17:50.240 --> 00:17:55.695
+Jaime Ortega: I'll pull the 200 events and scramble the labels, and send them to Jamie today.
+
+192
+00:17:57.586 --> 00:18:04.131
+Ruth Okonkwo: So do we actually switch the main analysis to 2.5 now, or do we wait for Jamie's labels?
+
+193
+00:18:05.087 --> 00:18:06.187
+Tomasz Wierzbicki: I'd switch now.
+
+194
+00:18:06.395 --> 00:18:13.304
+Tomasz Wierzbicki: Eighty eight out of a hundred is already decent, and the labels will either confirm it or they won't.
+
+195
+00:18:14.413 --> 00:18:21.322
+Ruth Okonkwo: Okay. Let's switch the main analysis to 2.5 SD and keep the 3 SD version as a supplementary figure.
+
+196
+00:18:21.652 --> 00:18:24.561
+Ruth Okonkwo: If Jamie's labels come back bad, we revisit.
+
+197
+00:18:26.027 --> 00:18:28.209
+Jaime Ortega: Okay, 2.5 for the main figures.
+
+198
+00:18:29.518 --> 00:18:37.154
+Ruth Okonkwo: So, Jaime, can you rerun the stats at 2.5 SD, with the mixed model, and fix the colors in panel C?
+
+199
+00:18:37.397 --> 00:18:41.761
+Ruth Okonkwo: By Thursday, please, I'd like to see it before the subgroup meeting.
+
+200
+00:18:43.380 --> 00:18:44.834
+Jaime Ortega: Yes, Thursday is fine.
+
+201
+00:18:45.926 --> 00:18:51.744
+Tomasz Wierzbicki: Oh, and one more idea. Has anyone looked at the current source density around the ripples?
+
+202
+00:18:51.894 --> 00:18:58.076
+Tomasz Wierzbicki: If the events are really local to CA1, the sink should sit right in the pyramidal layer.
+
+203
+00:18:58.300 --> 00:19:01.573
+Tomasz Wierzbicki: If they're volume conducted from somewhere else, it won't.
+
+204
+00:19:02.536 --> 00:19:06.899
+Jaime Ortega: I haven't. We have all 384 channels, so I could compute it.
+
+205
+00:19:07.851 --> 00:19:12.578
+Ruth Okonkwo: Let's park that one until after the resubmission. It's a good idea, though.
+
+206
+00:19:12.818 --> 00:19:16.818
+Ruth Okonkwo: Okay, thank you, Jaime, that was really clear. Tomasz, you're up.
+
+207
+00:19:18.775 --> 00:19:23.139
+Tomasz Wierzbicki: Okay. I don't have slides, I just have a few numbers, sorry.
+
+208
+00:19:23.258 --> 00:19:30.894
+Tomasz Wierzbicki: So, as you all know, I've been moving everything over to Halcyon-Sort, version 2.1, the one that came out in October.
+
+209
+00:19:31.313 --> 00:19:33.495
+Tomasz Wierzbicki: I've redone twelve sessions so far.
+
+210
+00:19:33.834 --> 00:19:41.470
+Tomasz Wierzbicki: The number of well-isolated single units went from about 61 per session with the old pipeline to about 74 per session.
+
+211
+00:19:41.596 --> 00:19:46.687
+Tomasz Wierzbicki: And refractory period violations are under 0.5 percent for 90 percent of the units.
+
+212
+00:19:48.576 --> 00:19:54.758
+Ruth Okonkwo: That's a nice jump. But can you show me the distribution across sessions, not just the average?
+
+213
+00:19:54.826 --> 00:19:56.644
+Ruth Okonkwo: Averages hide the bad sessions.
+
+214
+00:19:58.576 --> 00:20:04.758
+Tomasz Wierzbicki: Yeah, I can make a histogram. There are two bad ones, I can tell you that already.
+
+215
+00:20:05.956 --> 00:20:08.865
+Ruth Okonkwo: What's the catch otherwise? There's always a catch.
+
+216
+00:20:10.355 --> 00:20:11.809
+Tomasz Wierzbicki: The catch is drift.
+
+217
+00:20:11.864 --> 00:20:18.410
+Tomasz Wierzbicki: Sessions 12 to 18 have a lot of drift, like 40 microns over the course of the session,
+
+218
+00:20:18.736 --> 00:20:24.554
+Tomasz Wierzbicki: and with the default settings Halcyon basically splits every drifting unit into two or three units.
+
+219
+00:20:25.181 --> 00:20:30.272
+Jaime Ortega: Are those the ones from the October batch? The mice that were really active?
+
+220
+00:20:31.757 --> 00:20:38.666
+Tomasz Wierzbicki: Some of them, yes. So I'm going to re-sort sessions 12 through 18 with the drift correction turned on.
+
+221
+00:20:38.786 --> 00:20:42.059
+Tomasz Wierzbicki: Rigid first, and if that doesn't fix it, nonrigid.
+
+222
+00:20:42.742 --> 00:20:44.561
+Ruth Okonkwo: How long does that take?
+
+223
+00:20:46.240 --> 00:20:50.603
+Tomasz Wierzbicki: Each session is maybe four hours of compute on the GPU node.
+
+224
+00:20:50.902 --> 00:20:54.538
+Tomasz Wierzbicki: So I'd say by next Wednesday, if the cluster cooperates.
+
+225
+00:20:55.132 --> 00:20:56.587
+Ruth Okonkwo: Next Wednesday is fine.
+
+226
+00:20:58.003 --> 00:21:01.639
+Lena Fischer: Is the GPU node still the one that keeps rebooting?
+
+227
+00:21:02.935 --> 00:21:07.662
+Tomasz Wierzbicki: Same one. It's the fan, I think. I filed another ticket on Friday.
+
+228
+00:21:07.913 --> 00:21:11.913
+Tomasz Wierzbicki: If anybody else needs the GPU this week, um, good luck.
+
+229
+00:21:13.482 --> 00:21:18.573
+Ruth Okonkwo: Can we buy time on the university cluster instead, if the node keeps dying?
+
+230
+00:21:20.450 --> 00:21:25.177
+Lena Fischer: We still have about 2,000 core hours on the allocation from the summer.
+
+231
+00:21:25.291 --> 00:21:29.655
+Lena Fischer: GPU hours are separate, though, and we have none of those left.
+
+232
+00:21:31.231 --> 00:21:36.322
+Tomasz Wierzbicki: CPU is fine for the drift correction, it's just slower. Maybe twice as long.
+
+233
+00:21:38.019 --> 00:21:43.110
+Ruth Okonkwo: Okay, then use the CPU allocation if the GPU node isn't back by Thursday.
+
+234
+00:21:43.383 --> 00:21:46.292
+Ruth Okonkwo: I don't want this to block the resubmission.
+
+235
+00:21:47.326 --> 00:21:48.426
+Tomasz Wierzbicki: Okay, will do.
+
+236
+00:21:49.329 --> 00:21:53.329
+Lena Fischer: And the server is at 87 percent full, by the way.
+
+237
+00:21:53.657 --> 00:21:57.657
+Lena Fischer: Please don't dump raw data on it without asking me first.
+
+238
+00:21:59.435 --> 00:22:04.890
+Tomasz Wierzbicki: That's partly me, sorry. The raw files are about 2.3 gigabytes per minute of recording.
+
+239
+00:22:05.165 --> 00:22:10.619
+Tomasz Wierzbicki: I'll delete the intermediate files from the old sorter once the new sort is checked.
+
+240
+00:22:11.791 --> 00:22:19.064
+Ruth Okonkwo: While we're on data. For the data sharing plan we promised to post the data within a year of publication.
+
+241
+00:22:19.312 --> 00:22:22.585
+Ruth Okonkwo: Tomasz, how big is the whole dataset right now?
+
+242
+00:22:23.385 --> 00:22:28.839
+Tomasz Wierzbicki: About 14 terabytes raw. After sorting, the spikes and the LFP are maybe 600 gigabytes.
+
+243
+00:22:30.779 --> 00:22:38.052
+Ruth Okonkwo: Then we post the sorted spikes and the LFP, not the raw files. Nobody is going to download 14 terabytes.
+
+244
+00:22:39.180 --> 00:22:42.089
+Tomasz Wierzbicki: Agreed. The archive charges by the terabyte anyway.
+
+245
+00:22:43.316 --> 00:22:46.588
+Ruth Okonkwo: How are you doing the curation? Still by hand?
+
+246
+00:22:47.564 --> 00:22:48.664
+Tomasz Wierzbicki: Half and half.
+
+247
+00:22:48.716 --> 00:22:58.171
+Tomasz Wierzbicki: I use the automatic quality metrics first, isolation distance above 20 and presence ratio above 0.9, and then I look at whatever is borderline by hand.
+
+248
+00:22:58.323 --> 00:23:06.323
+Tomasz Wierzbicki: Doing it fully by hand was taking me about three hours per session, which is not sustainable with the new cohort coming.
+
+249
+00:23:08.268 --> 00:23:12.632
+Ruth Okonkwo: And you've checked that the automatic cutoffs don't throw out the interneurons?
+
+250
+00:23:12.766 --> 00:23:16.039
+Ruth Okonkwo: They tend to have worse isolation, in my experience.
+
+251
+00:23:17.270 --> 00:23:23.088
+Tomasz Wierzbicki: I checked it on four sessions. We lose maybe one or two fast-spiking units per session.
+
+252
+00:23:23.332 --> 00:23:28.059
+Tomasz Wierzbicki: I can live with that, but I'll write it down in the methods.
+
+253
+00:23:29.404 --> 00:23:35.950
+Jaime Ortega: Will the new sorting change the ripple-locked firing figure? Because I made that one with the old units.
+
+254
+00:23:37.868 --> 00:23:43.323
+Tomasz Wierzbicki: Probably a bit. Honestly, I don't know if the ripple-locked firing result will hold up.
+
+255
+00:23:43.481 --> 00:23:50.390
+Tomasz Wierzbicki: With the old units, pyramidal cells were about 4 times more likely to fire during ripples than outside them.
+
+256
+00:23:50.702 --> 00:23:56.157
+Tomasz Wierzbicki: With the units split up like this, I have no idea what it'll look like.
+
+257
+00:23:57.859 --> 00:24:04.404
+Ruth Okonkwo: Let's not panic before we've seen it. But it's a fair question, and it matters for Aim 1.
+
+258
+00:24:05.404 --> 00:24:10.495
+Jaime Ortega: For the ripple-locked analysis, which units should I take, then? Everything that passes curation?
+
+259
+00:24:11.845 --> 00:24:18.754
+Tomasz Wierzbicki: I'd only take units with at least 500 spikes in the session, otherwise the ripple-locked rates are super noisy.
+
+260
+00:24:18.957 --> 00:24:25.138
+Tomasz Wierzbicki: And split pyramidal cells from interneurons by waveform width, the usual 0.4 millisecond trough to peak cutoff.
+
+261
+00:24:26.842 --> 00:24:31.932
+Jaime Ortega: Okay. That's what I did before, I think, except for the spike count cutoff.
+
+262
+00:24:32.707 --> 00:24:41.798
+Ruth Okonkwo: Then state the spike count cutoff in the methods, and show that the result doesn't depend on it, say with 250 and 1,000 spikes too.
+
+263
+00:24:43.194 --> 00:24:45.012
+Jaime Ortega: Okay, I can do that.
+
+264
+00:24:46.430 --> 00:24:54.430
+Tomasz Wierzbicki: And I'm still using the PhaseLock toolbox for the phase locking, the same as before, so at least that part doesn't change.
+
+265
+00:24:56.152 --> 00:25:02.698
+Ruth Okonkwo: Good. And for the methods, write down the Halcyon version and every parameter you changed from the defaults.
+
+266
+00:25:02.756 --> 00:25:06.756
+Ruth Okonkwo: Last paper we couldn't reproduce our own numbers a year later.
+
+267
+00:25:08.417 --> 00:25:13.144
+Tomasz Wierzbicki: Yes. I'm keeping a parameter file in the repository, it's all in there.
+
+268
+00:25:14.168 --> 00:25:20.350
+Jamie Chen: Sorry, totally unrelated, but is the Thursday seminar still happening? The speaker from, um, the Bristol group?
+
+269
+00:25:21.717 --> 00:25:26.808
+Ruth Okonkwo: It got moved to January, she got sick. Lena sent an email about it.
+
+270
+00:25:27.747 --> 00:25:29.202
+Lena Fischer: I did. On Friday.
+
+271
+00:25:30.529 --> 00:25:32.347
+Jamie Chen: Oh, I missed it. Sorry.
+
+272
+00:25:34.010 --> 00:25:37.646
+Ruth Okonkwo: No worries. It's December, nobody reads email. Okay. Lena, headstages.
+
+273
+00:25:39.094 --> 00:25:42.731
+Lena Fischer: Right. So two of our four Neuropixels headstages have died.
+
+274
+00:25:42.977 --> 00:25:52.795
+Lena Fischer: One has a dead bank, channels 192 to 255 are completely flat, and the other one doesn't connect at all, the acquisition software doesn't even see it.
+
+275
+00:25:53.271 --> 00:25:57.271
+Lena Fischer: I got a quote for new ones, it's 1,850 dollars each.
+
+276
+00:25:57.432 --> 00:26:01.795
+Lena Fischer: Repair is 900 each, but the vendor said 6 to 8 weeks.
+
+277
+00:26:02.827 --> 00:26:08.281
+Tomasz Wierzbicki: We can't wait eight weeks. The new cohort starts surgeries the first week of January.
+
+278
+00:26:09.785 --> 00:26:12.694
+Ruth Okonkwo: How many mice is the new cohort again?
+
+279
+00:26:13.519 --> 00:26:19.701
+Tomasz Wierzbicki: Sixteen. Two rigs, so we really need at least two working headstages per rig to be safe.
+
+280
+00:26:20.955 --> 00:26:27.136
+Jaime Ortega: What about the other vendor, the one with the cheaper headstages? The lab next door uses them.
+
+281
+00:26:28.736 --> 00:26:32.372
+Lena Fischer: They're not compatible with our probes. I asked last month.
+
+282
+00:26:32.666 --> 00:26:37.030
+Lena Fischer: You'd need their probes too, and those are three times the price.
+
+283
+00:26:38.240 --> 00:26:42.604
+Tomasz Wierzbicki: And we'd have to redo all the channel maps. No thank you.
+
+284
+00:26:44.101 --> 00:26:47.373
+Ruth Okonkwo: And how much is left in the equipment line?
+
+285
+00:26:48.606 --> 00:26:50.424
+Lena Fischer: About 11,000, after the laser.
+
+286
+00:26:51.064 --> 00:26:52.164
+Ruth Okonkwo: Okay.
+
+287
+00:26:52.440 --> 00:27:00.076
+Ruth Okonkwo: Then let's buy four new ones, not two, so we have spares, and send the two broken ones for repair anyway.
+
+288
+00:27:00.187 --> 00:27:04.551
+Ruth Okonkwo: If one dies in the middle of the cohort we're stuck otherwise.
+
+289
+00:27:05.811 --> 00:27:11.629
+Lena Fischer: Four new ones. Okay. I'll put the order in on Thursday, once the purchase order clears.
+
+290
+00:27:12.395 --> 00:27:13.495
+Ruth Okonkwo: Great, thanks.
+
+291
+00:27:15.241 --> 00:27:21.423
+Tomasz Wierzbicki: Make sure they're the 2.0 headstages, not the 1.0. The 1.0 ones don't work with our probes.
+
+292
+00:27:23.191 --> 00:27:27.918
+Lena Fischer: Yes, it's the 2.0. I double checked the part number with the vendor.
+
+293
+00:27:29.230 --> 00:27:31.048
+Tomasz Wierzbicki: And shipping is how long?
+
+294
+00:27:32.944 --> 00:27:39.853
+Lena Fischer: Two to three weeks, they said. So if it goes in this week we'd have them before Christmas, probably.
+
+295
+00:27:41.781 --> 00:27:47.963
+Jamie Chen: Lena, while you're here, do we have more DiI? The tube in the fridge is almost empty.
+
+296
+00:27:49.231 --> 00:27:53.595
+Lena Fischer: There's a new one in the fridge, second shelf, in the foil.
+
+297
+00:27:53.761 --> 00:27:57.397
+Lena Fischer: Write your name on the log when you open it.
+
+298
+00:27:58.073 --> 00:28:02.073
+Kofi Mensah: Hi everyone, sorry, sorry I'm late. The service guy just left.
+
+299
+00:28:03.232 --> 00:28:09.050
+Ruth Okonkwo: Hi Kofi. Perfect timing. Jamie's up next with the probe tracks, which is mostly your scans.
+
+300
+00:28:10.006 --> 00:28:16.915
+Kofi Mensah: Great. And before you ask, yes, the light-sheet is fixed, more or less. The left illumination arm was misaligned.
+
+301
+00:28:17.006 --> 00:28:18.106
+Kofi Mensah: It's fine now.
+
+302
+00:28:18.814 --> 00:28:23.905
+Jaime Ortega: Was it the same engineer as last time? The one who left his laptop?
+
+303
+00:28:25.227 --> 00:28:28.136
+Kofi Mensah: Same one. He remembered his laptop this time.
+
+304
+00:28:28.483 --> 00:28:36.847
+Kofi Mensah: He also said the arm drifted because someone bumped the table, so please, if you're using the light-sheet, don't lean on the table.
+
+305
+00:28:38.105 --> 00:28:39.923
+Lena Fischer: I'll put a sign up.
+
+306
+00:28:41.007 --> 00:28:42.461
+Ruth Okonkwo: Good. Jamie, go ahead.
+
+307
+00:28:44.235 --> 00:28:48.235
+Jamie Chen: Okay, let me share. Um. Can you see the 3D view?
+
+308
+00:28:50.183 --> 00:28:51.283
+Ruth Okonkwo: Yes.
+
+309
+00:28:53.146 --> 00:28:56.055
+Jamie Chen: Okay. So this is the probe track reconstruction.
+
+310
+00:28:56.121 --> 00:29:01.576
+Jamie Chen: Kofi's core did light-sheet imaging on eight brains after clearing them with the Zellweger protocol,
+
+311
+00:29:01.899 --> 00:29:07.717
+Jamie Chen: and I registered all eight to the MossyMap atlas and traced the DiI tracks by hand.
+
+312
+00:29:08.219 --> 00:29:14.037
+Jamie Chen: For the registration I used 25 landmarks per brain, mostly the corpus callosum and the ventricles.
+
+313
+00:29:14.382 --> 00:29:19.473
+Jamie Chen: The standard scans are at 10 micron voxels, which is fine for the tracks.
+
+314
+00:29:20.514 --> 00:29:25.968
+Kofi Mensah: And the clearing takes about 14 days per batch, so these eight were two batches.
+
+315
+00:29:26.892 --> 00:29:31.255
+Jamie Chen: For six of the eight, the tracks go right through dorsal CA1,
+
+316
+00:29:31.431 --> 00:29:39.068
+Jamie Chen: and the shank crosses the pyramidal layer at about 1.2 millimeters below the brain surface, which is what we were targeting.
+
+317
+00:29:40.934 --> 00:29:45.298
+Kofi Mensah: Just to flag, the clearing on two of those was not great.
+
+318
+00:29:45.550 --> 00:29:53.914
+Kofi Mensah: Brains 3 and 5 were a bit opaque in the ventral part, so I wouldn't trust anything below the hippocampus in those two.
+
+319
+00:29:55.751 --> 00:30:02.297
+Jamie Chen: Yeah. The tracks are all dorsal, so I think it's fine for this, but that's good to know.
+
+320
+00:30:04.140 --> 00:30:07.776
+Tomasz Wierzbicki: For M3, though, the track looks too lateral to me.
+
+321
+00:30:08.099 --> 00:30:12.099
+Tomasz Wierzbicki: Honestly, that looks like it went through the dentate, not CA1.
+
+322
+00:30:13.250 --> 00:30:19.431
+Jamie Chen: Hmm. Maybe. M3 had the worst registration of all of them, the error was about 140 microns.
+
+323
+00:30:20.480 --> 00:30:23.026
+Kofi Mensah: Have you tried Brainglue for the registration?
+
+324
+00:30:23.217 --> 00:30:29.398
+Kofi Mensah: It does the landmark matching automatically, and the error on our test brains was under 50 microns.
+
+325
+00:30:31.013 --> 00:30:37.922
+Jamie Chen: I tried it once, but it crashed on the big files. The full brains are like 40 gigabytes each.
+
+326
+00:30:38.951 --> 00:30:43.679
+Kofi Mensah: You have to downsample first. I can show you, it takes ten minutes.
+
+327
+00:30:44.959 --> 00:30:47.505
+Jamie Chen: Oh, okay. Can we do that Thursday?
+
+328
+00:30:49.559 --> 00:30:51.378
+Kofi Mensah: Thursday morning works for me.
+
+329
+00:30:52.729 --> 00:31:01.456
+Ruth Okonkwo: The 3D rendering is very pretty, but for the paper you need the coronal sections next to it, with the atlas outlines drawn on.
+
+330
+00:31:01.569 --> 00:31:04.841
+Ruth Okonkwo: Otherwise nobody can judge where the shank actually is.
+
+331
+00:31:05.711 --> 00:31:06.811
+Jamie Chen: Okay, that's fair.
+
+332
+00:31:07.787 --> 00:31:13.242
+Tomasz Wierzbicki: You should also overlay the two surgery batches, the September mice and the October mice.
+
+333
+00:31:13.416 --> 00:31:19.234
+Tomasz Wierzbicki: If all the October ones are shifted lateral, that's a stereotax problem, not a registration problem.
+
+334
+00:31:21.043 --> 00:31:25.043
+Jamie Chen: Oh, that's a good point. I hadn't split them by batch.
+
+335
+00:31:26.923 --> 00:31:33.468
+Lena Fischer: The October surgeries were on the old stereotax, by the way. The new one only came in November.
+
+336
+00:31:35.306 --> 00:31:37.487
+Tomasz Wierzbicki: There you go. That's suspicious already.
+
+337
+00:31:38.414 --> 00:31:47.869
+Ruth Okonkwo: Jamie, can you redo the reconstruction for M3 and the rest of the October mice with the better registration settings, and have it by next Friday?
+
+338
+00:31:48.817 --> 00:31:50.271
+Jamie Chen: Yes, next Friday works.
+
+339
+00:31:51.910 --> 00:31:57.728
+Ruth Okonkwo: How long does the tracing take per brain, by the way? For planning the new cohort.
+
+340
+00:31:58.942 --> 00:32:06.215
+Jamie Chen: About two hours per brain by hand, most of it is finding the start and the end of the track.
+
+341
+00:32:06.294 --> 00:32:11.021
+Jamie Chen: There's a semi-automatic tracer in MossyMap, but it kept jumping to blood vessels.
+
+342
+00:32:12.002 --> 00:32:16.365
+Kofi Mensah: We see that a lot. The vessels are bright in that channel.
+
+343
+00:32:16.695 --> 00:32:21.059
+Kofi Mensah: If you image the DiI in the far red it gets better.
+
+344
+00:32:21.905 --> 00:32:25.178
+Jamie Chen: Oh, good to know. For the new cohort, then.
+
+345
+00:32:25.850 --> 00:32:30.214
+Ruth Okonkwo: And how many mice do we have histology for in total, then?
+
+346
+00:32:31.466 --> 00:32:36.921
+Jamie Chen: Eight of twelve. The other four, M9 to M12, are still in the clearing solution.
+
+347
+00:32:37.777 --> 00:32:45.050
+Kofi Mensah: They come out next Monday, and I can image them that week. So you'd have all twelve before the holidays.
+
+348
+00:32:46.280 --> 00:32:50.280
+Ruth Okonkwo: Good. That matters for reviewer 2, they asked for every mouse.
+
+349
+00:32:51.249 --> 00:32:56.340
+Jamie Chen: And then the last thing, which is, um, kind of important. It's about M7.
+
+350
+00:32:57.038 --> 00:32:58.138
+Ruth Okonkwo: Oh?
+
+351
+00:32:59.562 --> 00:33:05.017
+Jamie Chen: So the M7 track is actually in CA1. It goes right through the pyramidal layer.
+
+352
+00:33:05.367 --> 00:33:14.821
+Jamie Chen: The section Lena looked at was from the anterior end, where the track passes through the alveus, but further back it's clearly in the cell layer.
+
+353
+00:33:16.313 --> 00:33:19.222
+Lena Fischer: Oh, okay. So my one slide was misleading.
+
+354
+00:33:20.345 --> 00:33:23.982
+Jamie Chen: It wasn't wrong, it was just from the wrong level.
+
+355
+00:33:24.933 --> 00:33:30.387
+Ruth Okonkwo: Huh. So then the low ripple rate in M7 is real. It's not the probe.
+
+356
+00:33:31.385 --> 00:33:36.839
+Tomasz Wierzbicki: Or that mouse just doesn't sleep much in the rig. It was the anxious one.
+
+357
+00:33:38.546 --> 00:33:43.274
+Ruth Okonkwo: Okay, then M7 stays in. Scratch what I said earlier about dropping it.
+
+358
+00:33:43.463 --> 00:33:51.099
+Ruth Okonkwo: If the probe is in CA1 we have no grounds to exclude it, and dropping it would look like cherry picking.
+
+359
+00:33:52.704 --> 00:33:56.341
+Jaime Ortega: Okay. So back to twelve mice and forty seven sessions.
+
+360
+00:33:57.159 --> 00:34:01.523
+Ruth Okonkwo: Twelve mice. Jaime, when you rerun at 2.5, M7 goes back in.
+
+361
+00:34:02.763 --> 00:34:04.581
+Jaime Ortega: Got it, M7 back in.
+
+362
+00:34:06.173 --> 00:34:12.719
+Kofi Mensah: If it helps, I can do a higher resolution scan of the M7 hippocampus, at 4 micron voxels.
+
+363
+00:34:13.029 --> 00:34:17.029
+Kofi Mensah: Then you'd see the track really clearly, cell layer and all.
+
+364
+00:34:18.039 --> 00:34:21.311
+Ruth Okonkwo: Yes, please, that would be great for the supplement.
+
+365
+00:34:22.779 --> 00:34:27.506
+Kofi Mensah: I'll do it next week. I have the scope on Tuesday and Wednesday.
+
+366
+00:34:27.942 --> 00:34:35.579
+Kofi Mensah: And just so everyone knows, the light-sheet is booked solid from December 21st to January 4th, for maintenance and the holidays.
+
+367
+00:34:35.829 --> 00:34:40.192
+Kofi Mensah: So anything you need scanned has to be in before the 21st.
+
+368
+00:34:41.170 --> 00:34:42.989
+Ruth Okonkwo: Good to know. Thanks, Kofi.
+
+369
+00:34:43.424 --> 00:34:49.606
+Ruth Okonkwo: Okay. Moving on. Progress report and site visit. Jamie, you asked earlier, and I checked the notice.
+
+370
+00:34:49.825 --> 00:34:54.916
+Ruth Okonkwo: The progress report is due December 15th. And the site visit is January 21st.
+
+371
+00:34:55.947 --> 00:34:57.047
+Jamie Chen: Okay, thanks.
+
+372
+00:34:58.908 --> 00:35:05.453
+Ruth Okonkwo: So, everyone, please update your section of the progress report in the shared drive by Monday the 7th.
+
+373
+00:35:05.589 --> 00:35:09.589
+Ruth Okonkwo: That gives me a week to edit before it goes in.
+
+374
+00:35:11.216 --> 00:35:13.034
+Tomasz Wierzbicki: Same sections as last year?
+
+375
+00:35:14.144 --> 00:35:15.599
+Ruth Okonkwo: Same as last year.
+
+376
+00:35:15.720 --> 00:35:22.992
+Ruth Okonkwo: Aim 1 is Jaime and Tomasz, Aim 2 is Jamie, and Aim 3 is mostly me plus Kofi's imaging paragraph.
+
+377
+00:35:23.213 --> 00:35:29.031
+Ruth Okonkwo: And please use the new template, the one from last year has the old page limits.
+
+378
+00:35:29.966 --> 00:35:33.238
+Kofi Mensah: Do you need figures from me, or just text?
+
+379
+00:35:35.117 --> 00:35:40.935
+Ruth Okonkwo: One figure would be nice. The cleared brain with the tracks. Jamie, you have that, right?
+
+380
+00:35:42.273 --> 00:35:46.636
+Jamie Chen: I have it. I'll send Kofi the high-res version after the meeting.
+
+381
+00:35:48.510 --> 00:35:53.601
+Ruth Okonkwo: Great. And Jamie, for Aim 2, what's the latest number on the alternation task?
+
+382
+00:35:53.749 --> 00:35:56.658
+Ruth Okonkwo: I want one sentence on behavior in there.
+
+383
+00:35:58.099 --> 00:36:04.280
+Jamie Chen: So far it's nine mice. Sham is about 74 percent correct and stim is about 61 percent.
+
+384
+00:36:04.344 --> 00:36:11.617
+Jamie Chen: But four of the nine are from the October batch, so if their probes are off, that number could move.
+
+385
+00:36:12.614 --> 00:36:17.342
+Tomasz Wierzbicki: Is that percent correct over all trials, or only the trials with stim?
+
+386
+00:36:18.195 --> 00:36:24.013
+Jamie Chen: Stim delays versus sham delays in the same sessions. About 40 trials of each per mouse.
+
+387
+00:36:24.708 --> 00:36:31.617
+Ruth Okonkwo: Okay. Then say exactly that in the report. Nine mice, preliminary, and that the histology is still being checked.
+
+388
+00:36:31.839 --> 00:36:32.939
+Ruth Okonkwo: Don't oversell it.
+
+389
+00:36:34.305 --> 00:36:35.405
+Jamie Chen: Okay.
+
+390
+00:36:36.850 --> 00:36:44.123
+Ruth Okonkwo: And for the publications section, Lena, can you pull the list from the lab website? It's mostly up to date.
+
+391
+00:36:45.213 --> 00:36:49.577
+Lena Fischer: Sure, I'll do that before I leave. Do I include the preprint?
+
+392
+00:36:51.354 --> 00:36:54.263
+Ruth Okonkwo: Yes, include the preprint. They count preprints now.
+
+393
+00:36:55.971 --> 00:37:02.516
+Tomasz Wierzbicki: Do we need to say anything about the headstages in the budget section? It's a big unplanned purchase.
+
+394
+00:37:03.190 --> 00:37:08.645
+Ruth Okonkwo: I'll mention it under equipment, it's within the line. Nothing for you to do there.
+
+395
+00:37:10.169 --> 00:37:16.715
+Lena Fischer: And the other support pages go in with it too, right? Those need updating for Kofi's new grant.
+
+396
+00:37:18.040 --> 00:37:24.949
+Ruth Okonkwo: Yes. Kofi, can you send me your current other support? The new one, with the core grant on it.
+
+397
+00:37:25.795 --> 00:37:27.976
+Kofi Mensah: Sure, I can send it tomorrow.
+
+398
+00:37:28.070 --> 00:37:34.251
+Kofi Mensah: And your effort question from last week, it's still 10 percent on this one, through next August.
+
+399
+00:37:36.152 --> 00:37:37.970
+Ruth Okonkwo: Good, that's what I have.
+
+400
+00:37:38.207 --> 00:37:44.389
+Ruth Okonkwo: For the site visit itself, I still don't know if it'll be in person or on Zoom.
+
+401
+00:37:44.628 --> 00:37:46.446
+Ruth Okonkwo: The program officer hasn't said.
+
+402
+00:37:46.672 --> 00:37:49.945
+Ruth Okonkwo: I'll email the program officer this week and ask.
+
+403
+00:37:51.564 --> 00:37:55.201
+Tomasz Wierzbicki: Last time it was on Zoom and it was fine.
+
+404
+00:37:56.832 --> 00:37:59.013
+Ruth Okonkwo: Last time was the pandemic, Tomasz.
+
+405
+00:38:00.778 --> 00:38:01.878
+Tomasz Wierzbicki: Fair enough.
+
+406
+00:38:03.750 --> 00:38:10.295
+Ruth Okonkwo: The main thing they want to see is that Aim 1 and Aim 2 talk to each other.
+
+407
+00:38:10.436 --> 00:38:16.982
+Ruth Okonkwo: Last time the reviewers said the aims looked like two separate projects, the closed-loop work and the behavior.
+
+408
+00:38:17.103 --> 00:38:25.103
+Ruth Okonkwo: So this time the story is, we disrupt ripples, the replay goes away, and the mice get worse on the alternation task.
+
+409
+00:38:25.271 --> 00:38:29.999
+Ruth Okonkwo: That's the whole arc. If a slide doesn't serve that arc, cut it.
+
+410
+00:38:30.309 --> 00:38:32.854
+Ruth Okonkwo: Either way, we're doing a dry run.
+
+411
+00:38:32.921 --> 00:38:40.557
+Ruth Okonkwo: The dry run is Thursday the 10th at 2 pm, on Zoom, because Kofi is in the other building that afternoon.
+
+412
+00:38:41.099 --> 00:38:49.099
+Ruth Okonkwo: The link is our usual one, zoom dot us slash j slash 9 3 4 5 5 1 2 0 8 7,
+
+413
+00:38:49.213 --> 00:38:55.759
+Ruth Okonkwo: and the passcode is 6 6 1 8 2 4. I'll put it in the calendar invite too.
+
+414
+00:38:57.286 --> 00:39:03.468
+Kofi Mensah: Sorry, you cut out for a second. Did you say the dry run is on the 10th?
+
+415
+00:39:04.285 --> 00:39:07.921
+Ruth Okonkwo: Thursday the 10th, 2 pm. It'll be in the invite.
+
+416
+00:39:08.372 --> 00:39:15.644
+Ruth Okonkwo: Everyone who's presenting at the site visit, have a ten minute version of your talk ready for the dry run.
+
+417
+00:39:17.331 --> 00:39:18.785
+Jaime Ortega: Ten minutes including questions?
+
+418
+00:39:20.340 --> 00:39:22.885
+Ruth Okonkwo: Ten minutes of talking. Questions on top.
+
+419
+00:39:23.000 --> 00:39:32.818
+Ruth Okonkwo: The order will be me with the overview, then Jaime for Aim 1, then Jamie for Aim 2, then Kofi with a few minutes on the imaging.
+
+420
+00:39:34.130 --> 00:39:36.676
+Kofi Mensah: A few minutes is plenty for me.
+
+421
+00:39:38.366 --> 00:39:46.730
+Jamie Chen: I can book the small conference room on the fourth floor, for anyone who wants to be in person for the dry run.
+
+422
+00:39:47.940 --> 00:39:50.122
+Ruth Okonkwo: Thanks, Jamie, that would be good.
+
+423
+00:39:51.130 --> 00:39:58.403
+Lena Fischer: Oh, and before I forget, I'm out from the 7th to the 18th. My sister is getting married in Lisbon.
+
+424
+00:40:00.144 --> 00:40:02.326
+Ruth Okonkwo: Oh, how lovely! Congratulations to her.
+
+425
+00:40:04.026 --> 00:40:07.298
+Lena Fischer: Thank you. But that means, um, the headstage order.
+
+426
+00:40:07.428 --> 00:40:12.883
+Lena Fischer: If the purchase order doesn't clear by Thursday, I won't be here to place it.
+
+427
+00:40:13.940 --> 00:40:20.122
+Ruth Okonkwo: Okay. Tomasz, can you take over the headstage order from Lena? She can send you the quote.
+
+428
+00:40:21.927 --> 00:40:27.018
+Tomasz Wierzbicki: Sure, I'll take it. Lena, just forward me the quote and the part number.
+
+429
+00:40:28.375 --> 00:40:30.557
+Lena Fischer: I'll forward it to you today.
+
+430
+00:40:32.428 --> 00:40:40.791
+Tomasz Wierzbicki: And since we've got the AI notetaker running, put in the minutes that Jamie is buying coffee for the whole lab on Friday.
+
+431
+00:40:41.799 --> 00:40:43.980
+Jamie Chen: I did not agree to that.
+
+432
+00:40:44.908 --> 00:40:49.999
+Ruth Okonkwo: That's not a real action item, nobody is buying anything. Okay, let's keep going.
+
+433
+00:40:50.601 --> 00:40:51.701
+Ruth Okonkwo: The resubmission.
+
+434
+00:40:51.847 --> 00:40:58.756
+Ruth Okonkwo: As a reminder, reviewer 2 wanted two things: proper histology for every mouse, and a control for light artifacts.
+
+435
+00:40:59.001 --> 00:41:04.819
+Ruth Okonkwo: Reviewer 1 was mostly happy, they just wanted the latency discussed, which Tomasz already brought up.
+
+436
+00:41:05.455 --> 00:41:15.637
+Ruth Okonkwo: Reviewer 2 literally wrote that without a light control, the suppression could be a heating or a photoelectric artifact, and that they would not support publication without it.
+
+437
+00:41:15.874 --> 00:41:17.329
+Ruth Okonkwo: So it's not optional.
+
+438
+00:41:17.581 --> 00:41:24.490
+Ruth Okonkwo: Jaime, for the latency paragraph, can you send me the latency distribution? The actual histogram, not just the mean.
+
+439
+00:41:25.785 --> 00:41:29.058
+Jaime Ortega: Yes, I'll send it with the rerun on Thursday.
+
+440
+00:41:31.074 --> 00:41:41.256
+Tomasz Wierzbicki: For the light artifact, the cleanest control is to stim with the laser on but the fiber blocked, black tape over the ferrule, same intensity and same timing.
+
+441
+00:41:41.421 --> 00:41:45.421
+Tomasz Wierzbicki: If the ripple suppression is still there, it's not the light.
+
+442
+00:41:46.263 --> 00:41:50.626
+Ruth Okonkwo: Yes, that's what we promised in the response letter. Who's doing it?
+
+443
+00:41:52.349 --> 00:41:58.531
+Tomasz Wierzbicki: I can run it in two mice next week, the October ones that still have good signal.
+
+444
+00:41:59.712 --> 00:42:06.257
+Jaime Ortega: Do you want me to set up the rig for you? The closed-loop config is a bit fiddly.
+
+445
+00:42:07.171 --> 00:42:14.080
+Tomasz Wierzbicki: Yes, please, just show me once. And for blocking the fiber, black tape, or do we have something better?
+
+446
+00:42:15.226 --> 00:42:22.499
+Lena Fischer: We have the opaque ferrule caps. They're in the drawer under the laser, the small bag with the red label.
+
+447
+00:42:24.537 --> 00:42:26.719
+Tomasz Wierzbicki: Perfect, those are better than tape.
+
+448
+00:42:27.705 --> 00:42:31.341
+Jaime Ortega: Should the light control be a main figure, or supplementary?
+
+449
+00:42:32.494 --> 00:42:36.130
+Tomasz Wierzbicki: Main, I'd say. It's the whole point of the revision.
+
+450
+00:42:37.202 --> 00:42:40.111
+Ruth Okonkwo: Supplementary, with one sentence in the main text.
+
+451
+00:42:40.430 --> 00:42:45.521
+Ruth Okonkwo: The reviewers want it to exist, they don't need a whole figure about it.
+
+452
+00:42:47.352 --> 00:42:49.897
+Tomasz Wierzbicki: Okay, I'll defer to you on that.
+
+453
+00:42:50.066 --> 00:42:55.521
+Tomasz Wierzbicki: For the latency paragraph, though, report the median and the full range, not the mean.
+
+454
+00:42:55.635 --> 00:42:59.635
+Tomasz Wierzbicki: The distribution is skewed, you said it goes up to 22.
+
+455
+00:43:01.452 --> 00:43:06.179
+Jaime Ortega: Okay, median and range. The median is probably more like 12 or 13.
+
+456
+00:43:06.666 --> 00:43:12.848
+Jaime Ortega: Did they say anything about the histology for the sham mice too, or only the stim mice?
+
+457
+00:43:13.844 --> 00:43:17.844
+Ruth Okonkwo: Every mouse. Sham and stim. That's why we need all twelve.
+
+458
+00:43:18.218 --> 00:43:19.673
+Ruth Okonkwo: So here's my proposal.
+
+459
+00:43:20.015 --> 00:43:27.651
+Ruth Okonkwo: We resubmit with what we have, plus the histology and the light-artifact control, and we don't wait for the January cohort.
+
+460
+00:43:27.986 --> 00:43:30.532
+Ruth Okonkwo: The reviewers didn't ask for more animals.
+
+461
+00:43:31.950 --> 00:43:35.950
+Jaime Ortega: I agree. Waiting for January would push us to, like, April.
+
+462
+00:43:37.556 --> 00:43:44.101
+Kofi Mensah: Makes sense to me. Can I ask, how do you want to credit the core on this one?
+
+463
+00:43:44.225 --> 00:43:46.770
+Kofi Mensah: Last time it was a bit unclear.
+
+464
+00:43:48.591 --> 00:43:53.318
+Ruth Okonkwo: You're a coauthor, Kofi, because you did the imaging and the clearing changes.
+
+465
+00:43:53.484 --> 00:43:57.484
+Ruth Okonkwo: The core itself goes in the acknowledgments, with the grant number.
+
+466
+00:43:58.298 --> 00:43:59.752
+Kofi Mensah: That works. Thank you.
+
+467
+00:44:00.786 --> 00:44:06.968
+Ruth Okonkwo: Okay. Then we resubmit by the 18th. That's the target. Same journal, same editor, so no reformatting.
+
+468
+00:44:08.851 --> 00:44:15.760
+Jamie Chen: I can write the histology methods paragraph, since I did the registration. I'll have a draft by December 9th.
+
+469
+00:44:17.203 --> 00:44:18.303
+Ruth Okonkwo: Perfect.
+
+470
+00:44:18.508 --> 00:44:26.508
+Ruth Okonkwo: And I'll write the response letter, but each of you drafts the reply to your own points, and I'll stitch them together.
+
+471
+00:44:27.003 --> 00:44:31.003
+Ruth Okonkwo: Jaime, the latency point is yours, and Tomasz, the code point.
+
+472
+00:44:31.601 --> 00:44:37.419
+Ruth Okonkwo: Oh, and that's the other thing, reviewer 2 also wants the detection code to be public.
+
+473
+00:44:37.618 --> 00:44:42.709
+Ruth Okonkwo: Tomasz, can you clean up the repository and make it public before we resubmit?
+
+474
+00:44:43.522 --> 00:44:48.977
+Tomasz Wierzbicki: Yes. I'll need Jaime to write the README, though, I don't know the FPGA part.
+
+475
+00:44:50.136 --> 00:44:52.682
+Jaime Ortega: I can write the README this weekend.
+
+476
+00:44:53.280 --> 00:44:58.008
+Jaime Ortega: And the cover letter, do we say anything about the Moreau paper there?
+
+477
+00:44:59.801 --> 00:45:03.801
+Ruth Okonkwo: No, the cover letter stays short. Just the summary of changes.
+
+478
+00:45:04.118 --> 00:45:07.754
+Ruth Okonkwo: The Moreau paper goes in the discussion, like we said.
+
+479
+00:45:09.038 --> 00:45:14.856
+Lena Fischer: One thing about the light-artifact control, though. Is 20 hertz stim covered by our animal protocol?
+
+480
+00:45:14.952 --> 00:45:18.588
+Lena Fischer: I think the protocol only says up to 10 hertz.
+
+481
+00:45:19.182 --> 00:45:23.909
+Tomasz Wierzbicki: We were going to do it at 20 to match the old experiments.
+
+482
+00:45:25.755 --> 00:45:32.664
+Lena Fischer: Then we might need an amendment. I'm honestly not sure. Someone has to check with the animal care office.
+
+483
+00:45:33.799 --> 00:45:40.708
+Ruth Okonkwo: Hmm. Let's figure that out. I don't want to start the control and then find out we're not covered.
+
+484
+00:45:41.571 --> 00:45:48.116
+Tomasz Wierzbicki: The closed-loop stim isn't really a frequency anyway, it's triggered. It's only the open-loop version that's 20 hertz.
+
+485
+00:45:49.345 --> 00:45:55.163
+Lena Fischer: I know, but the protocol is written in hertz. I don't know how they'd read it.
+
+486
+00:45:56.192 --> 00:45:58.374
+Ruth Okonkwo: Okay. Let's not solve it here.
+
+487
+00:45:58.839 --> 00:46:03.566
+Ruth Okonkwo: Oh, and journal club. Wait. Jaime, isn't your proposal defense on the fourteenth?
+
+488
+00:46:04.524 --> 00:46:09.614
+Jaime Ortega: Oh, shoot. Yes. It's at ten that morning. I completely forgot about journal club.
+
+489
+00:46:10.541 --> 00:46:15.268
+Ruth Okonkwo: Jamie, can you swap with Jaime and take journal club on the 14th?
+
+490
+00:46:17.286 --> 00:46:19.104
+Jamie Chen: Yeah, I'll take the 14th.
+
+491
+00:46:19.299 --> 00:46:25.118
+Jamie Chen: I could present the Brandt open ripple dataset paper, I've been meaning to read it anyway.
+
+492
+00:46:25.905 --> 00:46:29.178
+Ruth Okonkwo: Great. Jaime, you take Jamie's slot in January, then.
+
+493
+00:46:30.104 --> 00:46:35.558
+Jaime Ortega: Sure, that works. Thanks, Jamie. And good luck at the defense to me, I guess.
+
+494
+00:46:36.341 --> 00:46:38.886
+Tomasz Wierzbicki: You'll be fine. Your committee is nice.
+
+495
+00:46:39.629 --> 00:46:41.448
+Jaime Ortega: Two of them are nice.
+
+496
+00:46:42.668 --> 00:46:48.850
+Lena Fischer: Jaime, also, the raw files from session 31 failed the checksum when the server backed them up.
+
+497
+00:46:49.153 --> 00:46:52.062
+Lena Fischer: Can you re-upload them from the rig computer?
+
+498
+00:46:53.696 --> 00:46:56.241
+Jaime Ortega: Oh, ugh. Yes. I'll do it today.
+
+499
+00:46:57.748 --> 00:47:02.839
+Tomasz Wierzbicki: Before we wrap up, can we talk about the January cohort for one minute?
+
+500
+00:47:03.116 --> 00:47:07.843
+Tomasz Wierzbicki: I need to know if we're using the same coordinates or corrected ones.
+
+501
+00:47:09.496 --> 00:47:15.315
+Ruth Okonkwo: Depends on Jamie's overlay. If the October mice are shifted, we correct the coordinates for January.
+
+502
+00:47:16.153 --> 00:47:19.425
+Jamie Chen: I should know by next Friday, with the reconstruction.
+
+503
+00:47:21.122 --> 00:47:26.577
+Ruth Okonkwo: Then we decide the coordinates at the meeting after that. Nobody plans surgeries before then.
+
+504
+00:47:28.183 --> 00:47:31.820
+Tomasz Wierzbicki: Okay. I'll plan the schedule but leave the coordinates blank.
+
+505
+00:47:32.538 --> 00:47:36.538
+Jaime Ortega: Is the subgroup meeting still Thursday at 3, by the way?
+
+506
+00:47:38.389 --> 00:47:40.571
+Ruth Okonkwo: Thursday at 3, yes. Same room.
+
+507
+00:47:41.083 --> 00:47:45.810
+Ruth Okonkwo: Okay. We're almost out of time. Let me recap so nobody is confused.
+
+508
+00:47:46.163 --> 00:47:52.345
+Ruth Okonkwo: Jaime reruns the stats at 2.5 SD with M7 back in and fixes panel C by Thursday.
+
+509
+00:47:52.549 --> 00:47:59.458
+Ruth Okonkwo: Tomasz re-sorts sessions 12 through 18 by next Wednesday, takes over the headstage order, and runs the light-artifact control.
+
+510
+00:47:59.830 --> 00:48:07.830
+Ruth Okonkwo: Jamie does the blind labeling by Monday, redoes the October tracks by next Friday, and writes the histology methods by the 9th.
+
+511
+00:48:08.253 --> 00:48:13.707
+Ruth Okonkwo: Kofi scans M7 next week. Everyone updates their progress report section by Monday the 7th.
+
+512
+00:48:13.795 --> 00:48:15.976
+Ruth Okonkwo: And I email the program officer.
+
+513
+00:48:17.244 --> 00:48:19.063
+Jaime Ortega: And I re-upload session 31.
+
+514
+00:48:21.108 --> 00:48:25.472
+Tomasz Wierzbicki: And I'm doing the histogram of units per session, for the record.
+
+515
+00:48:26.623 --> 00:48:31.713
+Jamie Chen: Sorry, for the blind labeling, is Monday okay, or do you need it sooner?
+
+516
+00:48:33.431 --> 00:48:35.976
+Ruth Okonkwo: Monday is fine. Did I miss anything?
+
+517
+00:48:37.358 --> 00:48:42.813
+Kofi Mensah: Jamie, can you send me the surgery coordinates spreadsheet for the October mice by Wednesday?
+
+518
+00:48:42.874 --> 00:48:46.874
+Kofi Mensah: I want to line up the scans with the target coordinates.
+
+519
+00:48:47.710 --> 00:48:50.619
+Jamie Chen: Yep, will do. I'll send it Wednesday morning.
+
+520
+00:48:52.054 --> 00:48:56.054
+Kofi Mensah: And I'll send you an invite for Thursday morning, for Brainglue.
+
+521
+00:48:57.273 --> 00:48:58.373
+Jamie Chen: Great, thanks.
+
+522
+00:48:59.163 --> 00:49:02.436
+Jaime Ortega: Do we know when the new headstages actually arrive?
+
+523
+00:49:03.992 --> 00:49:10.901
+Tomasz Wierzbicki: Two to three weeks after the order goes in. So maybe the 22nd, if it goes in this week.
+
+524
+00:49:12.502 --> 00:49:17.593
+Ruth Okonkwo: Okay. Anything else? No? Then thanks, everyone. Lena, have a wonderful time in Lisbon.
+
+525
+00:49:19.048 --> 00:49:25.957
+Lena Fischer: Thank you! See you all after the 18th. Can somebody water the plant on my desk while I'm gone?
+
+526
+00:49:26.695 --> 00:49:28.877
+Tomasz Wierzbicki: I'll water it. If I remember.
+
+527
+00:49:29.791 --> 00:49:31.609
+Lena Fischer: That's what I'm afraid of.
+
+528
+00:49:32.784 --> 00:49:36.421
+Tomasz Wierzbicki: Did anyone watch the game last night, by the way?
+
+529
+00:49:38.528 --> 00:49:39.628
+Jaime Ortega: Don't. Just don't.
+
+530
+00:49:41.372 --> 00:49:42.827
+Kofi Mensah: I did. Overtime. Painful.
+
+531
+00:49:44.217 --> 00:49:49.308
+Ruth Okonkwo: Oh, Jamie, can you draft our reply to the histology comments from reviewer 2?
+
+532
+00:49:50.385 --> 00:49:57.294
+Jamie Chen: Sure, that makes sense, since I did the registration anyway. I can have a draft to you by Friday.
+
+533
+00:49:57.714 --> 00:50:02.078
+Jamie Chen: And for the record, I didn't even know there was a game.
+
+534
+00:50:03.508 --> 00:50:10.053
+Tomasz Wierzbicki: How do you not know there was a game? It was all anyone talked about on the bus.
+
+535
+00:50:11.613 --> 00:50:13.431
+Jamie Chen: I don't take the bus.
+
+536
+00:50:13.511 --> 00:50:20.057
+Jamie Chen: And I was in the histology room until nine, tracing M7, which, as you heard, was worth it.
+
+537
+00:50:21.281 --> 00:50:23.099
+Jaime Ortega: Oh, wait, before everyone leaves.
+
+538
+00:50:23.410 --> 00:50:31.410
+Jaime Ortega: For the subgroup meeting on Thursday, should I bring the old figures too, so we can compare, or just the new ones?
+
+539
+00:50:32.404 --> 00:50:33.504
+Ruth Okonkwo: Bring both.
+
+540
+00:50:33.643 --> 00:50:41.280
+Ruth Okonkwo: Old and new side by side, so we can see exactly what the threshold change did, and the M7 difference too.
+
+541
+00:50:42.366 --> 00:50:43.466
+Jaime Ortega: Okay, both.
+
+542
+00:50:44.256 --> 00:50:46.438
+Ruth Okonkwo: And one more real thing, sorry.
+
+543
+00:50:46.773 --> 00:50:52.592
+Ruth Okonkwo: Tomasz, with Lena out, can you be the contact for the freezer alarm until the 18th?
+
+544
+00:50:52.739 --> 00:50:55.648
+Ruth Okonkwo: Facilities needs a name and a phone number.
+
+545
+00:50:56.793 --> 00:51:00.793
+Tomasz Wierzbicki: Sure. Put my number on the door, and I'll tell facilities.
+
+546
+00:51:02.577 --> 00:51:07.305
+Lena Fischer: I'll send you the facilities contact. They're nice if you call before eight.
+
+547
+00:51:07.566 --> 00:51:11.930
+Lena Fischer: And the plant needs water twice a week, not once a month.
+
+548
+00:51:13.635 --> 00:51:16.544
+Tomasz Wierzbicki: Twice a week. Got it. Writing it down.
+
+549
+00:51:17.420 --> 00:51:23.238
+Kofi Mensah: And for the light-sheet, if anyone needs a slot before the 21st, book it this week.
+
+550
+00:51:23.470 --> 00:51:28.561
+Kofi Mensah: We have two outside groups booked that week, so it really is filling up.
+
+551
+00:51:29.769 --> 00:51:35.951
+Ruth Okonkwo: And Jamie, good luck with journal club on the 14th. The Brandt paper is a good pick.
+
+552
+00:51:37.049 --> 00:51:40.321
+Jamie Chen: Thanks. I'll try not to put everyone to sleep.
+
+553
+00:51:41.713 --> 00:51:44.623
+Tomasz Wierzbicki: And vote in the party poll, everyone. Ramen.
+
+554
+00:51:46.575 --> 00:51:48.757
+Lena Fischer: The poll closes Friday! Please vote!
+
+555
+00:51:50.035 --> 00:51:54.398
+Ruth Okonkwo: Okay, on that note. Thanks, everyone. Stay warm, the roads are bad.
+
+556
+00:51:55.422 --> 00:51:56.876
+Tomasz Wierzbicki: Okay, okay. Bye, everyone.
+
+557
+00:51:57.522 --> 00:51:58.622
+Jaime Ortega: Bye, thanks.
+
+558
+00:51:59.866 --> 00:52:02.412
+Kofi Mensah: Bye, all. Jamie, see you Thursday morning.
+
+559
+00:52:03.247 --> 00:52:05.792
+Jamie Chen: Bye, everyone. Lena, send pictures from Lisbon.

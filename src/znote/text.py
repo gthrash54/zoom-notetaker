@@ -34,6 +34,12 @@ _WRAPPED_ZOOM = re.compile(
 )
 # A Zoom link written without "https://", such as zoom.us/my/someone.
 _BARE_ZOOM = re.compile(rf"(?i)(?<![\w@/.]){_ZOOM_HOSTS}/(?:j|w|s|wc|my)/{_URL_TAIL}")
+# A Zoom address read out loud: "zoom dot us slash j slash 9 3 4 5 5 1 2 0 8 7".
+_DIGIT_WORD = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
+_SPOKEN_ZOOM = re.compile(
+    rf"(?i)\b(?:[a-z0-9-]+\s+dot\s+)?zoom\s+dot\s+(?:us|com)(?:\s+slash\s+(?:(?:j|w|s|wc)\s+slash\s+"
+    rf"(?:\d[\d\s,-]{{6,30}}\d|(?:{_DIGIT_WORD}[\s,-]+){{7,13}}{_DIGIT_WORD})|my\s+slash\s+[\w.-]+))?"
+)
 OTHER_JOIN = re.compile(
     rf"(?:https?://|(?<![\w@/.]))(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
     rf"(?:[a-z0-9-]+\.)*webex\.com)/{_URL_TAIL}",
@@ -383,7 +389,7 @@ def redact(text: str) -> str:
         return text
     text = _INVISIBLE.sub("", _ODD_SPACE.sub(" ", text))  # so that odd spacing cannot hide a pattern
     text = unwrap_links(text)
-    for pattern in (ZOOM_URL, _WRAPPED_ZOOM, _BARE_ZOOM, OTHER_JOIN):
+    for pattern in (ZOOM_URL, _WRAPPED_ZOOM, _BARE_ZOOM, OTHER_JOIN, _SPOKEN_ZOOM):
         text = pattern.sub("[join link removed]", text)
     text = _PWD_PARAM.sub("pwd=[removed]", text)
     text = _DIAL.sub("[dial-in removed]", text)

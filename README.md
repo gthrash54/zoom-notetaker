@@ -12,7 +12,7 @@ Early. Read this before you rely on it.
 
 | Part | State |
 |---|---|
-| Whole workflow on synthetic data (`znote demo`, 706 tests) | Works |
+| Whole workflow on synthetic data (`znote demo`, 711 tests) | Works |
 | Local speech to text and local summaries | Work on the author's Linux machine (voxtype and Ollama) |
 | Outlook sign-in and calendar reading | **Experimental.** Written to Microsoft's documentation and tested against a fake server. Not yet run against a real tenant |
 | Reading real Zoom files | Recording folder names and file names match Zoom's current desktop app. The text format of Zoom's "Save transcript" file is not documented by Zoom and is untested |
@@ -141,11 +141,11 @@ What that means when you read a note:
 1. Read the quoted sentence beside each item. It is there so you can judge the item in a second.
 2. **You** means a sentence pattern says the task is yours: you said you would do it, or the sentence names you as the one to do it. **You?** means a request with no name in it ("you should rerun it", or a bare "send it by Friday"). With speaker names, that line must sit next to a line of yours. Without them (audio transcribed locally) znote cannot check that. Both labels can be wrong. Also read the "Unclear" rows and the feedback section. Tasks given to "everyone", and tasks you volunteered in a recording without speaker names, are not marked.
 3. A line spoken to the notetaker can still create an item. The filter knows common phrasings only.
-4. Decisions are incomplete, are listed in meeting order, and may include one that was changed later.
+4. Decisions are incomplete and listed in meeting order. When a later line changes one ("M7 stays in after all") or answers an open question, the earlier item says "Changed later" or "Answered later" with the time, if znote finds the link. It does not always.
 5. A blank Due does not mean there is no deadline.
 6. The overview at the top has no source sentences and is only checked loosely. Do not copy numbers from it.
 7. Similar names (Jamie, Jaime) get mixed up, and speech-to-text errors are copied as heard.
-8. These numbers come from short, tidy, made-up transcripts. Real meetings are longer and messier.
+8. These numbers come from short, tidy, made-up transcripts. On one made-up 52-minute meeting, read in seven parts, the first run did worse (74% of items shown were right, 53% found). The fixes it led to (the overview now spans the whole meeting, questions answered on the spot are no longer listed as open, later changes are marked, a request keeps the right owner, a part never ends right after a question or a request) are checked against that run's saved answers, not measured again on a new meeting. Real meetings are messier still.
 
 ## Limits
 
@@ -163,7 +163,7 @@ What that means when you read a note:
 uv run pytest
 ```
 
-The tests use made-up data only. They cover the attended and absent paths, moved, canceled and declined occurrences, a late transcript, same-title and same-link meetings, an interrupted run, a repeated run, a bad file, the sign-in flows against a fake server, and a check that no join link or passcode reaches a note, the log or the state folder. `tests/test_regressions.py` and `tests/test_round3.py` hold a test for each problem from review that a test can reproduce. `tests/test_redaction_corpus.py` holds the wordings of passcodes, meeting IDs and join links that came up in review, next to the ordinary sentences that must stay unchanged. `tests/test_eval_replay.py` replays the model's saved answers for the five evaluation meetings.
+The tests use made-up data only. They cover the attended and absent paths, moved, canceled and declined occurrences, a late transcript, same-title and same-link meetings, an interrupted run, a repeated run, a bad file, the sign-in flows against a fake server, and a check that no join link or passcode reaches a note, the log or the state folder. `tests/test_regressions.py` and `tests/test_round3.py` hold a test for each problem from review that a test can reproduce. `tests/test_redaction_corpus.py` holds the wordings of passcodes, meeting IDs and join links that came up in review, next to the ordinary sentences that must stay unchanged. `tests/test_eval_replay.py` replays the model's saved answers for the five evaluation meetings, and `tests/test_long_meeting.py` those for a 52-minute meeting that the model reads in seven parts.
 
 ## About
 

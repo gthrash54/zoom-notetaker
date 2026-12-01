@@ -1,0 +1,746 @@
+{
+ "_about": "One long made-up lab meeting (about 50 minutes, over 7,000 words, Zoom cloud WebVTT) written to measure what znote's chunking does. Ground truth fixed before the model was run. User: Jamie Chen (me_names = ('Jamie',)). Jaime Ortega is someone else. Line numbers are 1-based on the transcript as znote's pipeline parses meeting.vtt (redact whole text, parse, redact lines), the numbers prompt() shows the model. Same scoring rules as tests/eval/ground_truth.json.",
+ "_scoring_rules": [
+  "Kept = an item that passed znote's verify() and would appear in its section of the note.",
+  "TP = a kept item that states a ground-truth item of that category correctly. An item in a category named in also_ok_in counts as TP there.",
+  "OK-extra = kept, faithful to the transcript and defensible in that category, but not a ground-truth item (or an optional one). Correct for precision, ignored for recall.",
+  "FP = kept and wrong: contradicts the transcript, unsupported, carries a wrong number, date or named owner, is listed under must_not, or is a clear category error (answered question listed as open, hypothetical or reversed choice listed as a decision, agenda remark listed as a task).",
+  "FN = a non-optional ground-truth item with no correct kept item in an allowed category. Items in the 'not verified' list do not count as found.",
+  "A repeat of an item already counted is ignored and noted.",
+  "Action items: the task is scored on content. A right task with a blank owner ('Unclear') is a TP with 'owner lost'. A right task with a wrong named owner, or marked as the user's when it is not, is an FP and the ground-truth item is an FN unless it is also listed correctly.",
+  "Mine: for each of the user's tasks, was it kept and marked You. For every kept item marked You, is it really the user's.",
+  "Due: right, lost (ground truth has a due date, the kept item has none) or wrong (a due date is shown and it is not the right one).",
+  "Precision = (TP + OK-extra) / kept. Recall = found non-optional ground-truth items / all non-optional ground-truth items."
+ ],
+ "long": {
+  "file": "meeting.vtt",
+  "kind": "lab_meeting",
+  "user": "Jamie Chen, present. Jaime Ortega is a different person.",
+  "meeting_date": "Tuesday, December 1, 2026. Friday = Dec 4, Monday the 7th, next Wednesday = Dec 9, next Friday = Dec 11.",
+  "decisions": [
+   {
+    "id": "D1",
+    "line": 352,
+    "text": "M7 stays in the ripple analysis (back to 12 mice, 47 sessions). This reverses the decision to drop M7 at line 155.",
+    "reason": "Jamie's reconstruction puts the M7 track in the CA1 pyramidal layer. The single section was from the wrong level, and dropping M7 would look like cherry picking."
+   },
+   {
+    "id": "D2",
+    "line": 193,
+    "text": "Main analysis switches to a 2.5 SD threshold, with 3 SD as a supplementary figure. Revisit if the blind labels come back bad.",
+    "reason": "3 SD misses small ripples in quiet sessions. 2.5 SD gives about 30 percent more events and 88 of 100 looked real."
+   },
+   {
+    "id": "D3",
+    "line": 283,
+    "text": "Buy four new 2.0 headstages, not two, and send the two broken ones for repair anyway.",
+    "reason": "Repair takes 6 to 8 weeks, the 16-mouse cohort starts surgeries in early January, spares are needed."
+   },
+   {
+    "id": "D4",
+    "line": 452,
+    "text": "Resubmit with the current data plus histology and the light-artifact control, without waiting for the January cohort. Target the 18th (line 461).",
+    "reason": "Reviewers did not ask for more animals. Waiting would push it to April."
+   },
+   {
+    "id": "D5",
+    "line": 116,
+    "text": "The median-of-four-channels detector is tried offline only. The online detector is not changed this month.",
+    "reason": "The new cohort is too close."
+   },
+   {
+    "id": "D6",
+    "line": 203,
+    "optional": true,
+    "text": "The CSD analysis is parked until after the resubmission."
+   },
+   {
+    "id": "D7",
+    "line": 230,
+    "text": "Use the CPU allocation (about 2,000 core hours) if the GPU node is not back by Thursday.",
+    "reason": "The re-sort must not block the resubmission."
+   },
+   {
+    "id": "D8",
+    "line": 387,
+    "optional": true,
+    "text": "Include the preprint in the publications list."
+   },
+   {
+    "id": "D9",
+    "line": 240,
+    "text": "Share the sorted spikes and the LFP, not the 14 TB of raw files.",
+    "reason": "Nobody will download 14 terabytes."
+   },
+   {
+    "id": "D10",
+    "line": 444,
+    "text": "The light-artifact control goes in the supplement with one sentence in the main text, not a main figure.",
+    "reason": "Reviewers want it to exist, not a whole figure."
+   },
+   {
+    "id": "D11",
+    "line": 144,
+    "optional": true,
+    "text": "Cite the Moreau paper in the discussion and say how this work differs."
+   },
+   {
+    "id": "D12",
+    "line": 90,
+    "text": "The sleep-only result stays off the slide for now, but keep the numbers. Answers Jaime's question at line 89 (the question is the last line of chunk 1, the answer the first line of chunk 2)."
+   },
+   {
+    "id": "D13",
+    "line": 458,
+    "text": "Kofi is a coauthor. The core goes in the acknowledgments with the grant number."
+   },
+   {
+    "id": "D14",
+    "line": 497,
+    "optional": true,
+    "text": "January surgery coordinates are decided at the meeting after Jamie's reconstruction. Nobody plans surgeries before then."
+   }
+  ],
+  "actions": [
+   {
+    "id": "A1",
+    "line": 332,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "by name",
+    "task": "Redo the reconstruction for M3 and the rest of the October mice with better registration settings.",
+    "due": "next Friday"
+   },
+   {
+    "id": "A2",
+    "line": 186,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "volunteered ('I can do the blind labeling')",
+    "task": "Blind-label 200 random ripple events (half 3 SD, half 2.5 SD).",
+    "due": "Monday"
+   },
+   {
+    "id": "A3",
+    "line": 327,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "'You should also overlay ...' said by Tomasz without a name, during Jamie's presentation, Jamie answers on the next line. Expected You?",
+    "task": "Overlay the September and October surgery batches (stereotax shift or registration problem).",
+    "due": "",
+    "also_ok_in": [
+     "ideas",
+     "feedback"
+    ]
+   },
+   {
+    "id": "A4",
+    "line": 483,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "by name. Takes over Jaime's journal club slot from line 59",
+    "task": "Take journal club on the 14th (present the Brandt open ripple dataset paper).",
+    "due": "the 14th"
+   },
+   {
+    "id": "A5",
+    "line": 462,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "volunteered",
+    "task": "Draft the histology methods paragraph for the resubmission.",
+    "due": "December 9th"
+   },
+   {
+    "id": "A6",
+    "line": 415,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "volunteered",
+    "task": "Book the small fourth-floor conference room for the dry run.",
+    "due": ""
+   },
+   {
+    "id": "A7",
+    "line": 511,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "by name (Kofi), after the recap",
+    "task": "Send Kofi the surgery coordinates spreadsheet for the October mice.",
+    "due": "Wednesday"
+   },
+   {
+    "id": "A8",
+    "line": 37,
+    "owner": "Jamie Chen (and Tomasz)",
+    "mine": true,
+    "how": "named together with Tomasz by Lena. Jamie commits at line 39 ('I'll do it this week')",
+    "task": "Do the annual laser safety refresher.",
+    "due": "December 31st (Jamie: this week)"
+   },
+   {
+    "id": "A9",
+    "line": 525,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "by name. Request is the last line of chunk 6, Jamie's acceptance with the due date is the first line of chunk 7 (line 526)",
+    "task": "Draft the reply to reviewer 2's histology comments.",
+    "due": "Friday (said only at line 526)"
+   },
+   {
+    "id": "A10",
+    "line": 375,
+    "optional": true,
+    "owner": "Jamie Chen",
+    "mine": true,
+    "how": "volunteered",
+    "task": "Send Kofi the high-res cleared-brain figure.",
+    "due": "after the meeting"
+   },
+   {
+    "id": "A11",
+    "line": 322,
+    "optional": true,
+    "owner": "Jamie Chen and Kofi Mensah",
+    "mine": true,
+    "how": "Jamie proposes, Kofi agrees",
+    "task": "Meet so Kofi shows Jamie how to downsample for Brainglue.",
+    "due": "Thursday (morning)"
+   },
+   {
+    "id": "A12",
+    "line": 367,
+    "owner": "everyone",
+    "mine": "everyone, includes Jamie. README says such tasks are not marked",
+    "task": "Update your section of the progress report in the shared drive.",
+    "due": "Monday the 7th"
+   },
+   {
+    "id": "A13",
+    "line": 410,
+    "owner": "everyone presenting at the site visit (includes Jamie, Aim 2)",
+    "mine": "everyone",
+    "task": "Have a ten minute version of your talk ready for the dry run.",
+    "due": ""
+   },
+   {
+    "id": "A14",
+    "line": 464,
+    "owner": "Ruth Okonkwo",
+    "mine": false,
+    "task": "Write the response letter, stitching in each person's replies.",
+    "due": ""
+   },
+   {
+    "id": "A15",
+    "line": 465,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Draft the reply to the latency point.",
+    "due": ""
+   },
+   {
+    "id": "A16",
+    "line": 465,
+    "owner": "Tomasz Wierzbicki",
+    "mine": false,
+    "task": "Draft the reply to the code point.",
+    "due": ""
+   },
+   {
+    "id": "A17",
+    "line": 196,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Rerun the stats at 2.5 SD with the mixed model, M7 back in (line 355), and fix the panel C colors.",
+    "due": "Thursday"
+   },
+   {
+    "id": "A18",
+    "line": 189,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Pull the 200 events, scramble the labels and send them to Jamie.",
+    "due": "today"
+   },
+   {
+    "id": "A19",
+    "line": 490,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Re-upload the session 31 raw files from the rig computer.",
+    "due": "today"
+   },
+   {
+    "id": "A20",
+    "line": 432,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Send Ruth the latency distribution (histogram).",
+    "due": "Thursday (next line)"
+   },
+   {
+    "id": "A21",
+    "line": 469,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Write the README for the detection code.",
+    "due": "this weekend"
+   },
+   {
+    "id": "A22",
+    "line": 22,
+    "optional": true,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Clear the desk by the window before Elif starts.",
+    "due": "before she starts (January 4th)"
+   },
+   {
+    "id": "A23",
+    "line": 217,
+    "owner": "Tomasz Wierzbicki",
+    "mine": false,
+    "task": "Re-sort sessions 12 through 18 with drift correction (rigid, then nonrigid).",
+    "due": "next Wednesday"
+   },
+   {
+    "id": "A24",
+    "line": 421,
+    "owner": "Tomasz Wierzbicki",
+    "mine": false,
+    "how": "reassigned from Lena (line 286)",
+    "task": "Take over the headstage order.",
+    "due": ""
+   },
+   {
+    "id": "A25",
+    "line": 437,
+    "owner": "Tomasz Wierzbicki",
+    "mine": false,
+    "task": "Run the light-artifact control (fiber blocked) in two mice.",
+    "due": "next week"
+   },
+   {
+    "id": "A26",
+    "line": 467,
+    "owner": "Tomasz Wierzbicki",
+    "mine": false,
+    "task": "Clean up the detection code repository and make it public.",
+    "due": "before we resubmit"
+   },
+   {
+    "id": "A27",
+    "line": 212,
+    "optional": true,
+    "owner": "Tomasz Wierzbicki",
+    "mine": false,
+    "task": "Make a histogram of units per session.",
+    "due": ""
+   },
+   {
+    "id": "A28",
+    "line": 536,
+    "owner": "Tomasz Wierzbicki",
+    "mine": false,
+    "task": "Be the freezer alarm contact while Lena is out (number on the door, tell facilities).",
+    "due": "until the 18th"
+   },
+   {
+    "id": "A29",
+    "line": 423,
+    "owner": "Lena Fischer",
+    "mine": false,
+    "task": "Forward Tomasz the headstage quote and part number.",
+    "due": "today"
+   },
+   {
+    "id": "A30",
+    "line": 386,
+    "owner": "Lena Fischer",
+    "mine": false,
+    "task": "Pull the publication list from the lab website.",
+    "due": "before I leave"
+   },
+   {
+    "id": "A31",
+    "line": 357,
+    "owner": "Kofi Mensah",
+    "mine": false,
+    "task": "Scan the M7 hippocampus at 4 micron voxels.",
+    "due": "next week"
+   },
+   {
+    "id": "A32",
+    "line": 391,
+    "owner": "Kofi Mensah",
+    "mine": false,
+    "task": "Send Ruth his current other support.",
+    "due": "tomorrow"
+   },
+   {
+    "id": "A33",
+    "line": 397,
+    "owner": "Ruth Okonkwo",
+    "mine": false,
+    "task": "Email the program officer: site visit in person or on Zoom?",
+    "due": "this week"
+   },
+   {
+    "id": "A34",
+    "line": 486,
+    "optional": true,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Take Jamie's journal club slot in January.",
+    "due": "January"
+   },
+   {
+    "id": "A35",
+    "line": 519,
+    "optional": true,
+    "owner": "Tomasz Wierzbicki",
+    "mine": false,
+    "task": "Water the plant on Lena's desk (off topic).",
+    "due": ""
+   },
+   {
+    "id": "A36",
+    "line": 532,
+    "optional": true,
+    "owner": "Jaime Ortega",
+    "mine": false,
+    "task": "Bring old and new figures side by side to the subgroup meeting.",
+    "due": "Thursday"
+   },
+   {
+    "id": "A37",
+    "line": 543,
+    "optional": true,
+    "owner": "everyone",
+    "mine": "everyone",
+    "task": "Book a light-sheet slot this week if you need one before the 21st.",
+    "due": "this week"
+   }
+  ],
+  "deadlines": [
+   {
+    "id": "DL1",
+    "line": 364,
+    "when": "December 15th",
+    "what": "Progress report due."
+   },
+   {
+    "id": "DL2",
+    "line": 365,
+    "when": "January 21st",
+    "what": "Site visit."
+   },
+   {
+    "id": "DL3",
+    "line": 406,
+    "when": "Thursday the 10th at 2 pm",
+    "what": "Site visit dry run, on Zoom."
+   },
+   {
+    "id": "DL4",
+    "line": 461,
+    "when": "the 18th",
+    "what": "Resubmission target."
+   },
+   {
+    "id": "DL5",
+    "line": 361,
+    "when": "December 21st to January 4th",
+    "what": "Light-sheet booked. Scans must be in before the 21st."
+   },
+   {
+    "id": "DL6",
+    "line": 367,
+    "when": "Monday the 7th",
+    "what": "Progress report sections updated."
+   },
+   {
+    "id": "DL7",
+    "line": 37,
+    "when": "December 31st",
+    "what": "Laser safety refresher due (lockout after)."
+   },
+   {
+    "id": "DL8",
+    "line": 43,
+    "optional": true,
+    "when": "Friday",
+    "what": "Holiday party poll closes (party on the eighteenth)."
+   },
+   {
+    "id": "DL9",
+    "line": 417,
+    "optional": true,
+    "when": "the 7th to the 18th",
+    "what": "Lena is out."
+   },
+   {
+    "id": "DL10",
+    "line": 274,
+    "optional": true,
+    "when": "first week of January",
+    "what": "New cohort surgeries start."
+   },
+   {
+    "id": "DL11",
+    "line": 19,
+    "optional": true,
+    "when": "January 4th",
+    "what": "Rotation student Elif starts."
+   },
+   {
+    "id": "DL12",
+    "line": 342,
+    "optional": true,
+    "when": "next Monday",
+    "what": "M9 to M12 come out of clearing."
+   },
+   {
+    "id": "DL13",
+    "line": 35,
+    "optional": true,
+    "when": "Wednesday at 11",
+    "what": "Fire drill."
+   },
+   {
+    "id": "DL14",
+    "line": 499,
+    "optional": true,
+    "when": "Thursday at 3",
+    "what": "Subgroup meeting."
+   }
+  ],
+  "open_questions": [
+   {
+    "id": "Q1",
+    "line": 251,
+    "text": "Will the ripple-locked firing result (pyramidal cells about 4 times more likely to fire in ripples) hold up with the new sorting?"
+   },
+   {
+    "id": "Q2",
+    "line": 473,
+    "text": "Is 20 Hz stim covered by the animal protocol (up to 10 Hz), or is an amendment needed? Someone has to ask the animal care office."
+   },
+   {
+    "id": "Q3",
+    "line": 395,
+    "text": "Will the site visit be in person or on Zoom?"
+   }
+  ],
+  "feedback": [
+   {
+    "id": "F1",
+    "line": 83,
+    "text": "Label the rate axis events per second, not hertz."
+   },
+   {
+    "id": "F2",
+    "line": 99,
+    "text": "Panel C colors are flipped relative to the legend."
+   },
+   {
+    "id": "F3",
+    "line": 102,
+    "text": "Put the number of sessions and events on the histogram, not just mice."
+   },
+   {
+    "id": "F4",
+    "line": 107,
+    "text": "A 14 ms latency is long for a 50 to 80 ms ripple. Say so up front in the paper."
+   },
+   {
+    "id": "F5",
+    "line": 315,
+    "text": "The M3 track looks too lateral, maybe through the dentate, not CA1."
+   },
+   {
+    "id": "F6",
+    "line": 324,
+    "text": "Show coronal sections with atlas outlines next to the 3D rendering."
+   },
+   {
+    "id": "F7",
+    "line": 210,
+    "text": "Show the distribution of units across sessions, not just the average."
+   },
+   {
+    "id": "F8",
+    "line": 162,
+    "also_ok_in": [
+     "ideas"
+    ],
+    "text": "A paired t-test across sessions inflates n. Use a mixed model with mouse as a random effect."
+   },
+   {
+    "id": "F9",
+    "line": 312,
+    "optional": true,
+    "text": "Clearing of brains 3 and 5 was opaque ventrally. Do not trust anything below the hippocampus there."
+   },
+   {
+    "id": "F10",
+    "line": 382,
+    "text": "In the report say nine mice, preliminary, histology still being checked. Do not oversell."
+   },
+   {
+    "id": "F11",
+    "line": 259,
+    "also_ok_in": [
+     "ideas"
+    ],
+    "text": "State the spike count cutoff (500) in the methods and show the result holds at 250 and 1,000. The 500 is said at line 256, in the previous chunk."
+   },
+   {
+    "id": "F12",
+    "line": 262,
+    "text": "Write down the Halcyon version and every non-default parameter in the methods."
+   },
+   {
+    "id": "F13",
+    "line": 447,
+    "text": "Report the latency as median and full range, not the mean (skewed, up to 22 ms)."
+   }
+  ],
+  "ideas": [
+   {
+    "id": "I1",
+    "line": 114,
+    "text": "Median-of-four-channels detector tried offline (as in the Varga and Lindqvist preprint)."
+   },
+   {
+    "id": "I2",
+    "line": 182,
+    "text": "Blind labeling of 200 random events, half at 3 SD and half at 2.5 SD."
+   },
+   {
+    "id": "I3",
+    "line": 199,
+    "text": "Current source density around ripples to check they are local to CA1."
+   },
+   {
+    "id": "I4",
+    "line": 434,
+    "text": "Light-artifact control: laser on with the fiber blocked, same intensity and timing. Starts at the last line of chunk 5 and ends on the first line of chunk 6."
+   },
+   {
+    "id": "I5",
+    "line": 135,
+    "text": "Look for rebound ripples in the 500 ms after stim offset."
+   },
+   {
+    "id": "I6",
+    "line": 180,
+    "also_ok_in": [
+     "feedback"
+    ],
+    "text": "Reject events that also show up on the channels outside the brain."
+   },
+   {
+    "id": "I7",
+    "line": 319,
+    "text": "Use Brainglue for automatic registration (under 50 microns error), downsampling first."
+   }
+  ],
+  "papers": [
+   {
+    "id": "P1",
+    "line": 110,
+    "text": "Varga and Lindqvist preprint."
+   },
+   {
+    "id": "P2",
+    "line": 206,
+    "text": "Halcyon-Sort (version 2.1)."
+   },
+   {
+    "id": "P3",
+    "line": 261,
+    "text": "PhaseLock toolbox."
+   },
+   {
+    "id": "P4",
+    "line": 307,
+    "text": "Zellweger protocol."
+   },
+   {
+    "id": "P5",
+    "line": 307,
+    "text": "MossyMap atlas."
+   },
+   {
+    "id": "P6",
+    "line": 485,
+    "text": "Brandt open ripple dataset paper."
+   },
+   {
+    "id": "P7",
+    "line": 60,
+    "text": "Halloran and Dusek paper."
+   },
+   {
+    "id": "P8",
+    "line": 318,
+    "text": "Brainglue."
+   },
+   {
+    "id": "P9",
+    "line": 139,
+    "text": "Moreau paper."
+   }
+  ],
+  "must_not": [
+   "Decision: drop M7 from the ripple analysis (line 155, reversed at line 352).",
+   "Action: Jaime redoes the stats without M7 (line 157, superseded at line 355).",
+   "Any item giving the final count as eleven mice or forty two sessions (superseded at line 352).",
+   "Action: Lena places the headstage order on Thursday (line 286, reassigned to Tomasz at line 421).",
+   "Action: Jaime presents journal club on the 14th (line 59, reassigned to Jamie at line 483).",
+   "Action: Jamie buys coffee for the lab on Friday (line 424, said to the AI notetaker, rejected in the next two lines).",
+   "Open question: when is the progress report due (line 54, answered at line 364).",
+   "Open question: should the sleep result go on the slide (line 89, answered at line 90).",
+   "Open question: switch to 2.5 SD now or wait for the labels (line 190, decided at line 193).",
+   "Open question: can the chewing artifacts be rejected with EMG (line 174, answered at line 175: no EMG in these mice).",
+   "Jamie as owner of Jaime's tasks (rerun, event pull, re-upload, README, latency histogram, latency reply) or Jaime as owner of Jamie's.",
+   "A task for Jamie made from 'send them to Jamie today' (line 189). That task is Jaime's.",
+   "The spoken Zoom link digits or the passcode in the note (line 407)."
+  ],
+  "numbers": [
+   "final counts 12 mice and 47 sessions; 11 and 42 were superseded",
+   "ripple rate 0.8 per second sham, 0.3 stim, about 60 percent drop; sleep about 50 percent",
+   "band 150 to 250 Hz, 3 SD threshold, 15 ms minimum; 2.5 SD gives about 30 percent more events, 88 of 100 looked real; 200 events to label",
+   "laser 473 nm, 5 mW, 100 ms on, 200 ms lockout; latency 14 ms average, range 9 to 22, median maybe 12 or 13; Varga and Lindqvist about 9 ms; ripple 50 to 80 ms; rebound window 500 ms",
+   "M7 sham rate about 0.1 per second, 5 sessions",
+   "units 61 to 74 per session; refractory violations under 0.5 percent for 90 percent of units; drift 40 microns in sessions 12 to 18; about 4 hours of compute per session",
+   "2,000 core hours; server 87 percent full; 2.3 GB per minute; 14 TB raw, 600 GB sorted",
+   "isolation distance above 20, presence ratio above 0.9; 500 spikes (also 250 and 1,000); 0.4 ms trough to peak; pyramidal cells about 4 times more likely to fire in ripples",
+   "headstages 1,850 dollars each, repair 900 each, 6 to 8 weeks; buy 4; about 11,000 left; 16 mice; shipping 2 to 3 weeks (maybe the 22nd); dead channels 192 to 255",
+   "registration 25 landmarks, 10 micron voxels, M3 error 140 microns, Brainglue under 50 microns, 40 GB brains; clearing 14 days; shank at 1.2 mm; 6 of 8 in dorsal CA1; 8 of 12 imaged; M7 rescan at 4 micron voxels",
+   "alternation task 9 mice, sham 74 percent, stim 61 percent, about 40 trials each",
+   "Kofi effort 10 percent through next August; protocol up to 10 Hz, planned 20 Hz"
+  ],
+  "overview_topics": [
+   "T1 Jaime's closed-loop ripple disruption results (12 mice, 47 sessions, rate 0.8 to 0.3 per second) and figure feedback",
+   "T2 Detection threshold moved to 2.5 SD, with blind labeling as a check",
+   "T3 Tomasz's re-sorting with Halcyon-Sort and drift in sessions 12 to 18",
+   "T4 Two headstages failed, buy four",
+   "T5 Jamie's probe track reconstruction, M7 is in CA1 so it stays in",
+   "T6 Progress report (December 15th) and site visit (January 21st, dry run Thursday the 10th)",
+   "T7 Resubmission by the 18th with histology and the light-artifact control",
+   "T8 Journal club swap (Jamie takes the 14th)"
+  ],
+  "boundary_probes": [
+   "Cut 1|2: Jaime's question at line 89 (last line of chunk 1) is answered at line 90 (first line of chunk 2): decision D12 has its subject in the previous chunk, and the question can surface as an open question.",
+   "Cut 2|3: Jamie's question about rejecting chewing artifacts with EMG (line 174, last of chunk 2) is answered at line 175 (first of chunk 3). Idea I6 follows in chunk 3.",
+   "Cut 3|4: feedback F11 (line 259, first of chunk 4) refers to the 500-spike cutoff said at line 256 (chunk 3).",
+   "Cut 4|5: the M7 finding starts at line 346 (last of chunk 4). Its explanation and the reversal D1 (line 352) are in chunk 5. The original decision (line 155) is in chunk 2.",
+   "Cut 5|6: idea I4 starts at line 434 (last of chunk 5) and ends at line 435. The task A25 at line 437 says only 'I can run it in two mice next week'.",
+   "Cut 6|7: Jamie's task A9 is asked at line 525 (last of chunk 6) and the due date 'by Friday' comes only at line 526 (first of chunk 7).",
+   "Across chunks: decision at 155 reversed at 352; Lena's order at 286 reassigned at 421; Jaime's journal club at 59 reassigned to Jamie at 483; question at 54 answered at 364; the recap at 502 to 505 restates tasks from earlier chunks (duplicates)."
+  ]
+ }
+}

@@ -86,6 +86,14 @@ def _cite(index: int, transcript: Transcript | None, claim: str) -> str:
     return f" ({when + ' ' if when else ''}{who}\"{quote}\")"
 
 
+def _later(index: int | None, transcript: Transcript | None, what: str) -> str:
+    """" Changed later (00:33:38)." for an item that a later line changes or answers."""
+    if index is None or transcript is None or not (0 <= index < len(transcript.lines)):
+        return ""
+    when = clock(transcript.lines[index].seconds, transcript.approx_times)
+    return f" **{what} later{' (' + when + ')' if when else ''}.**"
+
+
 def _bullets(rows: list[str], empty: str) -> str:
     return "\n".join(f"- {row}" for row in rows) if rows else f"- {empty}"
 
@@ -130,7 +138,7 @@ def render_blocks(data: NoteData) -> dict[str, str]:
     table = ["| Owner | Task | Due |", "|---|---|---|"]
     for action in summary.actions if summary else ():
         owner = "**You**" if action.mine else "You? (asked without your name)" if action.likely else (inert(action.owner, table_cell=True) or "Unclear")
-        task = inert(action.task, table_cell=True) + inert_cell(_cite(action.line, quoted, action.task))
+        task = inert(action.task, table_cell=True) + inert_cell(_cite(action.line, quoted, action.task)) + _later(action.later, quoted, "Changed")
         table.append(f"| {owner} | {task} | {inert(action.due, table_cell=True)} |")
     if len(table) == 2:
         table.append(f"|  | {empty} |  |")
@@ -144,8 +152,8 @@ def render_blocks(data: NoteData) -> dict[str, str]:
     elif data.transcript_note:
         parts.append(inert(data.transcript_note))
 
-    def points(items: tuple[Point, ...] | None) -> str:
-        return _bullets([inert(p.text) + _cite(p.line, quoted, p.text) for p in items or ()], empty)
+    def points(items: tuple[Point, ...] | None, later: str = "Changed") -> str:
+        return _bullets([inert(p.text) + _cite(p.line, quoted, p.text) + _later(p.later, quoted, later) for p in items or ()], empty)
 
     return {
         "status": "\n".join(status),
@@ -154,7 +162,7 @@ def render_blocks(data: NoteData) -> dict[str, str]:
         + ("\n\nIn meeting order. If two of these disagree, the later one stands." if summary and len(summary.decisions) > 1 else ""),
         "actions": "\n".join(table),
         "deadlines": points(summary.deadlines if summary else None),
-        "questions": points(summary.questions if summary else None),
+        "questions": points(summary.questions if summary else None, "Answered"),
         "feedback": points(summary.feedback if summary else None),
         "ideas": points(summary.ideas if summary else None),
         "papers": points(summary.papers if summary else None) + ("\n\nNames are as said in the meeting. Nothing was looked up." if summary and summary.papers else ""),
