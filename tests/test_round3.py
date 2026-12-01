@@ -1346,3 +1346,73 @@ def test_asking_for_a_new_summary_does_not_let_an_offered_recording_take_over(ro
     after = rows(cfg)[JOURNAL]
     assert after["state"] == "done" and "the audio recording" in after["source"] and "launch the new site" not in note_text(after)
     assert "may be another part of Journal Club" in demo.status_text(cfg, demo.local("2026-12-02 14:00"))  # still only offered
+
+
+# ---- tenth review ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dirty, secret",
+    [
+        ("Passcode (case sensitive): BlueFox42", "BlueFox42"),  # a remark in the label
+        ("The passcode has changed: BlueFox42", "BlueFox42"),
+        ("The passcode has changed: bluebird", "bluebird"),
+        ("Passcode for the 10:30 a.m. Journal Club: BlueFox42", "BlueFox42"),  # "a.m." before a capital is not a sentence end
+        ("Passcode-BlueFox", "BlueFox"),
+        ("Password: ‘O’Brien42’", "Brien42"),  # an apostrophe inside curly single quotes
+        ("https://example.com/r?u=https%3A%2F%2Fzoom.us%3A443%2Fj%2F91234567890", "91234567890"),
+    ],
+)
+def test_qualified_passcode_labels_are_removed(dirty: str, secret: str) -> None:
+    clean = redact(dirty)
+    assert secret not in clean and redact(clean) == clean
+
+
+@pytest.mark.parametrize("ordinary", ["The portal is password-free now.", "Use a password manager, e.g. Bitwarden. It is free.", "Password etiquette: never share one."])
+def test_other_names_with_password_in_them_are_left_alone(ordinary: str) -> None:
+    assert redact(ordinary) == ordinary
+
+
+def test_a_passcode_on_the_line_after_its_label_in_a_saved_email_is_removed(root: Path, cfg: Config, model: FakeModel) -> None:
+    cfg = _config(root, "transcript_in_note = true", "transcript_in_note = false")
+    run_at(cfg, "2026-12-02 13:30", model)
+    mail = "From: host@example.edu\nSubject: Journal Club recap\nContent-Type: text/plain; charset=utf-8\n\nPasscode:\nBlueFox42\n\nWe decided to keep the one hour format.\n"
+    demo.put(demo.journal_club_folder(cfg) / "recap.eml", mail, "2026-12-04 08:50")
+    run_at(cfg, "2026-12-04 09:00", model)
+    assert rows(cfg)[JOURNAL]["state"] == "done" and b"BlueFox42" not in _all_written(cfg)
+
+
+def test_a_new_summary_is_made_from_the_saved_transcript_whatever_happened_to_the_files(root: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+
+    from znote import pipeline
+
+    fake = FakeModel()
+    monkeypatch.setattr(pipeline, "make_model", lambda cfg: fake)
+    demo.add_monday_recordings(root)
+    stray = root / "Inbox" / "GMT20261130-161500_Recording.m4a"  # 10:15 Central: another call that fits lab meeting's time, never used
+    demo.put(stray, b"another call", "2026-11-30 11:20")
+    run_at(cfg, "2026-11-30 11:55", fake)
+    lab = rows(cfg)[LAB]
+    assert lab["state"] == "done" and "the transcript file" in lab["source"]
+
+    shutil.move(str(root / "Zoom" / LAB_FOLDER), str(root / "archive of old recordings"))  # the processed recording is tidied away
+    run_at(cfg, "2026-11-30 12:05", fake)
+    calls = fake.calls
+    assert main(["--config", str(cfg.path), "--now", "2026-11-30T12:30", "summarize", lab["short"]]) == 0
+    after = rows(cfg)[LAB]
+    assert fake.calls > calls and after["state"] == "done"  # a new summary was made
+    assert after["source"] == lab["source"] and "journal club to Wednesdays" in note_text(after)  # from the same saved transcript
+
+
+def test_a_restart_after_the_end_is_still_offered_when_the_first_part_was_archived(root: Path, cfg: Config, model: FakeModel) -> None:
+    import shutil
+
+    first = root / "Zoom" / "2026-12-02 12.01.10 Elena's Zoom Meeting"
+    demo.put(first / "audio1.m4a", b"first part", "2026-12-02 12:58")
+    run_at(cfg, "2026-12-02 13:05", model)
+    assert rows(cfg)[JOURNAL]["state"] == "done"
+    shutil.move(str(first), str(root / "archive"))
+    demo.put(root / "Zoom" / "2026-12-02 13.06.00 Elena's Zoom Meeting" / "audio2.m4a", b"second part", "2026-12-02 13:40")
+    run_at(cfg, "2026-12-02 13:45", model)
+    assert "may be another part of Journal Club" in demo.status_text(cfg, demo.local("2026-12-02 13:45"))

@@ -276,10 +276,12 @@ def _used_by(state: State, row: sqlite3.Row) -> sqlite3.Row | None:
     return None
 
 
-def _in_use(state: State, row: sqlite3.Row) -> bool:
-    """True when a finished note was built from this material. Only such a match is no longer reopened."""
+def _in_use(cfg: Config, state: State, row: sqlite3.Row) -> bool:
+    """True when a finished note, or a saved transcript, was built from this material. Only such a match is no longer reopened."""
     owner = _used_by(state, row)
-    return owner is not None and owner["state"] == "done"
+    if owner is None:
+        return False
+    return owner["state"] == "done" or (owner["state"] in ("pending_summary", "failed") and _cached_for(_work(cfg, owner)) == owner["used_set"] != "")
 
 
 def _scan(cfg: Config, state: State, now: datetime, report: Report) -> list[Found]:
@@ -325,7 +327,7 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
             if row["occurrence_key"]:  # you had assigned it by hand, and the file is different now
                 _try_again_by_hand(cfg, state, now, report, item, row)
                 continue
-        if row is not None and row["status"] == "matched" and _in_use(state, row):
+        if row is not None and row["status"] == "matched" and _in_use(cfg, state, row):
             if row["fingerprint"] != item.fingerprint:  # the files changed. The match does not: a finished note keeps its recording.
                 save_material(state, now, item, "matched", row["occurrence_key"], "")
             continue
@@ -349,7 +351,7 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
                 slot for slot in near
                 if states.get(slot.key) == "waiting" or (states.get(slot.key) == "scheduled" and now >= slot.end + grace and not usable_materials(cfg, state, slot.key))
             ]
-            having = [slot for slot in near if usable_materials(cfg, state, slot.key)]
+            having = [slot for slot in near if states.get(slot.key) == "done" or usable_materials(cfg, state, slot.key)]
             if lacking:
                 status, hits = "ambiguous", lacking
             elif having:
@@ -618,14 +620,14 @@ def build_transcript(cfg: Config, state: State, now: datetime, report: Report, r
     work = _work(cfg, row)
     material_kind = group[0]["kind"]
     files = [Path(p) for r in group for p in json.loads(r["files"])]
-    host_summary = "\n\n".join(read_document(Path(p)) for r in group for p in json.loads(r["summaries"]))
+    host_summary = redact("\n\n".join(read_document(Path(p)) for r in group for p in json.loads(r["summaries"])))  # as whole text
 
     if material_kind == "transcript":
         # Redacted first, as whole text: a line such as "Passcode: X" must not be split into a speaker and words before that.
         transcript = _join([parse_transcript(redact(p.read_text(encoding="utf-8", errors="replace")), p.name) for p in files])
         how, label = "the transcript file", "from the transcript file"
     elif material_kind == "summary":
-        host_summary = "\n\n".join(read_document(p) for p in files)
+        host_summary = redact("\n\n".join(read_document(p) for p in files))  # as whole text, before it is cut into lines
         transcript = Transcript(tuple(Line(None, "", text.strip()) for text in host_summary.splitlines() if text.strip()))
         how, label = "the host's written summary. No transcript or recording was available", ""
     else:
@@ -699,6 +701,15 @@ def build_summary(cfg: Config, state: State, now: datetime, report: Report, row:
 
 
 def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, model: LocalModel | None, transcribe: Transcribe) -> None:
+    if row["state"] == "pending_summary" and row["used_set"] and _cached_for(_work(cfg, row)) == row["used_set"]:
+        # The transcript is saved and only its summary is missing: the model was not running, or
+        # you asked for a new one. It is made from that transcript. What has turned up since,
+        # or gone since, plays no part here.
+        try:
+            build_summary(cfg, state, now, report, row, model)
+        except Exception as err:  # noqa: BLE001 (recorded, reported and retried: see _fail)
+            _fail(cfg, state, now, report, state.occurrence(row["key"]), err, row["used_set"])
+        return
     rows = usable_materials(cfg, state, row["key"])
     ready = {r["id"] for r in usable_materials(cfg, state, row["key"], now)}
     if rows and any(r["id"] not in ready for r in _pick_group(rows, row["used_set"])):

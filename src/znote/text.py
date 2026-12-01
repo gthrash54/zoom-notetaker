@@ -30,7 +30,7 @@ SAFELINK = re.compile(rf"https?://[a-z0-9.-]*safelinks\.protection\.outlook\.com
 # Any other link with a Zoom domain inside it: a join link in some other wrapper or encoding.
 # (Not every link with the word in it. "napari.org/howtos/zoom.html" is not a meeting.)
 _WRAPPED_ZOOM = re.compile(
-    rf"(?i)\bhttps?://[^\s\"'<>\])]*(?:(?<=[.@_=])|(?<=//)|(?<=%2F)|(?<=%2E)|(?<=%40)|(?<=%3D))zoom(?:gov)?(?:\.|%2E)(?:us|com)(?:(?:\.|%2E)cn)?(?:/|%2F)(?:j|w|s|wc|my|rec|meeting|launch|join)(?![a-z0-9-]){_URL_TAIL}"
+    rf"(?i)\bhttps?://[^\s\"'<>\])]*(?:(?<=[.@_=])|(?<=//)|(?<=%2F)|(?<=%2E)|(?<=%40)|(?<=%3D))zoom(?:gov)?(?:\.|%2E)(?:us|com)(?:(?:\.|%2E)cn)?(?:(?::|%3A)\d{{2,5}})?(?:/|%2F)(?:j|w|s|wc|my|rec|meeting|launch|join)(?![a-z0-9-]){_URL_TAIL}"
 )
 # A Zoom link written without "https://", such as zoom.us/my/someone.
 _BARE_ZOOM = re.compile(rf"(?i)(?<![\w@/.]){_ZOOM_HOSTS}/(?:j|w|s|wc|my)/{_URL_TAIL}")
@@ -46,11 +46,17 @@ _DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d*]*(?:,,|#[,#*]*\d))(?:[,#*]+\d*)+")
 # One procedure, in _passcode_value below, decides what the value is. The pieces it uses:
 _DIGIT_WORDS = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
 _KEYWORD = re.compile(r"(?i)(?<![A-Za-z0-9])(?:pass\s?code|password)(?![A-Za-z0-9])")
-_SENTENCE_BREAK = re.compile(r"[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")  # ". Agenda", but not "a.m. session"
+# ". Agenda" ends the sentence. "a.m. session" does not, and neither does "10:30 a.m. Journal Club".
+_SENTENCE_BREAK = re.compile(r"(?<![aApP]\.[mM])(?<![eEiI]\.[gGeE])(?<!\b[DM]r)(?<!\bMs)(?<!Prof)(?<!\bvs)(?<!etc)[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")
 # Passcode: x, Passcode = x, | Passcode | x |, Passcode - x. The colon inside a clock time ("10:30") is not one.
 _LABEL_MARK = re.compile(r"(?<!\d):|:(?!\d)|[=|\u2014\u2013]|\s-\s")
-# "Password policy:", "password managers are": the word is part of another name, and what follows is not its value.
-_ABOUT_IT = re.compile(r"(?i)[*_`~\s(]*(?:$|[:=|\u2014\u2013,.-]|(?:for|to|of|on|in|at|today|tonight|tomorrow|again|here|now|this|next|still|also|is|was|are|will)\b)")
+# "Password policy:", "password managers are", "password reset:": the word is part of another name, and what follows is not its value.
+_OTHER_NAME = re.compile(
+    r"(?i)[*_`~]{0,3}[\s-](?:polic(?:y|ies)|managers?|resets?|protect(?:ion|ed)|requirements?|rules?|fields?|prompts?|hints?|changes?|expir(?:y|ation)|rotation|"
+    r"strength|length|complexity|recovery|vault|files?|database|sharing|hygiene|security|standards?|generator|checker|attempts?|box|page|screen|form|dialog|"
+    r"problems?|issues?|fatigue|spraying|cracking|hash(?:es|ing)?|lists?|storage|sync|store|safe|book|sheet|spreadsheet|training|audit|updates?|"
+    r"authentication|logins?|entry|less|free|etiquette|habits?|reuse|leak|leaks|breach|breaches)\b"
+)
 _QUOTES = {'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"}
 _SAYS = re.compile(r"(?i)\b(?:is|was|are|will be)\b\s*:?")
 _NEXT_WORD = re.compile(r"[*_`~]{0,3}(?:\s+|-)[*_`~]{0,3}")  # "passcode 424242", "Passcode-RedPine42"
@@ -108,6 +114,8 @@ def _read_value(text: str, at: int) -> tuple[int, int, str, bool] | None:
     opener = text[at]
     if opener in _QUOTES:
         close = text.find(_QUOTES[opener], at + 1)
+        while 0 < close < len(text) - 1 and text[close + 1].isalnum():  # an apostrophe inside the value, not its end
+            close = text.find(_QUOTES[opener], close + 1)
         if 1 < close - at <= 61:
             return at + 1, close, text[at + 1 : close], True  # the quotes stay
     if opener == "[":
@@ -153,8 +161,11 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
             return None
         if value and len(value[2]) >= 4 and any(ch.isdigit() for ch in value[2]):
             return value[0], value[1]
+        joined = "-" in spaced.group(0) and value is not None and value[2].isalnum()
+        if joined and not (value[2].islower() or value[2].istitle() or value[2].isupper()):  # type: ignore[index]
+            return value[0], value[1]  # type: ignore[index]  # "Passcode-BlueFox", but not "password-protected"
 
-    if not _ABOUT_IT.match(clause, after):
+    if _OTHER_NAME.match(clause, after):
         return None
     marks = list(_LABEL_MARK.finditer(clause, after))
     comma = clause.find(",", after)
