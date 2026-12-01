@@ -757,3 +757,440 @@ def test_series_are_matched_on_the_title_as_written_not_the_cleaned_one() -> Non
     lab = parse_event(dict(raw, subject="Lab meeting (PIN: 4821)", seriesMasterId="S2"), "salt")
     assert "4821" not in lab.subject  # stored and shown cleaned
     assert match_series(lab, (Series(name="Lab", organizer=lab.organizer_email, subject="Lab meeting (PIN: 4821)"),)) is not None
+
+
+# ---- a fifth set: how hosts really write it -----------------------------------------------
+# 40 lines a reviewer wrote the way real invitations, recaps, chat and captions put a passcode,
+# without trying to beat the rules, each with an unrelated sentence next to it. No value may
+# survive, and the unrelated sentence must stay, apart from the two cases listed in LOST.
+
+REALISTIC = [('Zoom passcode: 486192\nPlease bring the revised recruitment slide.', '486192', 'Please bring the revised recruitment slide.', 'plain'),
+ ('The recording password is Harbor47. The slides are in the shared drive.', 'Harbor47', 'The slides are in the shared drive.', 'plain'),
+ ('Use 3694 as the PIN if you join by phone. We will start with the scanner update.', '3694', 'We will start with the scanner update.', 'plain'),
+ ('I reset the passcode for the replay. The new one is BirchTown. The first talk starts at minute eleven.', 'BirchTown', 'The first talk starts at minute eleven.', 'plain'),
+ ('Meeting ID: 912 5871 0463\nPasscode: 618504\nWe will leave time for questions.', '618504', 'We will leave time for questions.', 'plain'),
+ ('You can watch the practice talk at the link from yesterday. The password is meadow201. Please send comments by Friday.', 'meadow201', 'Please send comments by Friday.', 'plain'),
+ ('The passcode in the original invite is out of date. If you are on the hospital network and the sign-in page comes up again, please enter 6248. I attached the updated protocol.',
+  '6248',
+  'I attached the updated protocol.',
+  'plain'),
+ ("Today's Zoom passcode is below.\n\n447321\nPlease update the sample inventory.", '447321', 'Please update the sample inventory.', 'plain'),
+ ('Sorry, I put the wrong password in the calendar invite. Can you resend the abstract? The password should be limehouse5.', 'limehouse5', 'Can you resend the abstract?', 'plain'),
+ ('For the second session, enter 581093 when Zoom asks. Please use the same slide template.', '581093', 'Please use the same slide template.', 'plain'),
+ ('<p><b>Passcode:</b> <span>746805</span></p><p>We will review the pilot data first.</p>', '746805', 'We will review the pilot data first.', 'html'),
+ ('<table><tr><th>Meeting ID</th><td>936 4128 0625</td></tr><tr><th>Passcode</th><td>571409</td></tr></table><p>Bring your laptop if you can.</p>', '571409', 'Bring your laptop if you can.', 'html'),
+ ('<p>Use <strong>Hillside28</strong> as the password for the session recording.</p><p>The Q&amp;A starts after the second talk.</p>', 'Hillside28', 'The Q&A starts after the second talk.', 'html'),
+ ('<p>Zoom passcode: 814553. Lunch is provided for local attendees.</p>', '814553', 'Lunch is provided for local attendees.', 'html'),
+ ('<p>The replay password is further down in this email.</p><p>There were two abstracts for the methods session.</p><p>Password: NerveLab21</p>',
+  'NerveLab21',
+  'There were two abstracts for the methods session.',
+  'html'),
+ ('<p>The passcode is <b>813027</b> for Zoom and <b>6752</b> if you are coming in by phone.</p><p>We have the small conference room reserved.</p>',
+  '813027|6752',
+  'We have the small conference room reserved.',
+  'html'),
+ ('<p>The lab meeting is moving to Thursday.</p><p>Passcode for the rescheduled meeting: <code>220736</code></p>', '220736', 'The lab meeting is moving to Thursday.', 'html'),
+ ('<p>Recording access</p><ul><li>Link is on the course page.</li><li>Password: granite creek</li></ul><p>Please distribute the rubric to your group.</p>',
+  'granite creek',
+  'Please distribute the rubric to your group.',
+  'html'),
+ ('<p>Password: <b>704912</b></p><p>If that fails, the session chair can also get in with 9816 on her account.</p><p>Send the polling link to the moderators.</p>',
+  '704912|9816',
+  'Send the polling link to the moderators.',
+  'html'),
+ ('<p>Panelists, use the pin in your Zoom email: <b>5309</b>.</p><p>Check your microphone before the practice session.</p>', '5309', 'Check your microphone before the practice session.', 'html'),
+ ('Maya: password is cedar ridge\nNoor: The patient schedule is posted.', 'cedar ridge', 'The patient schedule is posted.', 'chat'),
+ ('Noor: can someone send me the zoom passcode?\nMaya: 573820\nNoor: I can take notes today.', '573820', 'I can take notes today.', 'chat'),
+ ('Jules: I keep getting prompted for a passcode\nPriya: try 802631\nJules: The presentation is on my desktop.', '802631', 'The presentation is on my desktop.', 'chat'),
+ ('Amira: Password for the recording is benchlab7\nAmira: Please do not circulate the slides yet.', 'benchlab7', 'Please do not circulate the slides yet.', 'chat'),
+ ("Priya: what is the pin?\nJules: it's 8402\nPriya: The imaging folks can join at noon.", '8402', 'The imaging folks can join at noon.', 'chat'),
+ ('Nina: Passcode for the seminar is 734516.\nNina: I will share the survey next.', '734516', 'I will share the survey next.', 'chat'),
+ ('Amira: can you paste the password here?\nEli: Yep, it should be meadowview, though I only tried it on the recording for the first session.\nAmira: I can send the slides now.',
+  'meadowview',
+  'I can send the slides now.',
+  'chat'),
+ ('Eli: The meeting passcode in the invite no longer works.\nEli: can you see my screen?\nAmira: use 950421', '950421', 'can you see my screen?', 'chat'),
+ ('Maya: Passcode for the rehearsal: network2026\nNoor: We have all the slide decks now.', 'network2026', 'We have all the slide decks now.', 'chat'),
+ ('Nina: Zoom asked me to enter something to join.\nJules: 682740\nNina: We still need a volunteer for the first demo.', '682740', 'We still need a volunteer for the first demo.', 'chat'),
+ ('Maya|The passcode is nine eight four one.||Noor|Please put your questions in chat.', 'nine eight four one', 'Please put your questions in chat.', 'vtt'),
+ ('Maya|If Zoom asks for a password, use||Maya|blue heron.||Maya|The consent slides are next.', 'blue heron', 'The consent slides are next.', 'vtt'),
+ ('Noor|Does anyone remember the passcode?||Priya|Seven two four five.||Noor|I will walk everyone through the figures.', 'seven two four five', 'I will walk everyone through the figures.', 'vtt'),
+ ('Priya|The phone pin is 6582.||Priya|We have two abstracts to go through.', '6582', 'We have two abstracts to go through.', 'vtt'),
+ ('Maya|I sent the wrong password for the recording yesterday.||Maya|The new one is creekside.||Noor|The second speaker agreed to share her slides.',
+  'creekside',
+  'The second speaker agreed to share her slides.',
+  'vtt'),
+ ('Jules|Use oak lane as the password for the replay.||Jules|The slides have the links to the code.', 'oak lane', 'The slides have the links to the code.', 'vtt'),
+ ("Priya|What's the password for the recording?||Nina|I think it's North Campus, but let me check the email I got from the host.||Priya|I need the figure from the last talk.",
+  'North Campus',
+  'I need the figure from the last talk.',
+  'vtt'),
+ ('Priya|The passcode is not the one on the calendar.||Nina|Did we have a slide for cohort two?||Priya|That plot is next. The passcode is 61742.',
+  '61742',
+  'Did we have a slide for cohort two?',
+  'vtt'),
+ ('Maya|You can enter 73621 when it asks you.||Noor|The pilot video is about three minutes long.', '73621', 'The pilot video is about three minutes long.', 'vtt'),
+ ('Noor|For people dialing in, the access code is two four zero seven.||Noor|Remember to mute when you are not talking.', 'two four zero seven', 'Remember to mute when you are not talking.', 'vtt')]
+LOST = {"Can you resend the abstract?", "can you see my screen?"}  # both follow a passcode said in a way the rules cannot see
+
+
+def _as_read_realistic(body: str, kind: str, tmp_path: _Path) -> str:
+    if kind in ("plain", "html"):
+        message = _EmailMessage()
+        message["From"], message["Subject"] = "host@example.edu", "Host recap"
+        message.set_content(body, subtype=kind)
+        mail = tmp_path / "recap.eml"
+        mail.write_bytes(message.as_bytes())
+        return scrub(read_document(mail))
+    if kind == "chat":
+        return "\n".join(f"{line.speaker}: {line.text}" for line in redacted(parse_transcript(redact(body + "\n"), "t.txt")).lines)
+    blocks = []
+    for i, part in enumerate(body.split("||")):
+        speaker, mark, words = part.partition("|")
+        speaker, words = (speaker, words) if mark else ("Dana", part)
+        blocks.append(f"00:00:{1 + 6 * i:02d}.000 --> 00:00:{5 + 6 * i:02d}.000\n<v {speaker}>{words}")
+    vtt = "WEBVTT\n\n" + "\n\n".join(blocks) + "\n"
+    return "\n".join(f"{line.speaker}: {line.text}" for line in redacted(parse_transcript(redact(vtt), "t.vtt")).lines)
+
+
+@pytest.mark.parametrize("body, secret, neighbor, kind", REALISTIC)
+def test_realistic_lines_lose_the_value_and_keep_the_next_sentence(body: str, secret: object, neighbor: str, kind: str, tmp_path: _Path) -> None:
+    kept = _as_read_realistic(body, kind, tmp_path)
+    for value in secret if isinstance(secret, (list, tuple)) else [secret]:
+        assert value.lower() not in kept.lower()
+    if neighbor not in LOST:
+        assert neighbor in kept
+
+
+SEVEN_MEETINGS = [('Imaging methods',
+  '\n'
+  "Ari: Let's start with the coil stability results from Monday.\n"
+  'Leena: I put the raw measurements in the acquisition folder.\n'
+  'Ari: The first image shows the reference position.\n'
+  'Leena: In the second image the marker looks slightly displaced.\n'
+  'Dave: Is that before or after the technician reseated the coil?\n'
+  'Leena: After. We kept both scans this time.\n'
+  'Ari: The earlier scan can go in the supplement.\n'
+  'Dave: Could we see the distortion field at the original resolution?\n'
+  'Leena: The display is currently downsampled.\n'
+  'Ari: Please export the native slices too.\n'
+  "Dave: I'll check whether the interpolation changes the boundary.\n"
+  'Leena: We should keep the two phantom orientations separate.\n'
+  'Ari: The lower edge is outside the mask in one of them.\n'
+  'Leena: That was the scan with the missing adjustment log.\n'
+  'Dave: Exclude it from the repeatability panel and explain why.\n'
+  'Ari: Agreed. Keep it in the acquisition table.\n'
+  'Leena: The house standard puts the reference scan first.\n'
+  'Dave: Can you label that explicitly for the reader?\n'
+  'Ari: The phase map should have a shared scale.\n'
+  'Leena: I will copy the limits from the first figure.\n'
+  'Dave: The low signal near the fixture is consistent across repeats.\n'
+  "Ari: We haven't checked the gradient table yet.\n"
+  'Leena: The table is in the run folder.\n'
+  'Dave: Send me the path after this.\n'
+  'Ari: The fit fails in the same corner with the simpler model.\n'
+  'Leena: It may be useful to simulate that case.\n'
+  'Dave: Try one example with the noise turned off.\n'
+  'Ari: The newest matrix has the bad voxels flagged.\n'
+  "Leena: I'll preserve the flags in the export.\n"
+  'Dave: The scan took twelve minutes, including repositioning.\n'
+  'Ari: Put acquisition time in the second column.\n'
+  'Leena: Does the report need a separate note for temperature?\n'
+  'Dave: Only if it differed between orientations.\n'
+  'Ari: The log says it was stable all afternoon.\n'
+  'Leena: I will confirm that with the technician.\n'
+  "Dave: Add the gradient plot to next week's agenda.\n"
+  'Ari: We can show the revised figure at the joint meeting.\n'
+  "Leena: I'll send a draft on Tuesday.\n"
+  'Dave: Please include the unscaled panel.\n'
+  "Ari: Thanks. That's everything for today.\n"),
+ ('Journal club',
+  '\n'
+  'Jade: I chose the paper on chronic electrode drift.\n'
+  'Ravi: The abstract describes two validation cohorts.\n'
+  'Jade: The first is a bench preparation.\n'
+  'Mo: The second is modeled from longitudinal recordings.\n'
+  'Ravi: They use the median across days as the reference.\n'
+  'Jade: That hides abrupt changes in the example on page six.\n'
+  'Mo: Do they show any result with a rolling reference?\n'
+  'Ravi: Only for the shorter session in the supplement.\n'
+  'Jade: Look at the third panel on the next page.\n'
+  'Mo: The first time bin is larger than the rest.\n'
+  'Ravi: It covers the initial settling period.\n'
+  'Jade: This version has an extra fold in the cross-validation.\n'
+  "Mo: The archived preprint doesn't say how folds are split.\n"
+  'Ravi: The accompanying repository has that detail.\n'
+  'Jade: We should cite the version that describes it.\n'
+  'Mo: The authors shared a simulated dataset as well.\n'
+  'Ravi: Its accession was 684 2713 5930 in the archive.\n'
+  'Jade: The simulation has fewer noisy units than the recordings.\n'
+  'Mo: That makes it a good test for the visualization.\n'
+  'Ravi: We could repeat their null analysis on the pilot.\n'
+  'Jade: Write down the assumptions before choosing a metric.\n'
+  "Mo: I don't think they adjusted for baseline firing rate.\n"
+  'Ravi: There is a paragraph about it in the limitations.\n'
+  "Jade: Let's read the sentence under the sensitivity table.\n"
+  'Mo: The wording is about chronic drift only.\n'
+  'Ravi: Our sessions are all shorter than theirs.\n'
+  'Jade: The figure would need a second axis to compare durations.\n'
+  'Mo: Put normalized error in both panels.\n'
+  'Ravi: I can mock that up for next week.\n'
+  'Jade: We may want the plain counts in the appendix.\n'
+  'Mo: You should include the dropped sessions in the denominator.\n'
+  "Ravi: I'll check how many were excluded for noise.\n"
+  "Jade: At the next journal club we'll look at the follow-up paper.\n"
+  'Mo: Can we alternate between models and experimental papers?\n'
+  'Ravi: That works. I can pick a methods paper for December.\n'
+  'Jade: Send us the citation before the weekend.\n'
+  "Mo: I'll link the figures we covered today.\n"
+  'Ravi: Include the repository version if you have it.\n'
+  "Jade: Good point. I'll add it to the reading list.\n"
+  'Mo: Thanks for leading the discussion.\n'),
+ ('Advisor one-on-one',
+  '\n'
+  'Tessa: I finished the first pass on the recruitment table.\n'
+  'Evan: How many people are still waiting on a return visit?\n'
+  'Tessa: Four, including one who asked about parking.\n'
+  'Evan: Do we need the dates in the internal slide?\n'
+  'Tessa: I can show counts by week instead.\n'
+  'Evan: That makes sense. Leave names in the restricted tracker.\n'
+  'Tessa: The coordinator saw two visits scheduled on the same morning.\n'
+  'Evan: Is the technician covering both?\n'
+  'Tessa: Only the first. The afternoon has an opening.\n'
+  'Evan: Ask the coordinator to move the second visit.\n'
+  "Tessa: I'll draft a message after our meeting.\n"
+  'Evan: The abstract currently has both outcomes in the opening line.\n'
+  'Tessa: I can lead with the primary one.\n'
+  'Evan: Put the secondary measure in the methods sentence.\n'
+  "Tessa: I haven't updated the coefficient intervals yet.\n"
+  'Evan: Show me the new plot once you have them.\n'
+  'Tessa: We planned to compare the estimates before and after adjustment.\n'
+  'Evan: Keep that plan. Explain what the adjustment changes.\n'
+  'Tessa: The newest analysis uses the first valid block for each participant.\n'
+  'Evan: Does that agree with the preregistration?\n'
+  'Tessa: Yes, except for one block we marked invalid in a notebook.\n'
+  'Evan: Put a copy of that note with the analysis record.\n'
+  'Tessa: Should I move the tutorial out of the repository?\n'
+  'Evan: Leave it there until the new student has tried it once.\n'
+  "Tessa: I'll ask them to try it with the sample dataset.\n"
+  'Evan: Keep track of questions they ask during setup.\n'
+  "Tessa: I'll make a list in the issue tracker.\n"
+  'Evan: You can skip the second model if time gets tight.\n'
+  'Tessa: I think I can finish both by Thursday.\n'
+  'Evan: The primary one is sufficient for our Friday meeting.\n'
+  "Tessa: I'll put that comparison first in the deck.\n"
+  'Evan: Good. Reserve the last two slides for open issues.\n'
+  'Tessa: Do you want the sensitivity results now?\n'
+  'Evan: We can look at them after the main result.\n'
+  'Tessa: The draft abstract is in the shared folder.\n'
+  'Evan: Send the version you want me to comment on.\n'
+  'Tessa: I can do that after checking the table against the plot.\n'
+  "Evan: I'll read it tomorrow morning.\n"
+  "Tessa: Thanks. I'll see you next week.\n"
+  'Evan: See you then.\n'),
+ ('Device bench review',
+  '\n'
+  'Inez: I set up the fixture the same way as last week.\n'
+  'Cal: The clamp seems tighter in the photo.\n'
+  'Inez: We switched to the longer screws at the back.\n'
+  'Sol: Did that affect the alignment of the connector?\n'
+  'Cal: Only the top edge moved when we tightened it.\n'
+  'Inez: The pin header still seats flush.\n'
+  'Sol: Mark the reference edge in the drawing.\n'
+  'Cal: I found a burr on the first spacer.\n'
+  'Inez: We can deburr the next batch before assembly.\n'
+  'Sol: Please keep one original spacer for the microscope.\n'
+  'Cal: I left it in the tray by the scope.\n'
+  'Inez: The ground pin is bent.\n'
+  'Sol: We measured 4300 cycles before the first failure.\n'
+  'Cal: That part came from a different lot.\n'
+  'Inez: Keep its trace and mark it in the legend.\n'
+  'Sol: The flex cable appears undamaged.\n'
+  'Cal: The pin on the opposite side has no visible wear.\n'
+  'Inez: Repeat the continuity test with the spare board.\n'
+  'Sol: I can do it before lunch.\n'
+  'Cal: The timestamp should be tied to the current trace.\n'
+  'Inez: The log has both timestamps if you scroll right.\n'
+  'Sol: The analyzer drops the first sample in its default view.\n'
+  'Cal: Use the raw export for the comparison.\n'
+  'Inez: Is the nuisance peak still present after grounding?\n'
+  'Sol: It is smaller but visible in the same band.\n'
+  "Cal: Let's save both versions with clear labels.\n"
+  'Inez: Keep the gain settings identical when you swap boards.\n'
+  "Sol: I'll write down the run order.\n"
+  'Cal: The first board had a loose connector.\n'
+  'Inez: Good catch. Put that note in the table.\n'
+  'Sol: We can revisit the endurance run with the new fixture.\n'
+  'Cal: Try a short run before leaving it unattended.\n'
+  'Inez: The bench is booked until late afternoon.\n'
+  "Sol: I'll reserve it tomorrow instead.\n"
+  'Cal: Please check whether the spare cable fits in the housing.\n'
+  'Inez: I have a drawing with the revised bend radius.\n'
+  'Sol: Can you send the drawing to me?\n'
+  "Inez: I'll send it when I get back to my desk.\n"
+  "Cal: We'll review the results at the next bench meeting.\n"
+  'Sol: Thanks, everyone.\n'),
+ ('Study operations',
+  '\n'
+  'Nell: The outreach list has been updated for the new semester.\n'
+  'Omar: Please use the new screening form on Monday.\n'
+  'Bess: The coordinator highlighted one changed exclusion criterion.\n'
+  "Nell: Let's read it together before we revise the worksheet.\n"
+  'Omar: The training video still shows the old screen.\n'
+  'Bess: I can replace that clip at the end of the week.\n'
+  'Nell: Our next two visits use the original script.\n'
+  'Omar: Were those visits enrolled before the amendment?\n'
+  'Bess: Yes, and their paperwork is already filed.\n'
+  'Nell: We should keep those instructions in a separate folder.\n'
+  "Omar: I'll put an archive label on the old forms.\n"
+  'Bess: The first question was confusing during the pilot.\n'
+  'Nell: Move the example so it sits directly after the question.\n'
+  'Omar: The examples currently have different type sizes.\n'
+  "Bess: I'll reset the template and check it in print.\n"
+  'Nell: The shared room has no afternoon booking on Wednesday.\n'
+  'Omar: I can move the mock visit there.\n'
+  'Bess: Tell the technician where the mock paperwork is kept.\n'
+  "Nell: There's a folder for it in the binder.\n"
+  'Omar: The audit export shows 172 forms for this month.\n'
+  'Bess: That includes duplicates from the trial import.\n'
+  'Nell: Keep a separate count of unique records.\n'
+  'Omar: The lab has confirmed freezer space for the next batch.\n'
+  'Bess: Should we change the order of the sample labels?\n'
+  'Nell: Keep the old order for this batch.\n'
+  'Omar: Put the new label layout in the amendment notes.\n'
+  "Bess: I'll bring a printed sample on Friday.\n"
+  'Nell: The courier revised the collection window.\n'
+  'Omar: We should avoid Friday afternoon shipments.\n'
+  'Bess: I can change the standing pickup to Thursday.\n'
+  'Nell: Check with the coordinator before setting a recurring time.\n'
+  'Omar: What time is the training session next week?\n'
+  'Bess: It starts an hour after the weekly briefing.\n'
+  'Nell: The briefing will be in the usual room.\n'
+  "Omar: I'll send the updated map to the new hires.\n"
+  'Bess: I should check the access instructions for the side door.\n'
+  'Nell: Security said to use the main entrance for now.\n'
+  "Omar: Let's set aside time for questions.\n"
+  "Bess: I'll add that to the training outline.\n"
+  "Nell: Thanks. I'll send the minutes later today.\n"),
+ ('Analysis sync with password-policy mention',
+  '\n'
+  "Anya: Let's compare the two baseline fits before looking at residuals.\n"
+  'Ben: The subject-level intercept has the widest interval.\n'
+  'Anya: Put both intervals on the same scale.\n'
+  'Dev: Have we checked whether any files were exported twice?\n'
+  'Ben: I removed two duplicate runs yesterday.\n'
+  'Anya: Were both duplicates from the pilot?\n'
+  'Dev: Yes, they shared a filename suffix.\n'
+  'Ben: The newer fit uses the curated manifest.\n'
+  'Anya: Open the residual plot for the high-amplitude block.\n'
+  'Dev: The lower panel looks asymmetric to me.\n'
+  'Ben: I can overlay the first ten seconds of each run.\n'
+  'Anya: Keep those traces separate from the pooled plot.\n'
+  'Dev: I think the resampling step explains some of the skew.\n'
+  'Ben: Before we change it, compare the first and last trials.\n'
+  'Anya: The jackknife estimates are in a separate table.\n'
+  'Dev: Save that table with the figures.\n'
+  'Ben: The password policy training came through this morning.\n'
+  'Anya: Please rerun the stratified bootstrap.\n'
+  "Dev: I'll export the confidence intervals when it finishes.\n"
+  'Ben: Can we reuse the same plot theme?\n'
+  'Anya: Yes, but annotate the participant counts.\n'
+  'Dev: We should hold the y limits fixed between panels.\n'
+  'Ben: The figures from last week used different axis limits.\n'
+  'Anya: Add a note to the slide if we show them again.\n'
+  'Dev: There is a negative trend in the longer runs.\n'
+  'Ben: I would wait to interpret it until all blocks are back.\n'
+  "Anya: That's fine. Include the raw plot in the supplement.\n"
+  'Dev: I can label the discarded sensor traces in gray.\n'
+  'Ben: Do we need labels on the valid traces too?\n'
+  'Anya: Only the ones we cite in the text.\n'
+  'Dev: I found the old analysis script in the scripts folder.\n'
+  'Ben: The old thresholds should stay in the table for comparison.\n'
+  'Anya: Put them in a second column.\n'
+  'Dev: I will check the alignment with the trial index.\n'
+  'Ben: We have a slot on Thursday to review the plots.\n'
+  'Anya: Can you send the residual panel beforehand?\n'
+  'Dev: Yes, by Wednesday afternoon.\n'
+  "Ben: I'll update the agenda.\n"
+  "Anya: Let's leave the last ten minutes for the draft.\n"
+  'Dev: Sounds good.\n'),
+ ('Data handoff with password-manager mention',
+  '\n'
+  'Mina: The raw files from the last visit are in the incoming folder.\n'
+  'Jae: The manifest has the same number of files as the scanner.\n'
+  'Mina: Check the timestamps against the acquisition sheet.\n'
+  'Kim: The network copy finished before noon.\n'
+  'Jae: The first dataset opens without an error.\n'
+  'Mina: Do we have all the calibration frames?\n'
+  'Kim: Yes, the technician put them in a separate folder.\n'
+  "Jae: I'll move that folder next to the raw data.\n"
+  'Mina: Use the date in the export name.\n'
+  'Kim: The date in the header is in local time.\n'
+  'Jae: Keep a copy of the original metadata.\n'
+  "Mina: We'll document that in the handoff notes.\n"
+  'Kim: What should I do with the two duplicate screenshots?\n'
+  'Jae: Leave those out of the processed archive.\n'
+  'Mina: Keep the screenshot showing the scratch location.\n'
+  'Kim: I tagged it with the run index.\n'
+  'Jae: The lab password manager migration is scheduled for 2027.\n'
+  'Mina: The calibration report is in the shared folder.\n'
+  "Kim: I'll ask the technician to sign it.\n"
+  'Jae: The approval sheet has a spot for the second reviewer.\n'
+  'Mina: I can be the second reviewer this time.\n'
+  'Kim: The black marker looks faint in the photograph.\n'
+  "Jae: Use the line drawing if the photo isn't clear.\n"
+  'Mina: We should include both in the training deck.\n'
+  'Kim: The median alignment error is smaller this session.\n'
+  'Jae: Did you measure it with both readers?\n'
+  'Mina: Only the first reader is done.\n'
+  'Kim: I can have the second review by Tuesday.\n'
+  'Jae: Put the results next to each other on the slide.\n'
+  'Mina: Does anyone still need a copy of the new visit template?\n'
+  'Kim: I have a copy in my onboarding folder.\n'
+  "Jae: I'll send the update when we have the final version.\n"
+  'Mina: The data dictionary should match the worksheet labels.\n'
+  'Kim: There are three fields that still need descriptions.\n'
+  'Jae: I can draft the first one after this.\n'
+  'Mina: Please send me the updated worksheet by Friday.\n'
+  'Kim: The next visit is already on the calendar.\n'
+  'Jae: The technician is free that morning.\n'
+  "Mina: Great. I'll confirm the room booking.\n"
+  'Kim: Thanks. See you next week.\n')]
+
+
+@pytest.mark.parametrize("name, text", SEVEN_MEETINGS)
+def test_seven_more_research_meetings_keep_every_line(name: str, text: str) -> None:
+    said = [row.split(": ", 1)[-1] for row in text.strip().splitlines()]
+    kept = [line.text for line in redacted(parse_transcript(redact(text), "meeting.txt")).lines]
+    changed = [(before, after) for before, after in zip(said, kept, strict=True) if before != after]
+    allowed = [("Its accession was 684 2713 5930 in the archive.", "Its accession was [number removed] in the archive.")]  # a grouped ten-digit number
+    assert changed == (allowed if name == "Journal club" else [])
+
+
+@pytest.mark.parametrize("sentence", ["The ground pin is bent.", "The pin is loose again.", "Check pin 12 on the headstage connector.", "Solder the pin for the ground wire."])
+def test_connector_pins_are_not_passcodes(sentence: str) -> None:
+    assert scrub(sentence) == sentence
+
+
+def test_series_written_by_hand_match_only_their_exact_title() -> None:
+    from znote import demo
+    from znote.config import Series
+    from znote.events import match_series, parse_event
+
+    raw = dict(demo.calendar(1)["value"][0])
+    new = parse_event(dict(raw, subject="Microscopy orientation (PIN # 4821, new students)", seriesMasterId="N"), "salt")
+    back = parse_event(dict(raw, subject="Microscopy orientation (PIN # 7614, returning students)", seriesMasterId="R"), "salt")
+    assert new.subject == back.subject  # cleaned, they look alike
+    first = Series(name="New", organizer=new.organizer_email, subject="Microscopy orientation (PIN # 4821, new students)")
+    second = Series(name="Returning", organizer=new.organizer_email, subject="Microscopy orientation (PIN # 7614, returning students)")
+    assert match_series(new, (first, second)) is first and match_series(back, (first, second)) is second
+    assert match_series(back, (first,)) is None  # only one followed: the other is not filed under it
+    copied = Series(name="Copied", organizer=new.organizer_email, subject=new.subject)  # the cleaned title, copied from `znote upcoming`
+    assert match_series(new, (copied,)) is None and match_series(back, (copied,)) is None
+
+
+@pytest.mark.parametrize("title", ["Journal Club (Passcode: 2671; backup: 5329)", "Journal Club (Passcode: 2671, backup 5329)"])
+def test_a_backup_value_in_a_title_goes_too(title: str) -> None:
+    from znote.text import redact_title
+
+    assert "5329" not in redact_title(title) and redact_title(title) == "Journal Club (Passcode: [removed])"

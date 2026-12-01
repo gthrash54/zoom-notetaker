@@ -139,17 +139,22 @@ def parse_event(raw: dict, salt: str) -> Event:
 def match_series(event: Event, series: tuple[Series, ...]) -> Series | None:
     """The allowlist entry this event belongs to, if any.
 
-    The organizer must match. Then the pinned series ID decides. Without a pinned ID, the
-    subject must match exactly and the event must be part of a recurring series.
+    The organizer must match. Then the pinned series ID decides (`znote series add` always pins
+    one). Without a pinned ID, the subject must match the title exactly as Outlook has it, and
+    the event must be part of a recurring series.
     """
-    for entry in series:
-        if entry.organizer != event.organizer_email:
-            continue
-        if entry.series_id:
-            if entry.series_id == event.series_id:
-                return entry
-        elif event.series_id and (entry.subject.casefold() == event.raw_subject.casefold() or clean_subject(entry.subject).casefold() == event.subject.casefold()):
-            return entry  # the title as written decides first, so cleaning two titles alike cannot merge two series
+    mine = [entry for entry in series if entry.organizer == event.organizer_email]
+    for entry in mine:  # a pinned series ID decides first
+        if entry.series_id and entry.series_id == event.series_id:
+            return entry
+    if not event.series_id:
+        return None
+    # Then the title exactly as Outlook has it, never the cleaned one: "Orientation (PIN # 4821, new
+    # students)" and "Orientation (PIN # 7614, returning students)" clean to the same text.
+    title = event.raw_subject.casefold()
+    for entry in mine:
+        if not entry.series_id and re.sub(r"\s+", " ", entry.subject).strip().casefold() == title:
+            return entry
     return None
 
 
