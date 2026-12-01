@@ -38,16 +38,20 @@ def check(command: tuple[str, ...]) -> str | None:
     for tool in (command[0], "ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             return f"`{tool}` is not installed"
+    if "-m" in command[:-1] and not Path(command[command.index("-m") + 1]).is_file():
+        return f"the speech-to-text model file is missing: {command[command.index('-m') + 1]}"
     return None
 
 
 def model_name(command: tuple[str, ...]) -> str:
     """What did the transcribing, for the note's source line."""
     if command[0] != "voxtype":
+        if "-m" in command[:-1]:  # whisper.cpp: the program and the model file
+            return f"{Path(command[0]).name}, {Path(command[command.index('-m') + 1]).name}"
         return Path(command[0]).name
     base = Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser()
     try:
-        config = tomllib.loads((base / "voxtype" / "config.toml").read_text())
+        config = tomllib.loads((base / "voxtype" / "config.toml").read_text(encoding="utf-8"))
         return f"voxtype, Whisper {config['whisper']['model']}"
     except (OSError, KeyError, tomllib.TOMLDecodeError):
         return "voxtype, Whisper"
@@ -87,7 +91,7 @@ def parse_voxtype(stdout: str) -> str:
 
 def _run(command: list[str], timeout: float) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+        return subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False)
     except subprocess.TimeoutExpired as err:
         raise RuntimeError(f"`{command[0]}` did not finish within {int(timeout)} s") from err
 
@@ -133,7 +137,7 @@ def transcribe(files: list[Path], workdir: Path, chunk_seconds: int, command: tu
         cuts = plan_cuts(duration, parse_silences(log.stderr), chunk_seconds)
         folder = workdir / f"part{number:02d}"
         plan = ",".join(str(c) for c in cuts)
-        if not (folder / "cuts.txt").exists() or (folder / "cuts.txt").read_text() != plan:
+        if not (folder / "cuts.txt").exists() or (folder / "cuts.txt").read_text(encoding="utf-8") != plan:
             shutil.rmtree(folder, ignore_errors=True)  # a different plan: old chunk texts do not apply
         starts = [0.0] + cuts
         pending = [i for i in range(len(starts)) if not (folder / f"chunk{i:04d}.txt").exists()]

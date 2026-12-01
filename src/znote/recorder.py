@@ -212,7 +212,7 @@ def decide(cfg: Config, now: datetime, windows: list[Window], call: Call | None,
 
 def _run(command: list[str]) -> str:
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=10, check=False)
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
         return ""
     return done.stdout if done.returncode == 0 else ""
@@ -324,7 +324,7 @@ def _sidecar(part: Path) -> Path:
 
 
 def _private(path: Path, text: str) -> None:
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     path.chmod(0o600)
 
 
@@ -347,7 +347,7 @@ def begin(cfg: Config, window: Window, call: Call, now: datetime, popen: Callabl
 def load_recorded(cfg: Config, now: datetime) -> dict[str, timedelta]:
     """Time recorded per meeting, as saved by earlier runs of the watcher. Entries older than two days are dropped."""
     try:
-        saved = json.loads((staging(cfg) / "recorded.json").read_text())
+        saved = json.loads((staging(cfg) / "recorded.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     totals = {}
@@ -368,7 +368,7 @@ def _count(cfg: Config, seen: Watcher, current: Recording, now: datetime) -> Non
 def _recover(cfg: Config, seen: Watcher, part: Path, now: datetime) -> None:
     """A recording a crash or a shutdown left behind: filed, and its length counted toward max_hours."""
     try:
-        about = json.loads(_sidecar(part).read_text())
+        about = json.loads(_sidecar(part).read_text(encoding="utf-8"))
         started, short = from_iso(about["started_utc"]), str(about["short"])
         ended = datetime.fromtimestamp(part.stat().st_mtime, timezone.utc)
     except (OSError, ValueError, KeyError):
@@ -418,7 +418,7 @@ def hand_over(cfg: Config, part: Path, ended: datetime | None = None) -> Path | 
     """
     about_path = _sidecar(part)
     try:
-        about = json.loads(about_path.read_text())
+        about = json.loads(about_path.read_text(encoding="utf-8"))
         started = from_iso(about["started_utc"])
     except (OSError, ValueError, KeyError):
         return None  # not ours, or already handed over
@@ -433,7 +433,7 @@ def hand_over(cfg: Config, part: Path, ended: datetime | None = None) -> Path | 
     folder.mkdir(parents=True, exist_ok=True)
     if about.get("series") == CALLS:  # a call of its own: the pass makes a meeting for it from this file
         try:
-            first = json.loads((folder / CALL_FILE).read_text()).get("start_utc")
+            first = json.loads((folder / CALL_FILE).read_text(encoding="utf-8")).get("start_utc")
         except (OSError, ValueError, AttributeError):
             first = None
         record = {"key": about["key"], "short": about["short"], "subject": about["subject"], "start_utc": first or about["start_utc"], "end_utc": iso(stopped)}
@@ -457,7 +457,7 @@ def stop_requests(cfg: Config, now: datetime, kind: str = "stop") -> set[str]:
     folder = staging(cfg)
     for path in folder.glob(f"{kind}-*") if folder.is_dir() else []:
         try:
-            asked = from_iso(path.read_text().strip())
+            asked = from_iso(path.read_text(encoding="utf-8").strip())
         except (OSError, ValueError):
             asked = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
         if now - asked > timedelta(days=1):
@@ -474,7 +474,7 @@ def request_stop(cfg: Config, now: datetime, discard_it: bool = False) -> str | 
     """
     current = staging(cfg) / "current.json"
     try:
-        about = json.loads(current.read_text())
+        about = json.loads(current.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     _private(staging(cfg) / f"stop-{about['short']}", iso(now))

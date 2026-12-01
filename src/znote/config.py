@@ -122,7 +122,7 @@ KNOWN_KEYS = {
     "zoom": {"recordings_dir", "timezone", "settle_seconds", "grace_minutes"},
     "inbox": {"path", "extra_paths"},
     "notes": {"vault", "folder", "filename", "transcript_in_note", "placeholder_notes", "waiting_days", "quiet_seconds"},
-    "whisper": {"backend", "command", "chunk_seconds"},
+    "whisper": {"backend", "command", "chunk_seconds", "model", "program"},
     "summary": {"backend", "url", "model", "autostart"},
     "recorder": {"early_minutes", "late_minutes", "stop_after_seconds", "max_hours", "microphone", "every_call"},
 }
@@ -207,10 +207,20 @@ def _terms(table: dict) -> tuple[tuple[str, str], ...]:
 VOXTYPE_COMMAND = ("voxtype", "--quiet", "transcribe", "--engine", "whisper", "{wav}")
 
 
-def _whisper_command(whisper: dict) -> tuple[str, ...]:
-    """The speech-to-text command. `backend = "command"` lets you name any local program."""
+def _whisper_command(whisper: dict, base: Path) -> tuple[str, ...]:
+    """The speech-to-text command.
+
+    "voxtype" (Linux), "whisper.cpp" (macOS, Windows and Linux: whisper-cli and a model file),
+    or "command", which names any local program that reads a 16 kHz WAV and prints the words.
+    """
     command = tuple(_get(whisper, "whisper", "command", list, []))  # type: ignore[arg-type]  # checked whichever backend is on
-    if str(whisper.get("backend", "voxtype")) != "command":
+    backend = str(whisper.get("backend", "voxtype"))
+    if backend == "whisper.cpp":
+        model = str(_get(whisper, "whisper", "model", str, ""))
+        if not model:
+            raise ConfigError('[whisper] backend = "whisper.cpp" needs model = "the model file", for example "~/whisper-models/ggml-base.en.bin".')
+        return (str(_get(whisper, "whisper", "program", str, "whisper-cli")), "-m", str(_path(model, base)), "-nt", "-np", "-f", "{wav}")
+    if backend != "command":
         return VOXTYPE_COMMAND
     if not command or not any("{wav}" in part for part in command):
         raise ConfigError('[whisper] backend = "command" needs command = ["program", ..., "{wav}"].')
@@ -305,8 +315,8 @@ def load(path: Path | None = None) -> Config:
         placeholder_notes=bool(_get(notes, "notes", "placeholder_notes", bool, True)),
         waiting_days=number(notes, "notes", "waiting_days", 30, 0, 3660),
         quiet_seconds=number(notes, "notes", "quiet_seconds", 30, 0, 86400),
-        whisper_backend=_choice(str(_get(whisper, "whisper", "backend", str, "voxtype")), ("voxtype", "command", "none"), "[whisper] backend"),
-        whisper_command=_whisper_command(whisper),
+        whisper_backend=_choice(str(_get(whisper, "whisper", "backend", str, "voxtype")), ("voxtype", "whisper.cpp", "command", "none"), "[whisper] backend"),
+        whisper_command=_whisper_command(whisper, base),
         whisper_chunk_seconds=number(whisper, "whisper", "chunk_seconds", 60, 10, 1800),
         terms=_terms(_section(data, "terms")),
         summary_backend=_choice(str(_get(summary, "summary", "backend", str, "ollama")), ("ollama", "none"), "[summary] backend"),

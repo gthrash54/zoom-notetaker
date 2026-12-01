@@ -17,7 +17,6 @@ Docs used (read 2026-11-30):
 from __future__ import annotations
 
 import base64
-import fcntl
 import hashlib
 import http.client
 import json
@@ -35,6 +34,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from .config import Config
+from .locks import lock
 from .text import atomic_write, printable, redact
 
 # Fields asked for. Calendars.ReadBasic leaves out the invite body, so `body` is only
@@ -126,7 +126,7 @@ def _save_token(cfg: Config, token: dict) -> None:
 def _load_token(cfg: Config) -> dict | None:
     """The saved sign-in, if it belongs to the app, tenant and login server in the config."""
     try:
-        record = json.loads(token_path(cfg).read_text())
+        record = json.loads(token_path(cfg).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return record if all(record.get(key) == value for key, value in _owner(cfg).items()) else None
@@ -284,7 +284,7 @@ def _token_lock(cfg: Config) -> Iterator[None]:
     """One refresh at a time, also across processes (the 5-minute run and the recorder)."""
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
     with open(cfg.state_dir / "graph_token.lock", "w") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        lock(handle, wait=True)
         yield
 
 

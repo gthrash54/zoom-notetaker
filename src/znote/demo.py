@@ -261,7 +261,7 @@ def build(root: Path, say: Callable[[str], None] | None = None) -> Config:
                 say(f"The earlier demo folder was changed after it was made, so it was kept as {kept}")
     for folder in ("Zoom", "Inbox", "Vault/Meetings/Zoom", "state"):
         (root / folder).mkdir(parents=True, exist_ok=True)
-    (root / MARKER).write_text("Made by `znote demo`. Safe to delete.\n")
+    (root / MARKER).write_text("Made by `znote demo`. Safe to delete.\n", encoding="utf-8")
     (root / "config.toml").write_text(CONFIG, encoding="utf-8")
     set_calendar(root, 1)
     return config_module.load(root / "config.toml")
@@ -314,7 +314,7 @@ def story(root: Path, say: Callable[[str], None], *, use_model: bool = True, mod
         result = pipeline.run(cfg, local(now), use_config_model=use_model, model=model, **kwargs)  # type: ignore[arg-type]
         for line in result.lines or ["Nothing new."]:
             say(f"  {line}")
-        (root / "now.txt").write_text(now)
+        (root / "now.txt").write_text(now, encoding="utf-8")
 
     say(f"Sandbox: {root}")
     say("It is rebuilt on every run. A folder you changed after an earlier run is kept under another name.")

@@ -413,7 +413,7 @@ def media_seconds(path: Path) -> float | None:
     try:
         out = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
-            capture_output=True, text=True, timeout=60, check=False,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False,
         )
         return float(out.stdout.strip())
     except (OSError, ValueError, subprocess.SubprocessError):

@@ -227,7 +227,7 @@ def add_calls(cfg: Config, state: State, now: datetime, report: Report) -> None:
         return
     for folder in sorted(p for p in cfg.inbox.iterdir() if p.is_dir()):
         try:
-            about = json.loads((folder / CALL_FILE).read_text())
+            about = json.loads((folder / CALL_FILE).read_text(encoding="utf-8"))
             key, start, end = str(about["key"]), str(about["start_utc"]), str(about["end_utc"])
             from_iso(start), from_iso(end)  # noqa: B018  readable times, or the file is skipped
         except (OSError, ValueError, KeyError, TypeError):

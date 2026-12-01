@@ -12,11 +12,12 @@ disk, a restart or an interrupted run continues where it stopped.
 
 from __future__ import annotations
 
-import fcntl
 import secrets
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+
+from .locks import lock as lock_file
 from typing import IO, Iterable
 
 SCHEMA = """
@@ -90,7 +91,7 @@ class State:
         if lock:
             self._lock = open(folder / "lock", "w")
             try:
-                fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_file(self._lock, wait=False)
             except OSError as err:
                 self._lock.close()
                 raise Busy("Another znote run is in progress. Try again in a minute.") from err

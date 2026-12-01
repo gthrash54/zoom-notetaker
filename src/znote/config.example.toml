@@ -51,7 +51,10 @@ waiting_days = 30                     # after this, status says "No host materia
 quiet_seconds = 30                    # a note you changed this recently is left alone until the next pass
 
 [whisper]
-backend = "voxtype"    # local speech to text. "command" uses your own program. "none" turns it off.
+backend = "voxtype"    # local speech to text: "voxtype" (Linux), "whisper.cpp", "command" (your own program) or "none" (off)
+# With backend = "whisper.cpp" (macOS, Windows, Linux): whisper.cpp's whisper-cli and a model file you downloaded.
+# model = "~/whisper-models/ggml-base.en.bin"
+# program = "whisper-cli"   # its name or full path, if it is not on your PATH
 # With backend = "command": any local program that reads a 16 kHz mono WAV and prints the words.
 # command = ["whisper-cli", "-m", "/path/to/ggml-medium.en.bin", "-nt", "-np", "-f", "{wav}"]
 chunk_seconds = 60     # audio is cut at pauses about this often (10 to 1800), which sets how fine the times are

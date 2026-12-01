@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,8 @@ from .text import printable, redact, shell_word
 from .whisper import Unavailable
 
 UNIT_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser() / "systemd" / "user"
+LAUNCH_AGENT = Path("~/Library/LaunchAgents/org.znote.run.plist").expanduser()  # macOS
+TASK_NAME = "znote"  # Windows Task Scheduler
 
 
 def _now(args: argparse.Namespace, cfg: Config | None = None) -> datetime:
@@ -42,7 +45,7 @@ def _now(args: argparse.Namespace, cfg: Config | None = None) -> datetime:
     pinned = args.now or os.environ.get("ZNOTE_NOW")
     sandbox = demo.default_dir() if args.demo else Path(args.config).expanduser().parent if args.config else None
     if not pinned and sandbox is not None and (sandbox / demo.MARKER).exists() and (sandbox / "now.txt").exists():
-        pinned = (sandbox / "now.txt").read_text().strip()  # a demo sandbox keeps its own clock
+        pinned = (sandbox / "now.txt").read_text(encoding="utf-8").strip()  # a demo sandbox keeps its own clock
     if pinned:
         moment = datetime.fromisoformat(pinned)
         return moment if moment.tzinfo else moment.replace(tzinfo=cfg.tz if cfg else demo.CHICAGO)
@@ -93,7 +96,11 @@ def cmd_init(args: argparse.Namespace) -> int:
         print(f"A config file already exists at {path}. Nothing changed.")
         return 0
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(resources.files("znote").joinpath("config.example.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    text = resources.files("znote").joinpath("config.example.toml").read_text(encoding="utf-8")
+    if not sys.platform.startswith("linux") or not shutil.which("voxtype"):  # voxtype is Linux only: whisper.cpp elsewhere
+        text = text.replace('backend = "voxtype"    #', 'backend = "whisper.cpp"   # set model below to the file you downloaded.', 1)
+        text = text.replace('# model = "~/whisper-models/ggml-base.en.bin"', 'model = "~/whisper-models/ggml-base.en.bin"', 1)
+    path.write_text(text, encoding="utf-8")
     print(f"Wrote {path}. Open it, set your vault path and your name, then run `znote doctor`.")
     return 0
 
@@ -252,17 +259,58 @@ def cmd_summarize(args: argparse.Namespace) -> int:
 def _systemctl(*parts: str) -> subprocess.CompletedProcess:
     if not shutil.which("systemctl"):
         raise ConfigError("`systemctl` was not found. The timer needs systemd. Without it, run `znote run` from cron or by hand.")
-    return subprocess.run(["systemctl", "--user", *parts], capture_output=True, text=True, check=False)
+    return subprocess.run(["systemctl", "--user", *parts], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+
+
+def scheduler() -> str:
+    """What runs znote every 5 minutes here: systemd (Linux), launchd (macOS) or schtasks (Windows)."""
+    if sys.platform == "darwin":
+        return "launchd"
+    return "schtasks" if os.name == "nt" else "systemd"
+
+
+def _command(parts: list[str]) -> subprocess.CompletedProcess:
+    if not shutil.which(parts[0]):
+        raise ConfigError(f"`{parts[0]}` was not found. Run `znote run` by hand, or from a scheduler of your own.")
+    return subprocess.run(parts, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+
+
+def render_launch_agent(program: str, config_path: Path, log: Path, path_env: str) -> str:
+    """The launchd job (macOS) that runs `znote run` every 5 minutes, at low priority."""
+    job = {
+        "Label": "org.znote.run",
+        "ProgramArguments": [program, "--config", str(config_path), "run"],
+        "StartInterval": 300,
+        "RunAtLoad": True,
+        "ProcessType": "Background",
+        "Nice": 10,
+        "EnvironmentVariables": {"PATH": path_env},  # launchd starts with a bare PATH, without Homebrew's ffmpeg, ollama and whisper-cli
+        "StandardOutPath": str(log),
+        "StandardErrorPath": str(log),
+    }
+    return plistlib.dumps(job).decode()
+
+
+def task_command(python: Path, config_path: Path) -> str:
+    """The Windows scheduled task's command. pythonw runs it without opening a window every 5 minutes."""
+    windowless = python.with_name("pythonw.exe")
+    return f'"{windowless if windowless.exists() else python}" -m znote --config "{config_path}" run'
 
 
 def _timer_state() -> str:
-    if not shutil.which("systemctl"):
-        return "systemd not found"
-    enabled = _systemctl("is-enabled", "znote.timer").stdout.strip() == "enabled"
-    active = _systemctl("is-active", "znote.timer").stdout.strip() == "active"
-    if enabled and active:
-        return "on (every 5 minutes). Turn off with: znote auto off"
-    return "off. Turn on with: znote auto on"
+    kind = scheduler()
+    try:
+        if kind == "launchd":
+            on = _command(["launchctl", "print", f"gui/{os.getuid()}/org.znote.run"]).returncode == 0
+        elif kind == "schtasks":
+            on = _command(["schtasks", "/Query", "/TN", TASK_NAME]).returncode == 0
+        elif not shutil.which("systemctl"):
+            return "systemd not found"
+        else:
+            on = _systemctl("is-enabled", "znote.timer").stdout.strip() == "enabled" and _systemctl("is-active", "znote.timer").stdout.strip() == "active"
+    except ConfigError as err:
+        return str(err)
+    return "on (every 5 minutes). Turn off with: znote auto off" if on else "off. Turn on with: znote auto on"
 
 
 def render_service(program: str, config_path: Path, alert_on_failure: bool, unit: str = "znote.service") -> str:
@@ -270,7 +318,7 @@ def render_service(program: str, config_path: Path, alert_on_failure: bool, unit
     for value in (program, str(config_path)):
         if any(ch in value for ch in '"\\\n'):
             raise ConfigError(f"Cannot put this path in a systemd unit, it contains a quote, backslash or line break: {value}")
-    text = resources.files("znote").joinpath("units").joinpath(unit).read_text()
+    text = resources.files("znote").joinpath("units").joinpath(unit).read_text(encoding="utf-8")
     # "%" starts a systemd specifier, so a literal percent sign in a path is written "%%".
     text = text.replace("@PROGRAM@", program.replace("%", "%%")).replace("@CONFIG@", str(config_path).replace("%", "%%"))
     return text.replace("@ONFAILURE@\n", "OnFailure=notify-failure@%n.service\n" if alert_on_failure else "")
@@ -280,17 +328,39 @@ def cmd_auto(args: argparse.Namespace) -> int:
     if args.action == "status":
         print(f"Auto-run: {_timer_state()}")
         return 0
+    kind = scheduler()
     if args.action == "off":
-        done = _systemctl("disable", "--now", "znote.timer")
-        print("Ran: systemctl --user disable --now znote.timer")
+        if kind == "launchd":
+            done = _command(["launchctl", "bootout", f"gui/{os.getuid()}", str(LAUNCH_AGENT)])
+            LAUNCH_AGENT.unlink(missing_ok=True)
+            print(f"Ran: launchctl bootout gui/{os.getuid()} {LAUNCH_AGENT}")
+        elif kind == "schtasks":
+            done = _command(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"])
+            print(f"Ran: schtasks /Delete /TN {TASK_NAME} /F")
+        else:
+            done = _systemctl("disable", "--now", "znote.timer")
+            print("Ran: systemctl --user disable --now znote.timer")
         print("Auto-run is off. Nothing runs until you type `znote run` or `znote auto on`." if done.returncode == 0 else done.stderr.strip())
         return done.returncode
     cfg = _config(args)  # fail early if the config is broken
     program = os.path.normpath(shutil.which("znote") or str(Path(sys.argv[0]).resolve()))
+    if kind == "launchd":
+        LAUNCH_AGENT.parent.mkdir(parents=True, exist_ok=True)
+        LAUNCH_AGENT.write_text(render_launch_agent(program, cfg.path, cfg.state_dir / "auto-run.log", os.environ.get("PATH", "")), encoding="utf-8")
+        _command(["launchctl", "bootout", f"gui/{os.getuid()}", str(LAUNCH_AGENT)])  # an older copy, if one is loaded
+        done = _command(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(LAUNCH_AGENT)])
+        print(f"Wrote {LAUNCH_AGENT}")
+        print(f"Ran: launchctl bootstrap gui/{os.getuid()} {LAUNCH_AGENT}")
+    elif kind == "schtasks":
+        done = _command(["schtasks", "/Create", "/TN", TASK_NAME, "/SC", "MINUTE", "/MO", "5", "/TR", task_command(Path(sys.executable), cfg.path), "/F"])
+        print(f"Ran: schtasks /Create /TN {TASK_NAME} /SC MINUTE /MO 5 /F")
+    if kind != "systemd":
+        print("Auto-run is on: `znote run` every 5 minutes. Turn off with: znote auto off" if done.returncode == 0 else (done.stderr or done.stdout).strip())
+        return done.returncode
     service = render_service(program, cfg.path, (UNIT_DIR / "notify-failure@.service").exists())
     UNIT_DIR.mkdir(parents=True, exist_ok=True)
-    (UNIT_DIR / "znote.service").write_text(service)
-    (UNIT_DIR / "znote.timer").write_text(resources.files("znote").joinpath("units").joinpath("znote.timer").read_text())
+    (UNIT_DIR / "znote.service").write_text(service, encoding="utf-8")
+    (UNIT_DIR / "znote.timer").write_text(resources.files("znote").joinpath("units").joinpath("znote.timer").read_text(encoding="utf-8"))
     _systemctl("daemon-reload")
     done = _systemctl("enable", "--now", "znote.timer")
     print(f"Wrote {UNIT_DIR / 'znote.service'} and znote.timer")
@@ -349,6 +419,8 @@ def cmd_record(args: argparse.Namespace) -> int:
         else:
             print(f"{series.name}: no longer recorded.")
         return 0
+    if args.action in ("watch", "on") and not sys.platform.startswith("linux"):
+        raise ConfigError("The recorder works on Linux only for now: it finds Zoom's audio through PipeWire or PulseAudio.")
     if args.action == "watch":
         recorder.watch(cfg.path)
         return 0
@@ -358,7 +430,7 @@ def cmd_record(args: argparse.Namespace) -> int:
                 raise ConfigError(f"`{tool}` was not found. The recorder needs ffmpeg and pactl (PipeWire or PulseAudio).")
         program = os.path.normpath(shutil.which("znote") or str(Path(sys.argv[0]).resolve()))
         UNIT_DIR.mkdir(parents=True, exist_ok=True)
-        (UNIT_DIR / "znote-recorder.service").write_text(render_service(program, cfg.path, False, "znote-recorder.service"))
+        (UNIT_DIR / "znote-recorder.service").write_text(render_service(program, cfg.path, False, "znote-recorder.service"), encoding="utf-8")
         _systemctl("daemon-reload")
         done = _systemctl("enable", "--now", "znote-recorder.service")
         print(f"Wrote {UNIT_DIR / 'znote-recorder.service'}")
@@ -374,7 +446,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         print("The recorder learns when meetings are from the calendar readings of `znote run`, and the 5-minute timer that runs it is off. Turn it on with: znote auto on")
     current = recorder.staging(cfg) / "current.json"
     if current.exists():
-        print(f"Recording now: {printable(current.read_text())[:200]}")
+        print(f"Recording now: {printable(current.read_text(encoding='utf-8'))[:200]}")
     call = recorder.find_call()
     print(f"Zoom call audio on this computer: {'found (speaker ' + call.speaker + ', microphone ' + call.microphone + ')' if call else 'none right now'}")
     print(f"What is recorded: {recorder.scope(cfg)}")
