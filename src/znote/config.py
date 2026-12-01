@@ -249,7 +249,11 @@ def load(path: Path | None = None) -> Config:
     vault = _path(notes["vault"], base)
     fixture = _get(cal, "calendar", "fixture", str, "")
     summary_url = str(_get(summary, "summary", "url", str, "http://127.0.0.1:11434")).rstrip("/")
-    if urllib.parse.urlparse(summary_url).hostname not in ("127.0.0.1", "localhost", "::1"):
+    try:
+        summary_host = urllib.parse.urlparse(summary_url).hostname
+    except ValueError as err:  # "http://[::1:11434" (no closing bracket)
+        raise ConfigError(f"[summary] url is not a valid address ({err}): {summary_url!r}") from err
+    if summary_host not in ("127.0.0.1", "localhost", "::1"):
         raise ConfigError(f"[summary] url must be on this computer (127.0.0.1, localhost or ::1), got {summary_url!r}. Meeting text is never sent anywhere else.")
 
     unknown = set(data) - set(KNOWN_KEYS) - {"terms", "series"}

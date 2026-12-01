@@ -214,7 +214,7 @@ def test_the_ffmpeg_command_puts_you_left_and_everyone_else_right(tmp_path: Path
 def test_the_calendar_is_asked_again_right_before_a_start(cfg: Config, notices: list, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = _recording_journal_club(cfg)
     windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
-    assert recorder.still_on(cfg, windows[0]) is True  # the demo calendar has it as accepted
+    assert recorder.still_on(cfg, windows[0]) == windows[0]  # the demo calendar has it as accepted, at the same times
     gone = Window("not-on-the-calendar", "cccc3333", "Journal Club", "Journal Club", windows[0].start, windows[0].end)
     assert recorder.still_on(cfg, gone) is False
 
@@ -448,3 +448,66 @@ def test_the_start_notice_says_what_is_recorded_with_the_microphone_off(cfg: Con
     cfg = config_module.load(cfg.path)
     _step(cfg, "2026-12-02 12:01", Watcher(), CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
     assert recorder.SCOPE_WITHOUT_MICROPHONE in notices[-1][1] and recorder.SCOPE not in notices[-1][1]
+
+
+# ---- round 22 --------------------------------------------------------------------------------
+
+
+def test_a_meeting_moved_to_later_is_not_started_at_its_old_time(cfg: Config, notices: list) -> None:
+    from dataclasses import replace
+
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    moved = replace(windows[0], start=AT("2026-12-02 12:30"), end=AT("2026-12-02 13:30"))  # the organizer moved it, the state does not know yet
+    seen = Watcher()
+    assert _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=lambda *_: moved).startswith("moved, not on now")
+    assert seen.current is None
+    started = _step(cfg, "2026-12-02 12:25", seen, CALL, windows, check=lambda *_: moved)  # within 10 minutes of the new start
+    assert started.startswith("started") and seen.current is not None and seen.current.window.end == AT("2026-12-02 13:30")
+
+
+def test_a_move_noticed_while_recording_takes_the_new_times(cfg: Config, notices: list) -> None:
+    from dataclasses import replace
+
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    later = replace(windows[0], start=AT("2026-12-02 14:00"), end=AT("2026-12-02 15:00"))
+    assert _step(cfg, "2026-12-02 12:06", seen, CALL, windows, check=lambda *_: later).startswith("stopped")  # this call is not that meeting
+
+
+def test_turning_the_microphone_off_while_recording_stops_recording_it(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    assert seen.current is not None and seen.current.microphone
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nmicrophone = false\n")
+    off = config_module.load(cfg.path)
+    assert _step(off, "2026-12-02 12:20", seen, CALL, windows).startswith("microphone off")
+    started: list[list[str]] = []
+
+    class Watched(FakeFfmpeg):
+        def __init__(self, args: list[str], **kw: object) -> None:
+            started.append(args)
+            super().__init__(args, **kw)
+
+    assert recorder.step(off, AT("2026-12-02 12:20:10"), seen, CALL, windows, AT("2026-12-02 12:20"), popen=Watched).startswith("started")
+    assert CALL.microphone not in started[-1] and started[-1].count("-i") == 1  # the new file has no microphone
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]  # the first 19 minutes are kept
+
+
+def test_record_stop_also_works_when_the_config_has_a_bad_address(cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    from znote import cli
+
+    ran: list[tuple[str, ...]] = []
+
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    monkeypatch.setattr(cli, "_systemctl", lambda *parts: ran.append(parts) or Done)
+    cfg.path.write_text(cfg.path.read_text().replace("[summary]\n", '[summary]\nurl = "http://[::1:11434"\n', 1))
+    with pytest.raises(ConfigError, match="not a valid address"):
+        config_module.load(cfg.path)
+    assert main(["--config", str(cfg.path), "record", "stop"]) == 0 and ("stop", "znote-recorder.service") in ran

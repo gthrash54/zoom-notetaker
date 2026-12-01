@@ -111,7 +111,10 @@ def cmd_auth(args: argparse.Namespace) -> int:
         print("To end the access on Microsoft's side as well, delete the app registration (docs/microsoft-setup.md).")
     else:
         scope = graph.signed_in_scope(cfg)
-        print(f"Signed in with {scope}." if scope else "Not signed in. Run `znote auth login`.")
+        if scope and scope != cfg.graph_scope:
+            print(f"Signed in with {scope}, but the config asks for {cfg.graph_scope}. Run `znote auth login`.")
+        else:
+            print(f"Signed in with {scope}." if scope else "Not signed in. Run `znote auth login`.")
     return 0
 
 
@@ -119,7 +122,8 @@ def cmd_upcoming(args: argparse.Namespace) -> int:
     cfg = _config(args)
     now = _now(args, cfg)
     days = args.days or cfg.lookahead_days
-    raw = _raw_events(cfg, now, days)
+    # from as far back as `znote run` reads, so that a series sharing a title in the past window shows up here too
+    raw = pipeline.fetch_calendar(cfg, now - timedelta(days=cfg.lookback_days), now + timedelta(days=days))
     print(report.upcoming(cfg, [parse_event(item, "preview") for item in raw], now, days, args.all))
     if cfg.calendar_source == "graph" and raw:
         print(f"\n{report.fields_seen(raw)}  (permission: {cfg.graph_scope})")
@@ -317,7 +321,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     if args.action == "stop":
         try:
             cfg = _config(args)
-        except ConfigError as err:  # a stop must work even when the config does not
+        except Exception as err:  # noqa: BLE001  a stop must work whatever is wrong with the config
             print(f"The config could not be read: {err}")
             done = _systemctl("stop", "znote-recorder.service")
             print("Ran: systemctl --user stop znote-recorder.service. The recorder files what it has recorded and stops.")
@@ -401,7 +405,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         scope = graph.signed_in_scope(cfg)
         ready = bool(cfg.graph_tenant and cfg.graph_client_id)
         check("Calendar app registration", ready, "tenant and client_id are set" if ready else "set [graph] tenant and client_id (see docs/microsoft-setup.md)")
-        check("Calendar sign-in", bool(scope), f"signed in, {scope}" if scope else "run `znote auth login`" if ready else "after the app registration: `znote auth login`")
+        stale = bool(scope) and scope != cfg.graph_scope  # the config asks for another permission than the saved sign-in has
+        if stale:
+            check("Calendar sign-in", False, f"signed in with {scope}, but the config asks for {cfg.graph_scope}. Run `znote auth login`")
+        else:
+            check("Calendar sign-in", bool(scope), f"signed in, {scope}" if scope else "run `znote auth login`" if ready else "after the app registration: `znote auth login`")
     on, paused = sum(s.enabled for s in cfg.series), sum(not s.enabled for s in cfg.series)
     check("Series to follow", bool(on), f"{on} on, {paused} paused" if cfg.series else "none yet. After sign-in: `znote upcoming --all`, then `znote series add ID`")
     problem = whisper.check(cfg.whisper_command) if cfg.whisper_backend != "none" else "turned off in the config"

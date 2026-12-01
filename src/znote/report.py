@@ -71,30 +71,39 @@ def repin_hints(cfg: Config, events: list[Event]) -> list[str]:
     return hints
 
 
-def shared_title_hints(cfg: Config, events: list[Event], shared: frozenset[tuple[str, str]]) -> list[str]:
-    """Entries that follow a series by title while two series of the organizer share that title."""
+def shared_title_hints(cfg: Config, every: list[Event], ahead: list[Event], shared: frozenset[tuple[str, str]]) -> list[str]:
+    """Entries that follow a series by title while two series of the organizer share that title.
+
+    `every` is the whole calendar window `znote run` reads (the past part too), `ahead` the
+    meetings still to come: a pin command needs one of those.
+    """
     hints = []
     for series in cfg.series:
-        twins: dict[str, Event] = {}
-        for event in events:
-            if by_title(event, cfg.series) is series and match_series(event, cfg.series, shared) is None:
-                twins.setdefault(event.series_id, event)
-        if twins:
-            hints.append(f'  "{series.name}": {series.organizer} has {len(twins)} recurring series with this title. Neither is followed until you pick one:')
-            hints += [f"    znote series pin {shell_word(series.name)} {e.short}   ({_when(cfg, e.start)})" for e in twins.values()]
+        held = {e.series_id for e in every if by_title(e, cfg.series) is series and match_series(e, cfg.series, shared) is None}
+        if not held:
+            continue
+        upcoming: dict[str, Event] = {}
+        for event in ahead:
+            if event.series_id in held:
+                upcoming.setdefault(event.series_id, event)
+        hints.append(f'  "{series.name}": {series.organizer} has {len(held)} recurring series with this title. No new meeting of either is followed until you pick one:')
+        hints += [f"    znote series pin {shell_word(series.name)} {e.short}   ({_when(cfg, e.start)})" for e in upcoming.values()]
+        if len(upcoming) < len(held):
+            hints.append(f"    ({len(held) - len(upcoming)} of them had meetings only in the past days. If one replaced the other, pin the one above.)")
     return hints
 
 
 def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_all: bool) -> str:
     """The dry-run preview: what znote would follow, and what it would skip."""
-    events = sorted((e for e in events if e.end >= now), key=lambda e: e.start)
+    every = list(events)  # also the past part of the window `znote run` reads
+    events = sorted((e for e in every if e.end >= now), key=lambda e: e.start)
     local_now = now.astimezone(cfg.tz)
     out = [
         f"Upcoming meetings, {local_now:%a %b %-d} to {local_now + timedelta(days=days):%a %b %-d} ({cfg.tz.key})",
         "Dry run. Nothing is joined or recorded, and no note is written.",
         "",
     ]
-    same_title = shared_titles(events, cfg.series)
+    same_title = shared_titles(every, cfg.series)
     followed = [(e, match_series(e, cfg.series, same_title)) for e in events]
     followed = [(e, s) for e, s in followed if s is not None]
     shared: dict[str, set[str]] = {}
@@ -124,7 +133,7 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
     if not followed:
         out.append("  (none of your allowlisted series has a meeting in this window)")
     out += repin_hints(cfg, events)
-    out += shared_title_hints(cfg, events, same_title)
+    out += shared_title_hints(cfg, every, events, same_title)
     if hidden_links:
         out += [
             "",

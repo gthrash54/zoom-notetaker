@@ -1549,3 +1549,20 @@ def test_spoken_meeting_ids_and_codes_after_their_label_go(said: str, gone: str)
 @pytest.mark.parametrize("said", ["The meeting number is one two three.", "We ran one two three four five trials.", "Conference rooms one and two are booked."])
 def test_short_or_unlabeled_spoken_numbers_stay(said: str) -> None:
     assert scrub(said) == said
+
+
+@pytest.mark.parametrize(
+    "said, gone",
+    [
+        ("For the phone, the conference ID is: eight five zero one six four seven two nine.", "eight five zero one"),
+        ("My pin number is 4421 for the bridge.", "4421"),
+        ("The pin number: 4421", "4421"),
+    ],
+)
+def test_round_22_ids_and_pin_numbers_go(said: str, gone: str) -> None:
+    assert gone not in scrub(said)
+
+
+@pytest.mark.parametrize("said", ["The adapter uses pin number twelve for the trigger.", "Check pin number 3 on the headstage."])
+def test_connector_pin_numbers_stay(said: str) -> None:
+    assert scrub(said) == said

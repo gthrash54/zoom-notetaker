@@ -77,7 +77,7 @@ def test_two_series_with_one_title_are_both_held_back(cfg: Config) -> None:
     shown = report.upcoming(cfg, events, demo.local("2026-11-30 08:00"), 15, True)
     followed = shown[: shown.index("NOT FOLLOWED")]
     assert "Rivera Lab Meeting     accepted" not in followed  # neither is followed
-    assert "has 2 recurring series with this title. Neither is followed until you pick one" in followed
+    assert "has 2 recurring series with this title. No new meeting of either is followed until you pick one" in followed
     assert followed.count("znote series pin 'Rivera Lab Meeting' ") == 2  # one command per series, with a meeting ID
     assert shown[shown.index("NOT FOLLOWED") :].count("Rivera Lab Meeting") == 2  # both listed once, with their IDs
 
@@ -134,3 +134,27 @@ def test_a_recreated_series_whose_title_held_a_pin_can_be_pinned_again(cfg: Conf
     (Path(cfg.path).parent / "calendar.json").write_text(json.dumps({"value": moved}))
     assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 0
     assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == "AAMkDEMO-series-rivera-v2"
+
+
+def test_a_twin_seen_only_in_the_past_days_still_gets_a_pin_command(cfg: Config) -> None:
+    """The old series held its last meeting last week, the new one starts this week: pin the new one."""
+    cfg = _follow_by_title(cfg)
+    _, both = _with_noon_twin()
+    past_noon = [e for e in both if e.get("seriesMasterId") == NOON][:1]
+    past_noon = [dict(e, start=dict(e["start"], dateTime="2026-11-23T19:00:00.0000000"), end=dict(e["end"], dateTime="2026-11-23T20:00:00.0000000"),
+                      originalStart="2026-11-23T19:00:00Z", id=e["id"] + "-past") for e in past_noon]  # fmt: skip
+    one, _ = _with_noon_twin()
+    events = [parse_event(e, "s") for e in one + past_noon]
+    shown = report.upcoming(cfg, events, demo.local("2026-11-30 08:00"), 15, False)
+    assert "has 2 recurring series with this title" in shown
+    assert shown.count("znote series pin 'Rivera Lab Meeting' ") == 1  # the series with meetings ahead
+    assert "1 of them had meetings only in the past days" in shown
+
+
+def test_doctor_says_when_the_saved_sign_in_has_another_permission(cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    from znote import graph
+
+    cfg.path.write_text(cfg.path.read_text().replace('source = "fixture"', 'source = "graph"') + '\n[graph]\ntenant = "t"\nclient_id = "c"\nscope = "Calendars.Read"\n')
+    monkeypatch.setattr(graph, "signed_in_scope", lambda cfg: "Calendars.ReadBasic")
+    main(["--config", str(cfg.path), "doctor"])
+    assert "signed in with Calendars.ReadBasic, but the config asks for Calendars.Read. Run `znote auth login`" in capsys.readouterr().out
