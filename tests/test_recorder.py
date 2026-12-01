@@ -195,8 +195,16 @@ def test_a_microphone_test_or_zoom_without_a_call_is_not_a_call() -> None:
 
 
 def test_find_call_falls_back_to_the_default_devices() -> None:
-    shared_sound = {"sink-inputs": [{"index": 57, "sink": 99, "properties": ZOOM}], "source-outputs": [{"index": 71, "source": 52, "properties": ZOOM}], **DEVICES}
-    assert find_call(_pactl(shared_sound)) == Call(recorder.DEFAULT_SPEAKER, recorder.DEFAULT_MICROPHONE)
+    unknown = {"sink-inputs": [{"index": 57, "sink": 99, "properties": ZOOM}], "source-outputs": [{"index": 71, "source": 98, "properties": ZOOM}], **DEVICES}
+    assert find_call(_pactl(unknown)) == Call(recorder.DEFAULT_SPEAKER, recorder.DEFAULT_MICROPHONE)
+
+
+def test_paused_streams_or_zoom_capturing_only_the_speaker_are_not_a_call() -> None:
+    corked = [{**PLAYING[1], "corked": True}]
+    assert find_call(_pactl({**DEVICES, "sink-inputs": corked, "source-outputs": HEARING})) is None
+    assert find_call(_pactl({**DEVICES, "sink-inputs": PLAYING, "source-outputs": [{**HEARING[0], "corked": True}]})) is None
+    shared_sound = [{"index": 71, "source": 52, "properties": ZOOM}]  # source 52 is the speaker's monitor
+    assert find_call(_pactl({**DEVICES, "sink-inputs": PLAYING, "source-outputs": shared_sound})) is None
 
 
 def test_the_ffmpeg_command_puts_you_left_and_everyone_else_right(tmp_path: Path) -> None:
@@ -580,3 +588,59 @@ def test_the_notice_names_the_config_the_recorder_uses(cfg: Config, notices: lis
     _step(cfg, "2026-12-02 12:01", Watcher(), CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
     assert f"znote --config {cfg.path} record stop" in notices[-1][1] or f"--config '{cfg.path}' record stop" in notices[-1][1]
     assert recorder.stop_command(cfg).endswith("record stop") and "--config" in recorder.stop_command(cfg)
+
+
+
+# ---- round 24 --------------------------------------------------------------------------------
+
+
+def test_after_the_microphone_switch_only_the_same_call_goes_on_and_only_at_once(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nmicrophone = false\n")
+    off = config_module.load(cfg.path)
+    late = due(off, _rows(off), AT("2026-12-02 13:05"))
+    assert _step(off, "2026-12-02 13:05", seen, CALL, late).startswith("microphone off")
+    assert _step(off, "2026-12-02 13:05:50", seen, CALL, late).startswith("not on now")  # 50 seconds later: not the same call any more
+    assert _step(off, "2026-12-02 13:10", seen, CALL, late) == "wait"  # asked again only after 5 minutes
+    assert _step(off, "2026-12-02 13:16", seen, CALL, late).startswith("not on now")  # and still not the meeting
+
+
+def test_at_a_boundary_the_meeting_that_began_last_is_started(cfg: Config) -> None:
+    first, second = _window(60, "aaaa1111", "2026-12-02 12:00"), _window(60, "bbbb2222", "2026-12-02 13:00")
+    assert decide(cfg, AT("2026-12-02 13:00"), [first, second], CALL, None, set()) == ("start", second)
+    assert decide(cfg, AT("2026-12-02 12:55"), [first, second], CALL, None, set()) == ("start", first)
+
+
+def test_the_recording_cap_survives_a_restart_of_the_watcher(cfg: Config, notices: list) -> None:
+    from dataclasses import replace
+
+    cfg = _recording_journal_club(cfg)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nmax_hours = 1\n")
+    cfg = config_module.load(cfg.path)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    long = replace(windows[0], end=AT("2026-12-02 13:30"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=lambda *_: long)
+    assert _step(cfg, "2026-12-02 13:01", seen, CALL, windows, check=lambda *_: long).startswith("stopped")
+    restarted = Watcher(recorded=recorder.load_recorded(cfg, AT("2026-12-02 13:02")))  # the service restarted
+    assert stat.S_IMODE((recorder.staging(cfg) / "recorded.json").stat().st_mode) == 0o600
+    assert _step(cfg, "2026-12-02 13:02", restarted, CALL, windows, check=lambda *_: long) == "wait"
+    assert recorder.load_recorded(cfg, AT("2026-12-05 09:00")) == {}  # forgotten after two days
+
+
+def test_the_stop_command_names_the_config_also_when_it_came_from_the_environment(cfg: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZNOTE_CONFIG", str(cfg.path))  # set for the recorder, perhaps not in your terminal
+    assert "--config" in recorder.stop_command(cfg)
+    monkeypatch.delenv("ZNOTE_CONFIG")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg.path.parent.parent))
+    usual = cfg.path.parent.parent / "znote" / "config.toml"
+    assert recorder.stop_command(replace_path(cfg, usual)) == "znote record stop"
+
+
+def replace_path(cfg: Config, path: Path) -> Config:
+    from dataclasses import replace
+
+    return replace(cfg, path=path.absolute())

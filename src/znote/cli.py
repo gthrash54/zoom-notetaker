@@ -131,9 +131,10 @@ def cmd_upcoming(args: argparse.Namespace) -> int:
 
 
 def _find_event(cfg: Config, now: datetime, short: str) -> Event:
-    for event in _events(cfg, now, max(cfg.lookahead_days, 35)):
-        if event.short == short.strip().lower():
-            return event
+    for days in (max(cfg.lookahead_days, 35), 366):  # the usual weeks first, then the year `upcoming --days` can show
+        for event in _events(cfg, now, days):
+            if event.short == short.strip().lower():
+                return event
     raise ConfigError(f"No upcoming meeting has the ID {short!r}. Run `znote upcoming --all` to see the IDs.")
 
 
@@ -154,9 +155,7 @@ def cmd_series(args: argparse.Namespace) -> int:
         events = sorted(_events(cfg, _now(args, cfg), max(cfg.lookahead_days, 35)), key=lambda e: e.start)
         others = {s.series_id for s in cfg.series if s.series_id and s.name != series.name}
         if args.meeting:
-            event = next((e for e in events if e.short == args.meeting.strip().lower()), None)
-            if event is None:
-                raise ConfigError(f"No upcoming meeting has the ID {args.meeting!r}. Run `znote upcoming --all` to see the IDs.")
+            event = next((e for e in events if e.short == args.meeting.strip().lower()), None) or _find_event(cfg, _now(args, cfg), args.meeting)
             if not event.series_id:
                 raise ConfigError("That meeting is a one-off. Only recurring series can be followed.")
             if event.organizer_email != series.organizer:

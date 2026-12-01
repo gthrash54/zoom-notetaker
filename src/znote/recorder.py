@@ -111,8 +111,8 @@ class Watcher:
     given_up: set[str] = field(default_factory=set)  # meetings znote stopped trying to record
     refused: dict[str, datetime] = field(default_factory=dict)  # meetings the calendar said were off, and when
     told: set[str] = field(default_factory=set)  # meetings a "not recorded" notice was already shown for
-    recorded: dict[str, timedelta] = field(default_factory=dict)  # time recorded per meeting, over all its files
-    continuing: set[str] = field(default_factory=set)  # meetings whose recording goes on in a new file (microphone switched off)
+    recorded: dict[str, timedelta] = field(default_factory=dict)  # time recorded per meeting, over all its files (saved, see load_recorded)
+    continuing: dict[str, datetime] = field(default_factory=dict)  # microphone switched off: the same call may go on in a new file, once, at once
 
 
 # ---- the rules -------------------------------------------------------------------------------
@@ -124,8 +124,13 @@ def scope(cfg: Config) -> str:
 
 
 def stop_command(cfg: Config) -> str:
-    """The command that stops a recording made with this config: with --config when it is not the default one."""
-    if cfg.path == config_module.default_config_path().expanduser().absolute():
+    """The command that stops a recording made with this config: with --config unless it is the usual file.
+
+    The usual file is ~/.config/znote/config.toml, not ZNOTE_CONFIG: the recorder may have that
+    variable while the terminal you type in does not.
+    """
+    usual = (Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser() / "znote" / "config.toml").absolute()
+    if cfg.path == usual:
         return "znote record stop"
     return f"znote --config {shell_word(str(cfg.path))} record stop"
 
@@ -166,9 +171,11 @@ def decide(cfg: Config, now: datetime, windows: list[Window], call: Call | None,
     if current is None:
         # Which of these may start now is settled by step(), after the calendar gives the current
         # times: a new recording starts only before the scheduled end, since after it you may be in another call.
+        # Of meetings that have begun, the one that began last: at a boundary the next meeting takes over.
         ready = [w for w in windows if w.short not in stopped]
         if call is not None and ready:
-            return "start", ready[0]
+            begun = [w for w in ready if w.start <= now]
+            return "start", max(begun, key=lambda w: w.start) if begun else min(ready, key=lambda w: w.start)
         return "wait", None
     still_due = any(w.key == current.window.key for w in windows)
     past_late = now >= current.window.end + timedelta(minutes=cfg.recorder_late_minutes)  # the window's own times, also when the calendar moved them
@@ -207,24 +214,35 @@ def _is_zoom(item: dict) -> bool:
     return "zoom" in names.lower()
 
 
+def _is_monitor(source: dict | None) -> bool:
+    """True for a source that only repeats what an output plays (Zoom's "share sound"), not a microphone."""
+    if not source:
+        return False
+    return str(source.get("name", "")).endswith(".monitor") or str(source.get("monitor_of_sink", "n/a")) not in ("", "n/a", "None")
+
+
 def find_call(run: Run = _run) -> Call | None:
     """Zoom's call audio on this computer, or None when Zoom is not both playing and recording.
 
-    A call has both: Zoom plays the others and records you. A microphone test, or Zoom open
-    without a call, does not. The recording uses the devices those streams use, so a headset
-    Zoom was set to is the one recorded. When they cannot be told, the defaults are used.
+    A call has both, and both active: Zoom plays the others and records you from a microphone.
+    A paused ("corked") stream, Zoom capturing only what the computer plays, a microphone test,
+    or Zoom open without a call does not count. The recording uses the devices those streams
+    use, so a headset Zoom was set to is the one recorded. When they cannot be told, the
+    defaults are used.
     """
-    playing = [item for item in _listed(run, "sink-inputs") if _is_zoom(item)]
-    hearing = [item for item in _listed(run, "source-outputs") if _is_zoom(item)]
+    playing = [item for item in _listed(run, "sink-inputs") if _is_zoom(item) and not item.get("corked")]
+    hearing = [item for item in _listed(run, "source-outputs") if _is_zoom(item) and not item.get("corked")]
     if not playing or not hearing:
         return None
-    sinks = {item.get("index"): item for item in _listed(run, "sinks")}
     sources = {item.get("index"): item for item in _listed(run, "sources")}
+    hearing = [item for item in hearing if not _is_monitor(sources.get(item.get("source")))]
+    if not hearing:
+        return None
+    sinks = {item.get("index"): item for item in _listed(run, "sinks")}
     monitors = [sinks[i.get("sink")].get("monitor_source") for i in playing if i.get("sink") in sinks]
     microphones = [sources[i.get("source")].get("name") for i in hearing if i.get("source") in sources]
-    microphones = [m for m in microphones if m and not str(m).endswith(".monitor")]  # not the "share sound" capture
     speaker = next((str(m) for m in monitors if m), DEFAULT_SPEAKER)
-    return Call(speaker=speaker, microphone=str(microphones[0]) if microphones else DEFAULT_MICROPHONE)
+    return Call(speaker=speaker, microphone=str(next((m for m in microphones if m), DEFAULT_MICROPHONE)))
 
 
 # ---- the calendar, asked again right before a start ---------------------------------------------
@@ -300,10 +318,32 @@ def begin(cfg: Config, window: Window, call: Call, now: datetime, popen: Callabl
     return Recording(window=window, started=now, part=part, process=process, microphone=cfg.recorder_microphone)
 
 
-def _count(seen: Watcher, current: Recording, now: datetime) -> None:
-    """Add a finished file's length to its meeting's total, which max_hours limits."""
+def load_recorded(cfg: Config, now: datetime) -> dict[str, timedelta]:
+    """Time recorded per meeting, as saved by earlier runs of the watcher. Entries older than two days are dropped."""
+    try:
+        saved = json.loads((staging(cfg) / "recorded.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    totals = {}
+    for short, (seconds, when) in saved.items() if isinstance(saved, dict) else []:
+        try:
+            if now - from_iso(when) <= timedelta(days=2):
+                totals[short] = timedelta(seconds=float(seconds))
+        except (ValueError, TypeError):
+            continue
+    return totals
+
+
+def _count(cfg: Config, seen: Watcher, current: Recording, now: datetime) -> None:
+    """Add a finished file's length to its meeting's total, which max_hours limits. Saved, so a restart keeps it."""
     short = current.window.short
     seen.recorded[short] = seen.recorded.get(short, timedelta()) + max(now - current.started, timedelta())
+    saved = {key: [total.total_seconds(), iso(now)] for key, total in seen.recorded.items()}
+    try:
+        staging(cfg).mkdir(parents=True, exist_ok=True)
+        _private(staging(cfg) / "recorded.json", json.dumps(saved))
+    except OSError as err:
+        print(f"recorded time not saved: {err}", flush=True)
 
 
 def finish(process: subprocess.Popen | None) -> None:
@@ -419,7 +459,7 @@ def _clear(cfg: Config) -> None:
 def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recording) -> str:
     """ffmpeg stopped without being asked: a device went away, or it never got going."""
     kept = hand_over(cfg, current.part, now)
-    _count(seen, current, now)
+    _count(cfg, seen, current, now)
     seen.current = None
     _clear(cfg)
     short = current.window.short
@@ -442,8 +482,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         # [recorder] microphone = false while recording: the microphone stops now, the rest goes on in a new file
         finish(current.process)
         hand_over(cfg, current.part, now)
-        _count(seen, current, now)
-        seen.continuing.add(current.window.short)  # the new file may start after the scheduled end, while the call lasts
+        _count(cfg, seen, current, now)
+        seen.continuing[current.window.short] = now  # the next file may start after the scheduled end, but only right away, in the same call
         seen.current = None
         _clear(cfg)
         notify(f"znote stopped recording your microphone ({current.window.series})", "The recording goes on without it.")
@@ -477,7 +517,9 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
             return f"not on the calendar as accepted: {window.short}"
         if isinstance(verdict, Window):  # the calendar's current times, also when the meeting was moved or extended
             window = verdict
-        last_start = window.end + timedelta(minutes=cfg.recorder_late_minutes) if window.short in seen.continuing else window.end
+        switched = seen.continuing.pop(window.short, None)
+        going_on = switched is not None and now - switched <= timedelta(seconds=cfg.recorder_stop_after_seconds)
+        last_start = window.end + timedelta(minutes=cfg.recorder_late_minutes) if going_on else window.end
         if not window.start - timedelta(minutes=cfg.recorder_early_minutes) <= now < last_start:
             seen.refused[window.short] = now
             return f"not on now: {window.short}"
@@ -489,7 +531,7 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
     if action == "stop" and current is not None:
         finish(current.process)
         kept = hand_over(cfg, current.part, now)
-        _count(seen, current, now)
+        _count(cfg, seen, current, now)
         seen.current = None
         _clear(cfg)
         notify(f"znote stopped recording {current.window.series}", "The note follows after the meeting." if kept else "Less than a minute was recorded, so nothing was kept.")
@@ -516,7 +558,7 @@ def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime
     for part in leftovers(cfg):
         hand_over(cfg, part)
     _clear(cfg)
-    seen = Watcher()
+    seen = Watcher(recorded=load_recorded(cfg, now()))  # max_hours counts what earlier runs recorded too
     done = 0
     while not stopping and (rounds is None or done < rounds):
         try:

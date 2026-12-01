@@ -158,3 +158,16 @@ def test_doctor_says_when_the_saved_sign_in_has_another_permission(cfg: Config, 
     monkeypatch.setattr(graph, "signed_in_scope", lambda cfg: "Calendars.ReadBasic")
     main(["--config", str(cfg.path), "doctor"])
     assert "signed in with Calendars.ReadBasic, but the config asks for Calendars.Read. Run `znote auth login`" in capsys.readouterr().out
+
+
+def test_a_meeting_further_ahead_than_35_days_can_be_pinned_by_its_id(cfg: Config) -> None:
+    cfg = _follow_by_title(cfg)
+    raw, _ = _with_noon_twin()
+    far = json.loads(json.dumps(next(e for e in raw if e.get("seriesMasterId") == LAB)))
+    for key in ("start", "end"):
+        far[key] = dict(far[key], dateTime=far[key]["dateTime"].replace("2026-11-30", "2027-01-15"))
+    far["originalStart"], far["id"], far["seriesMasterId"] = "2027-01-15T16:00:00Z", far["id"] + "-far", "AAMkDEMO-series-rivera-spring"
+    (Path(cfg.path).parent / "calendar.json").write_text(json.dumps({"value": raw + [far]}))
+    short = parse_event(far, "preview").short
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting", short]) == 0
+    assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == "AAMkDEMO-series-rivera-spring"
