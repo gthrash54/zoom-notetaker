@@ -16,7 +16,7 @@ follow_tentative = false  # true also follows meetings you answered "tentative"
 notes_for_declined = false  # true treats a declined meeting as one you miss, and waits for host material
 
 [graph]
-# From your app registration in the Microsoft Entra admin center (README, step 1).
+# From your app registration in the Microsoft Entra admin center (docs/microsoft-setup.md).
 tenant = ""       # Directory (tenant) ID
 client_id = ""    # Application (client) ID
 # Least privilege first. Calendars.ReadBasic hides the invite text. If `znote upcoming`

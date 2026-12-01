@@ -95,7 +95,7 @@ def _scopes(cfg: Config) -> str:
 
 def _authority(cfg: Config) -> str:
     if not cfg.graph_tenant or not cfg.graph_client_id:
-        raise SignInNeeded("Fill in [graph] tenant and client_id in the config file first (see README, step 1).")
+        raise SignInNeeded("Fill in [graph] tenant and client_id in the config file first. docs/microsoft-setup.md says where to find them.")
     return f"{cfg.graph_login_base}/{urllib.parse.quote(cfg.graph_tenant)}/oauth2/v2.0"
 
 

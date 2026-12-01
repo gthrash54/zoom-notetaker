@@ -290,14 +290,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     found = cfg.recordings_dir.is_dir()
     check("Zoom recording folder", True, str(cfg.recordings_dir) if found else f"{cfg.recordings_dir} is not there yet. Zoom makes it with your first recording")
     check("Inbox", True, f"{cfg.inbox} (made when first needed)" if not cfg.inbox.exists() else str(cfg.inbox))
-    check("Series on the allowlist", bool(cfg.series), f"{sum(s.enabled for s in cfg.series)} on, {sum(not s.enabled for s in cfg.series)} paused")
     if cfg.calendar_source == "fixture":
         check("Calendar", bool(cfg.calendar_fixture and cfg.calendar_fixture.exists()), f"fixture file {cfg.calendar_fixture}")
-    else:
+    else:  # in the order you do them
         scope = graph.signed_in_scope(cfg)
         ready = bool(cfg.graph_tenant and cfg.graph_client_id)
         check("Calendar app registration", ready, "tenant and client_id are set" if ready else "set [graph] tenant and client_id (see docs/microsoft-setup.md)")
-        check("Calendar sign-in", bool(scope), f"signed in, {scope}" if scope else "run `znote auth login`")
+        check("Calendar sign-in", bool(scope), f"signed in, {scope}" if scope else "run `znote auth login`" if ready else "after the app registration: `znote auth login`")
+    on, paused = sum(s.enabled for s in cfg.series), sum(not s.enabled for s in cfg.series)
+    check("Series to follow", bool(on), f"{on} on, {paused} paused" if cfg.series else "none yet. After sign-in: `znote upcoming --all`, then `znote series add ID`")
     problem = whisper.check(cfg.whisper_command) if cfg.whisper_backend != "none" else "turned off in the config"
     check("Local speech to text", problem is None, whisper.model_name(cfg.whisper_command) if problem is None else problem)
     if cfg.summary_backend == "ollama":
@@ -381,7 +382,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    if not (sys.argv[1:] if argv is None else argv):
+        parser.print_help()  # `znote` on its own: show what it can do
+        print("\nNew here? Start with `znote demo`, then `znote init`.")
+        return 0
+    args = parser.parse_args(argv)
     if args.command == "series" and args.action != "list" and not args.target:
         print("znote: that needs a series name (or a meeting ID for `add`).", file=sys.stderr)
         return 2
