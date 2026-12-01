@@ -623,8 +623,9 @@ def build_transcript(cfg: Config, state: State, now: datetime, report: Report, r
     host_summary = scrub("\n\n".join(read_document(Path(p)) for r in group for p in json.loads(r["summaries"])))  # as whole text
 
     if material_kind == "transcript":
-        # Redacted first, as whole text: a line such as "Passcode: X" must not be split into a speaker and words before that.
-        transcript = _join([parse_transcript(scrub(p.read_text(encoding="utf-8", errors="replace")), p.name) for p in files])
+        # Links and labelled values go first, as whole text, so that "Passcode: X" cannot be read as a speaker.
+        # Whole sentences are removed after parsing (redacted() below), once caption fragments are joined.
+        transcript = _join([parse_transcript(redact(p.read_text(encoding="utf-8", errors="replace")), p.name) for p in files])
         how, label = "the transcript file", "from the transcript file"
     elif material_kind == "summary":
         host_summary = scrub("\n\n".join(read_document(p) for p in files))  # as whole text, before it is cut into lines

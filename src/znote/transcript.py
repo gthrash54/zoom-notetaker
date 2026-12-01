@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
-from .text import redact, scrub
+from .text import redact, scrub_rows
 
 _CUE = re.compile(r"^\s*((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})")
 _CAPTION_HEAD = re.compile(r"^\[(?P<name>[^\]]{1,60})\]\s+(?P<time>\d{1,2}:\d{2}:\d{2})\s*$")
@@ -200,7 +200,8 @@ def parse_transcript(text: str, filename: str = "") -> Transcript:
 
 def redacted(transcript: Transcript) -> Transcript:
     """The same transcript with join links, passcodes and meeting IDs removed from every line."""
-    return Transcript(tuple(Line(l.seconds, redact(l.speaker), scrub(l.text)) for l in transcript.lines), transcript.approx_times)
+    texts = scrub_rows([(line.speaker, line.text) for line in transcript.lines])  # neighbours matter: a value can stand on the next line
+    return Transcript(tuple(Line(l.seconds, redact(l.speaker), text) for l, text in zip(transcript.lines, texts, strict=True)), transcript.approx_times)
 
 
 def apply_terms(transcript: Transcript, terms: tuple[tuple[str, str], ...]) -> tuple[Transcript, dict[str, int]]:

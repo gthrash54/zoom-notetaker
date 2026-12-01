@@ -177,3 +177,164 @@ def test_speaker_names_caption_times_and_the_rest_of_the_line_stay() -> None:
     assert scrub(vtt) == f"WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nDana Rivera: {REMOVED_SENTENCE} Let's start.\n"
     assert scrub("[Dana Rivera] 10:02:31\nThe passcode is BlueFox42.\n") == f"[Dana Rivera] 10:02:31\n{REMOVED_SENTENCE}\n"
     assert scrub("Passcode\n7643\nAgenda: pipeline review.") == f"{REMOVED_SENTENCE}\n[removed]\nAgenda: pipeline review."
+
+
+# ---- meeting text as the pipeline reads it -------------------------------------------------
+# A second set of 64 lines from a reviewer, each fed the way znote reads that kind of file: a
+# saved email (plain or HTML), a pasted chat transcript, or Zoom captions (where a sentence can
+# be split over several captions). PIPELINE_RESEARCH must come through unchanged.
+
+from pathlib import Path as _Path  # noqa: E402
+
+from znote.transcript import parse_transcript, read_document, redacted  # noqa: E402
+
+AFTER = "We kept the existing timetable for the next session."
+PIPELINE = [('Meeting PIN: 4821', '4821', 'plain'),
+ ('<table><tr><th>Passcode</th><td>6729</td></tr></table>', '6729', 'html'),
+ ('Please use the entry code listed here: deltaorchid', 'deltaorchid', 'plain'),
+ ('For the Thursday call the access code that you will need if you come in from the browser on a hospital computer after clicking the calendar link and choosing to continue without signing in with '
+  'your university account is 4367.',
+  '4367',
+  'plain'),
+ ('Join code for the guest room = 7348', '7348', 'plain'),
+ ('Host code: 5271, available from noon', '5271', 'plain'),
+ ('Security code for telephone guests — 9865', '9865', 'plain'),
+ ('Webinar password (browser only) is spinachbay.', 'spinachbay', 'plain'),
+ ('<p>Meeting passcode: <b>9148</b></p>', '9148', 'html'),
+ ('Enter the following when asked for a passcode: 6513', '6513', 'plain'),
+ ('<p>Passcode:<br/>moonlily</p>', 'moonlily', 'html'),
+ ('Meeting code | 2347 |', '2347', 'plain'),
+ ('The code to enter after you open the invite is 6418.', '6418', 'plain'),
+ ('Teams meeting\nMeeting ID: 291 307 615 586\nPasscode: Vf83Rj4Y', 'Vf83Rj4Y', 'plain'),
+ ('Passcode: 3896\n\nDial in five minutes early if you are presenting.', '3896', 'plain'),
+ ('Conference ID: 482 630 792#\nJoin on your phone', '482 630 792', 'plain'),
+ ('The account password we used during the demo was silverheath.', 'silverheath', 'plain'),
+ ('The passcode for Thursday is still the same one we chose during the conversation with the imaging group after we moved the session to the afternoon and asked whether the students working at the '
+  'other site would be able to attend and entered it as hazelquay.',
+  'hazelquay',
+  'plain'),
+ ('For the next rehearsal, the entry code should be 6238.', '6238', 'plain'),
+ ('We used 4972 as the PIN for the dial-in bridge.', '4972', 'plain'),
+ ('The password for the recording download is orchidtrail, in all lowercase.', 'orchidtrail', 'plain'),
+ ("Here's the corrected Zoom passcode. Please enter 2836 if Zoom is asking again.", '2836', 'plain'),
+ ('Our January calls will use join code 1329 for outside readers.', '1329', 'plain'),
+ ('<div>One change for next time</div><ul><li>Meeting access code: 3279</li></ul>', '3279', 'html'),
+ ('I sent robinheath in the chat. That is the password for the recording.', 'robinheath', 'plain'),
+ ('The code to join via the browser is skysedge this week.', 'skysedge', 'plain'),
+ ('> The security code that I shared in the meeting is 3871.', '3871', 'plain'),
+ ('Next week’s host code\n    * 3489', '3489', 'plain'),
+ ('<p>Use <em>gravelpine</em> as the meeting password for the follow-up.</p>', 'gravelpine', 'html'),
+ ('For participants who need the number, the attendee PIN remains 9357.', '9357', 'plain'),
+ ("Today's passcode for the shared data archive was\n    basaltfern (please remove it from the archive once you've tested the download)", 'basaltfern', 'plain'),
+ ('We agreed to use that same meeting code, 7648, for the methods follow-up.', '7648', 'plain'),
+ ('Morgan: PIN for the bridge is 7243 just for today.', '7243', 'chat'),
+ ('Dev: security code -> 9182; use the updated invite too', '9182', 'chat'),
+ ('Mina: set the password to quartzharbor for the archive', 'quartzharbor', 'chat'),
+ ('Rowan 14:18  5814 is the join code for the side room', '5814', 'chat'),
+ ("Chris: the code to get in is garnetjay if you're calling from campus", 'garnetjay', 'chat'),
+ ('Luz: Meeting passcode\nLuz: 4893', '4893', 'chat'),
+ ('Yuki: the meeting-passcode is 7362 for our backup Zoom', '7362', 'chat'),
+ ('Asha: use mahoganydock for the\nAsha: password on the recording link', 'mahoganydock', 'chat'),
+ ('Carmen: access code (phone guests only): 6247.', '6247', 'chat'),
+ ('Ruth: password is in the next message\nRuth: 4632', '4632', 'chat'),
+ ("Quinn: 9328 gets you in. It's the entry code for the rehearsal.", '9328', 'chat'),
+ ('Dara: password: geckoslate\nDara: please wait until everyone has opened the slides', 'geckoslate', 'chat'),
+ ('Parker: type 8971 into the host code box', '8971', 'chat'),
+ ('Samira: heads up, the new meeting code will be maplecliff', 'maplecliff', 'chat'),
+ ('Leona: meeting password: 2584 | meeting password for cohosts: 7593', '7593', 'chat'),
+ ("Eli: did anyone get the passcode? It's 6934 in the calendar entry.", '6934', 'chat'),
+ ('A quick reminder that the meeting password is sandridge today.', 'sandridge', 'vtt'),
+ ('When the operator asks for a PIN use three eight five one.', 'three eight five one', 'vtt'),
+ ("The access code you'll need to dial into the session is 8174.", '8174', 'vtt'),
+ ('I read the password out as blue\nspruce and then I waited for the prompt.', 'spruce', 'vtt'),
+ ('The passcode for those of you who are using the link from the notes is\n6748 if you need it when joining from the browser.', '6748', 'vtt'),
+ ("The one you need to type is 1738. That's our PIN for the bridge.", '1738', 'vtt'),
+ ('The meeting password is on screen. For those on the phone it is 5612.', '5612', 'vtt'),
+ ('I will read out the join code.||5681.', '5681', 'vtt'),
+ ('The bridge uses 9847 as its security code on Friday.', '9847', 'vtt'),
+ ('If you have to join the room again, its meeting code is 4618.', '4618', 'vtt'),
+ ("It's 8762.||That's the passcode for tomorrow.", '8762', 'vtt'),
+ ('Please use ocherstem as the password if you download the slides.', 'ocherstem', 'vtt'),
+ ('For this call you need the access\ncode that I just put on screen which is 9184.', '9184', 'vtt'),
+ ('The passcode is the last four digits I say here, 1259.', '1259', 'vtt'),
+ ('Let me get the password for you:||bronzebank', 'bronzebank', 'vtt'),
+ ('For the next call the code to enter will be 3164 rather than the one in chat.', '3164', 'vtt')]
+
+PIPELINE_RESEARCH = ['plain',
+ 'plain',
+ 'plain',
+ 'plain',
+ 'plain',
+ 'plain',
+ 'plain',
+ 'plain',
+ 'html',
+ 'html',
+ 'html',
+ 'html',
+ 'html',
+ 'html',
+ 'html',
+ 'html',
+ 'chat',
+ 'chat',
+ 'chat',
+ 'chat',
+ 'chat',
+ 'chat',
+ 'chat',
+ 'chat',
+ 'vtt',
+ 'vtt',
+ 'vtt',
+ 'vtt',
+ 'vtt',
+ 'vtt',
+ 'vtt',
+ 'vtt']
+
+
+def _as_read(body: str, kind: str, tmp_path: _Path) -> str:
+    """The text znote keeps from a file of this kind, after its checks."""
+    if kind in ("plain", "html"):
+        tail = f"<p>{AFTER}</p>" if kind == "html" else f"\n{AFTER}"
+        mail = tmp_path / "from-host.eml"
+        mail.write_text(f"From: host@example.edu\nSubject: x\nContent-Type: text/{kind}; charset=utf-8\n\n{body}{tail}\n", encoding="utf-8")
+        return scrub(read_document(mail))
+    if kind == "chat":
+        text, name = f"{body}\nPat: {AFTER}\n", "transcript.txt"
+    else:  # captions: "||" separates cues
+        cues = [f"{i + 1}\n00:00:{2 + 6 * i:02d}.000 --> 00:00:{7 + 6 * i:02d}.000\n<v Pat>{part}" for i, part in enumerate([*body.split("||"), AFTER])]
+        text, name = "WEBVTT\n\n" + "\n\n".join(cues) + "\n", "transcript.vtt"
+    transcript = redacted(parse_transcript(redact(text), name))
+    return "\n".join(f"{line.speaker}: {line.text}" for line in transcript.lines)
+
+
+@pytest.mark.parametrize("body, secret, kind", PIPELINE)
+def test_no_secret_survives_the_way_znote_reads_each_kind_of_file(body: str, secret: str, kind: str, tmp_path: _Path) -> None:
+    assert secret not in _as_read(body, kind, tmp_path)
+
+
+@pytest.mark.parametrize("ordinary", PIPELINE_RESEARCH)
+def test_research_lines_without_those_words_come_through_the_same_way(ordinary: str) -> None:
+    assert scrub(ordinary) == ordinary
+
+
+def test_a_very_long_sentence_naming_an_access_code_does_not_stop_anything() -> None:
+    sentence = "For the call, " + "and after that " * 40 + "the access code you will need from the browser is 4367 and then we go on " + "with the agenda " * 10
+    cleaned = scrub(sentence)  # used to raise StopIteration
+    assert "4367" not in cleaned and REMOVED_SENTENCE in cleaned
+
+
+@pytest.mark.parametrize(
+    "title, secret",
+    [("Journal Club (PIN: 9254)", "9254"), ("Journal Club (Access code: 5316)", "5316"), ("Journal Club (pin: 7712)", "7712"), ("Journal Club (access-code 8841)", "8841")],
+)
+def test_calendar_titles_lose_labelled_pins_and_access_codes(title: str, secret: str) -> None:
+    assert secret not in redact(title) and redact(title).startswith("Journal Club")
+
+
+def test_a_caption_after_a_password_line_keeps_its_time_and_words() -> None:
+    vtt = "WEBVTT\n\n00:00:02.000 --> 00:00:05.000\n<v Pat>The password changed\n\n00:00:06.000 --> 00:00:09.000\n<v Ana>We collected 1200 trials in the CA1 recordings.\n"
+    lines = redacted(parse_transcript(redact(vtt), "t.vtt")).lines
+    assert any(line.text == "We collected 1200 trials in the CA1 recordings." and line.seconds == 6.0 for line in lines)
