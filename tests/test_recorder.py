@@ -123,7 +123,7 @@ def test_decide_starts_only_in_a_call_and_never_twice_for_a_stopped_meeting(cfg:
     assert decide(cfg, now, [], CALL, None, set()) == ("wait", None)  # a call, but no followed meeting
     assert decide(cfg, now, [window], CALL, None, set()) == ("start", window)
     assert decide(cfg, now, [window], CALL, None, {"aaaa1111"}) == ("wait", None)  # you stopped it
-    assert decide(cfg, AT("2026-12-02 13:05"), [window], CALL, None, set()) == ("wait", None)  # after the end: another call, perhaps
+    assert decide(cfg, AT("2026-12-02 13:05"), [window], CALL, None, set()) == ("start", window)  # offered, but step() refuses it after the end
 
 
 def test_decide_stops_when_the_call_has_been_gone_a_while_and_at_the_limits(cfg: Config) -> None:
@@ -277,7 +277,7 @@ def test_a_recording_goes_to_the_meetings_inbox_folder_and_becomes_its_note(cfg:
     assert [p.name for p in saved] == ["znote recording 12.01.00.ogg"]
     assert stat.S_IMODE(saved[0].stat().st_mode) == 0o600
     _age(saved[0], "2026-12-02 13:03")
-    assert _step(cfg, "2026-12-02 13:04", seen, CALL, windows) == "wait"  # the meeting is over: a new call is not recorded under it
+    assert _step(cfg, "2026-12-02 13:04", seen, CALL, windows).startswith("not on now")  # the meeting is over: a new call is not recorded under it
 
     pipeline.run(cfg, AT("2026-12-02 13:30"), model=model, use_config_model=False, transcribe=fake_transcribe)
     row = next(r for r in _rows(cfg) if r["series"] == "Journal Club" and r["start_utc"].startswith("2026-12-02"))
@@ -460,7 +460,7 @@ def test_a_meeting_moved_to_later_is_not_started_at_its_old_time(cfg: Config, no
     windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
     moved = replace(windows[0], start=AT("2026-12-02 12:30"), end=AT("2026-12-02 13:30"))  # the organizer moved it, the state does not know yet
     seen = Watcher()
-    assert _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=lambda *_: moved).startswith("moved, not on now")
+    assert _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=lambda *_: moved).startswith("not on now")
     assert seen.current is None
     started = _step(cfg, "2026-12-02 12:25", seen, CALL, windows, check=lambda *_: moved)  # within 10 minutes of the new start
     assert started.startswith("started") and seen.current is not None and seen.current.window.end == AT("2026-12-02 13:30")
@@ -511,3 +511,72 @@ def test_record_stop_also_works_when_the_config_has_a_bad_address(cfg: Config, m
     with pytest.raises(ConfigError, match="not a valid address"):
         config_module.load(cfg.path)
     assert main(["--config", str(cfg.path), "record", "stop"]) == 0 and ("stop", "znote-recorder.service") in ran
+
+
+# ---- round 23 --------------------------------------------------------------------------------
+
+
+def _late(cfg: Config, minutes: int) -> Config:
+    cfg.path.write_text(cfg.path.read_text() + f"\n[recorder]\nlate_minutes = {minutes}\n")
+    return config_module.load(cfg.path)
+
+
+def test_a_meeting_shortened_during_the_recording_stops_at_its_new_end(cfg: Config, notices: list) -> None:
+    from dataclasses import replace
+
+    cfg = _late(_recording_journal_club(cfg), 0)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    shorter = replace(windows[0], end=AT("2026-12-02 12:20"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=lambda *_: windows[0])
+    assert _step(cfg, "2026-12-02 12:10", seen, CALL, windows, check=lambda *_: shorter) == "keep"  # the new end is noted
+    assert _step(cfg, "2026-12-02 12:20", seen, CALL, windows, check=lambda *_: shorter).startswith("stopped")  # and kept
+
+
+def test_a_meeting_extended_by_the_organizer_can_still_start(cfg: Config, notices: list) -> None:
+    from dataclasses import replace
+
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 13:01"))  # the state still has the old end, 13:00
+    longer = replace(windows[0], end=AT("2026-12-02 13:30"))
+    assert _step(cfg, "2026-12-02 13:01", Watcher(), CALL, windows, check=lambda *_: longer).startswith("started")
+    assert _step(cfg, "2026-12-02 13:01", Watcher(), CALL, windows, check=lambda *_: windows[0]).startswith("not on now")
+
+
+def test_max_hours_counts_every_file_of_a_meeting(cfg: Config, notices: list) -> None:
+    from dataclasses import replace
+
+    cfg = _recording_journal_club(cfg)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nmax_hours = 1\n")
+    cfg = config_module.load(cfg.path)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    long = replace(windows[0], end=AT("2026-12-02 13:30"))  # a 90-minute meeting
+    seen, check = Watcher(), (lambda *_: long)
+    assert _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=check).startswith("started")
+    assert _step(cfg, "2026-12-02 13:01", seen, CALL, windows, check=check).startswith("stopped")  # an hour
+    assert _step(cfg, "2026-12-02 13:02", seen, CALL, windows, check=check) == "wait"  # no second file for the same meeting
+
+
+def test_turning_the_microphone_off_during_an_overrun_goes_on_without_it(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nmicrophone = false\n")
+    off = config_module.load(cfg.path)
+    late = due(off, _rows(off), AT("2026-12-02 13:10"))  # the meeting runs over
+    assert _step(off, "2026-12-02 13:10", seen, CALL, late).startswith("microphone off")
+    assert _step(off, "2026-12-02 13:10:10", seen, CALL, late).startswith("started")  # after the scheduled end, as the same recording
+
+
+def test_an_earlier_meeting_in_its_grace_time_does_not_cut_a_later_one_short(cfg: Config) -> None:
+    earlier, later = _window(60, "aaaa1111", "2026-12-02 11:00"), _window(30, "bbbb2222", "2026-12-02 12:00")
+    rec = Recording(window=later, started=AT("2026-12-02 12:00"), part=Path("x"))
+    assert decide(cfg, AT("2026-12-02 12:31"), [earlier, later], CALL, rec, set())[0] == "keep"  # 12:31 is still within 30 minutes of 12:30
+
+
+def test_the_notice_names_the_config_the_recorder_uses(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    _step(cfg, "2026-12-02 12:01", Watcher(), CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    assert f"znote --config {cfg.path} record stop" in notices[-1][1] or f"--config '{cfg.path}' record stop" in notices[-1][1]
+    assert recorder.stop_command(cfg).endswith("record stop") and "--config" in recorder.stop_command(cfg)

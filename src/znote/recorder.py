@@ -51,6 +51,7 @@ from .config import Config, ConfigError
 from .events import parse_event
 from .pipeline import drop_folder, fetch_calendar, is_active, skip_reason
 from .state import State, from_iso, iso
+from .text import shell_word
 
 DEFAULT_SPEAKER = "@DEFAULT_MONITOR@"  # what this computer plays, when Zoom's own output cannot be found
 DEFAULT_MICROPHONE = "@DEFAULT_SOURCE@"
@@ -98,6 +99,7 @@ class Recording:
     quiet_since: datetime | None = None  # when Zoom's call audio disappeared, if it has
     checked: datetime | None = None  # when the calendar was last asked whether the meeting is still on
     microphone: bool = True  # whether ffmpeg records the microphone
+    before: timedelta = timedelta()  # already recorded for this meeting in earlier files (max_hours counts it all)
 
 
 @dataclass
@@ -109,6 +111,8 @@ class Watcher:
     given_up: set[str] = field(default_factory=set)  # meetings znote stopped trying to record
     refused: dict[str, datetime] = field(default_factory=dict)  # meetings the calendar said were off, and when
     told: set[str] = field(default_factory=set)  # meetings a "not recorded" notice was already shown for
+    recorded: dict[str, timedelta] = field(default_factory=dict)  # time recorded per meeting, over all its files
+    continuing: set[str] = field(default_factory=set)  # meetings whose recording goes on in a new file (microphone switched off)
 
 
 # ---- the rules -------------------------------------------------------------------------------
@@ -117,6 +121,13 @@ class Watcher:
 def scope(cfg: Config) -> str:
     """What is recorded, in one sentence, for the notices and commands."""
     return SCOPE if cfg.recorder_microphone else SCOPE_WITHOUT_MICROPHONE
+
+
+def stop_command(cfg: Config) -> str:
+    """The command that stops a recording made with this config: with --config when it is not the default one."""
+    if cfg.path == config_module.default_config_path().expanduser().absolute():
+        return "znote record stop"
+    return f"znote --config {shell_word(str(cfg.path))} record stop"
 
 
 def holds(cfg: Config, window: Window, now: datetime) -> bool:
@@ -153,17 +164,19 @@ def decide(cfg: Config, now: datetime, windows: list[Window], call: Call | None,
     its meeting is no longer due: paused, unmarked, canceled, declined or removed.
     """
     if current is None:
-        # After the scheduled end a call is kept going but not started: you may be in another call.
-        ready = [w for w in windows if w.short not in stopped and now < w.end]
+        # Which of these may start now is settled by step(), after the calendar gives the current
+        # times: a new recording starts only before the scheduled end, since after it you may be in another call.
+        ready = [w for w in windows if w.short not in stopped]
         if call is not None and ready:
             return "start", ready[0]
         return "wait", None
     still_due = any(w.key == current.window.key for w in windows)
+    past_late = now >= current.window.end + timedelta(minutes=cfg.recorder_late_minutes)  # the window's own times, also when the calendar moved them
     quiet = current.quiet_since is not None and now - current.quiet_since >= timedelta(seconds=cfg.recorder_stop_after_seconds)
-    too_long = now - current.started >= timedelta(hours=cfg.recorder_max_hours)
-    # back to back: the next followed meeting has started and this one is over, even if Zoom never closed
-    next_one = now >= current.window.end and any(w.key != current.window.key and w.start <= now for w in windows)
-    if current.window.short in stopped or not still_due or quiet or too_long or next_one:
+    too_long = current.before + (now - current.started) >= timedelta(hours=cfg.recorder_max_hours)
+    # back to back: a later followed meeting has started and this one is over, even if Zoom never closed
+    next_one = now >= current.window.end and any(w.key != current.window.key and w.start > current.window.start and w.start <= now for w in windows)
+    if current.window.short in stopped or not still_due or past_late or quiet or too_long or next_one:
         return "stop", None
     return "keep", None
 
@@ -287,6 +300,12 @@ def begin(cfg: Config, window: Window, call: Call, now: datetime, popen: Callabl
     return Recording(window=window, started=now, part=part, process=process, microphone=cfg.recorder_microphone)
 
 
+def _count(seen: Watcher, current: Recording, now: datetime) -> None:
+    """Add a finished file's length to its meeting's total, which max_hours limits."""
+    short = current.window.short
+    seen.recorded[short] = seen.recorded.get(short, timedelta()) + max(now - current.started, timedelta())
+
+
 def finish(process: subprocess.Popen | None) -> None:
     """Let ffmpeg write the end of the file ("q"), and make sure it is gone."""
     if process is None or process.poll() is not None:
@@ -400,6 +419,7 @@ def _clear(cfg: Config) -> None:
 def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recording) -> str:
     """ffmpeg stopped without being asked: a device went away, or it never got going."""
     kept = hand_over(cfg, current.part, now)
+    _count(seen, current, now)
     seen.current = None
     _clear(cfg)
     short = current.window.short
@@ -422,6 +442,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         # [recorder] microphone = false while recording: the microphone stops now, the rest goes on in a new file
         finish(current.process)
         hand_over(cfg, current.part, now)
+        _count(seen, current, now)
+        seen.continuing.add(current.window.short)  # the new file may start after the scheduled end, while the call lasts
         seen.current = None
         _clear(cfg)
         notify(f"znote stopped recording your microphone ({current.window.series})", "The recording goes on without it.")
@@ -438,7 +460,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
                 if now < verdict.start - timedelta(minutes=cfg.recorder_early_minutes):
                     seen.refused[current.window.short] = now  # moved later: this call is not that meeting
     refused = {short for short, when in seen.refused.items() if now - when < RECHECK}
-    action, window = decide(cfg, now, windows, call, current, stop_requests(cfg, now) | seen.given_up | refused)
+    capped = {short for short, total in seen.recorded.items() if total >= timedelta(hours=cfg.recorder_max_hours)}
+    action, window = decide(cfg, now, windows, call, current, stop_requests(cfg, now) | seen.given_up | refused | capped)
     if action == "start" and window is not None and call is not None:
         verdict = check(cfg, window)
         # Without the calendar, the last reading decides only when it is recent, and only when it cannot
@@ -452,18 +475,21 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         if verdict is False:
             seen.refused[window.short] = now
             return f"not on the calendar as accepted: {window.short}"
-        if isinstance(verdict, Window):  # the calendar's current times, also when the meeting was moved
+        if isinstance(verdict, Window):  # the calendar's current times, also when the meeting was moved or extended
             window = verdict
-            if not window.start - timedelta(minutes=cfg.recorder_early_minutes) <= now < window.end:
-                seen.refused[window.short] = now
-                return f"moved, not on now: {window.short}"
+        last_start = window.end + timedelta(minutes=cfg.recorder_late_minutes) if window.short in seen.continuing else window.end
+        if not window.start - timedelta(minutes=cfg.recorder_early_minutes) <= now < last_start:
+            seen.refused[window.short] = now
+            return f"not on now: {window.short}"
         seen.current = begin(cfg, window, call, now, popen)
         seen.current.checked = now
-        notify(f"znote is recording {window.series}", f"{scope(cfg)} No one in the meeting sees a notice. Tell the group, for example: \"{TELL_THE_GROUP}\" To stop: znote record stop")
+        seen.current.before = seen.recorded.get(window.short, timedelta())
+        notify(f"znote is recording {window.series}", f"{scope(cfg)} No one in the meeting sees a notice. Tell the group, for example: \"{TELL_THE_GROUP}\" To stop: {stop_command(cfg)}")
         return f"started {window.short}"
     if action == "stop" and current is not None:
         finish(current.process)
         kept = hand_over(cfg, current.part, now)
+        _count(seen, current, now)
         seen.current = None
         _clear(cfg)
         notify(f"znote stopped recording {current.window.series}", "The note follows after the meeting." if kept else "Less than a minute was recorded, so nothing was kept.")

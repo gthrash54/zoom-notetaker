@@ -1566,3 +1566,12 @@ def test_round_22_ids_and_pin_numbers_go(said: str, gone: str) -> None:
 @pytest.mark.parametrize("said", ["The adapter uses pin number twelve for the trigger.", "Check pin number 3 on the headstage."])
 def test_connector_pin_numbers_stay(said: str) -> None:
     assert scrub(said) == said
+
+
+@pytest.mark.parametrize("said", ["The connector drawing labels the sync input PIN 6.", "PINs 3 and 4 are swapped on the adapter."])
+def test_connector_pins_in_capitals_stay(said: str) -> None:
+    assert scrub(said) == said
+
+
+def test_a_pin_in_capitals_with_a_real_value_still_goes() -> None:
+    assert "4421" not in scrub("The PIN 4421 is for the bridge.") and "4421" not in scrub("PIN: 4421")

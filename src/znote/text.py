@@ -319,7 +319,7 @@ _CODE_WORDS = r"(?:access|entry|meeting|security|join|host|conference|participan
 _LOGIN_WORD = re.compile(
     rf"(?i:(?<![A-Za-z])(?:pass[\s-]?codes?|pass[\s-]?words?|pwd|{_CODE_WORDS}"
     r"|codes?\s+(?:to|for)\s+(?:get(?:ting)?\s+in(?:to)?|join(?:ing)?|enter(?:ing)?|log(?:ging)?\s?in|sign(?:ing)?\s+in))(?![A-Za-z]))"
-    r"|(?<![A-Za-z])PINs?(?![A-Za-z])|(?i:(?<![A-Za-z])pins?(?=\s*(?:[:=#|\u2013\u2014-]|code\b)))"
+    r"|(?<![A-Za-z])PINs?(?![A-Za-z])(?!\s*\d{1,2}(?!\d))|(?i:(?<![A-Za-z])pins?(?=\s*(?:[:=#|\u2013\u2014-]|code\b)))"  # not "PIN 6" on a connector drawing
     # "my pin number is 4421", not "the adapter uses pin number twelve for the trigger"
     r"|(?i:(?<![A-Za-z])pins?\s+number(?=\s*(?:is\s+|was\s+|[:=#]\s*)?(?:\d{4}|(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)(?:[\s,-]+(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)){3})))"
     r"|(?i:(?<![A-Za-z])pin(?=\s+(?:is|was|will\s+be)\s+(?:\d|zero|one|two|three|four|five|six|seven|eight|nine)))"  # "the pin is 6582", not "the pin is bent"
