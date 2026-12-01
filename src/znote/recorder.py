@@ -16,9 +16,11 @@ When it starts:
 - only while Zoom both plays and records call audio on this computer (a microphone test alone
   does not count), from a little before the scheduled start until the scheduled end
 - only after the calendar, asked again right then, still has the meeting as accepted. When the
-  calendar cannot be reached, the last reading decides, if it is less than an hour old.
-When it stops: when the call audio has been gone for a while, when the meeting is paused,
-unmarked, canceled or declined, at the limits in [recorder], or on `znote record stop`. A
+  calendar cannot be reached, the last reading decides, if it is less than an hour old and
+  tentative meetings are not followed (follow_tentative = false).
+When it stops: when the call audio has been gone for a while, when the series is paused or
+unmarked (at the next check), when the meeting is canceled or declined (the calendar is asked
+again every 5 minutes while recording), at the limits in [recorder], or on `znote record stop`. A
 capture shorter than a minute is deleted, not filed.
 
 znote cannot see which Zoom meeting you are in. It records any Zoom call that is open during the
@@ -58,6 +60,7 @@ CALENDAR_FALLBACK_AGE = timedelta(hours=1)  # when the calendar cannot be reache
 SMALLEST_RECORDING = 2048  # bytes. Anything smaller holds no speech.
 TELL_THE_GROUP = "I'm recording the audio on my computer for my notes. Tell me if you'd rather I didn't."
 SCOPE = "Your microphone is recorded as it is, also while Zoom mutes you, and so is every sound this computer plays, not only Zoom's."
+SCOPE_WITHOUT_MICROPHONE = "Every sound this computer plays is recorded, not only Zoom's. Your microphone is not ([recorder] microphone = false)."
 
 Run = Callable[[list[str]], str]  # runs a command and returns what it printed
 Check = Callable[[Config, "Window"], "bool | None"]  # asks the calendar whether a meeting is still on
@@ -92,6 +95,7 @@ class Recording:
     part: Path  # the file ffmpeg writes. It gets its final name only when it is handed over.
     process: subprocess.Popen | None = None
     quiet_since: datetime | None = None  # when Zoom's call audio disappeared, if it has
+    checked: datetime | None = None  # when the calendar was last asked whether the meeting is still on
 
 
 @dataclass
@@ -106,6 +110,11 @@ class Watcher:
 
 
 # ---- the rules -------------------------------------------------------------------------------
+
+
+def scope(cfg: Config) -> str:
+    """What is recorded, in one sentence, for the notices and commands."""
+    return SCOPE if cfg.recorder_microphone else SCOPE_WITHOUT_MICROPHONE
 
 
 def holds(cfg: Config, window: Window, now: datetime) -> bool:
@@ -356,9 +365,13 @@ def request_stop(cfg: Config, now: datetime) -> str | None:
 
 
 def notify(title: str, body: str) -> None:
-    """A desktop notice. Skipped when notify-send is not installed."""
-    if shutil.which("notify-send"):
+    """A desktop notice. Skipped when notify-send is not installed, and never a reason to stop recording."""
+    if not shutil.which("notify-send"):
+        return
+    try:
         subprocess.run(["notify-send", "-a", "znote", title, body], check=False, timeout=10, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        print(f"desktop notice not shown: {title}", flush=True)
 
 
 # ---- the watch loop --------------------------------------------------------------------------
@@ -402,11 +415,17 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         return _ended_by_itself(cfg, now, seen, current)
     if current is not None:
         current.quiet_since = None if call is not None else (current.quiet_since or now)
+        if current.checked is None or now - current.checked >= RECHECK:  # canceled or declined while recording
+            current.checked = now
+            if check(cfg, current.window) is False:
+                seen.refused[current.window.short] = now
     refused = {short for short, when in seen.refused.items() if now - when < RECHECK}
     action, window = decide(cfg, now, windows, call, current, stop_requests(cfg, now) | seen.given_up | refused)
     if action == "start" and window is not None and call is not None:
         verdict = check(cfg, window)
-        if verdict is None and (synced is None or now - synced > CALENDAR_FALLBACK_AGE):
+        # Without the calendar, the last reading decides only when it is recent, and only when it cannot
+        # be a tentative meeting: with follow_tentative, "accepted" in the state may mean tentative.
+        if verdict is None and (cfg.follow_tentative or synced is None or now - synced >= CALENDAR_FALLBACK_AGE):
             seen.refused[window.short] = now
             if window.short not in seen.told:
                 seen.told.add(window.short)
@@ -416,7 +435,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
             seen.refused[window.short] = now
             return f"not on the calendar as accepted: {window.short}"
         seen.current = begin(cfg, window, call, now, popen)
-        notify(f"znote is recording {window.series}", f"{SCOPE} No one in the meeting sees a notice. Tell the group, for example: \"{TELL_THE_GROUP}\" To stop: znote record stop")
+        seen.current.checked = now
+        notify(f"znote is recording {window.series}", f"{scope(cfg)} No one in the meeting sees a notice. Tell the group, for example: \"{TELL_THE_GROUP}\" To stop: znote record stop")
         return f"started {window.short}"
     if action == "stop" and current is not None:
         finish(current.process)

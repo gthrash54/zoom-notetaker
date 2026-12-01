@@ -387,3 +387,64 @@ def test_the_recorder_service_runs_the_watch_loop() -> None:
     unit = render_service("/usr/bin/znote", Path("/home/u/.config/znote/config.toml"), False, "znote-recorder.service")
     assert 'ExecStart="/usr/bin/znote" --config "/home/u/.config/znote/config.toml" record watch' in unit
     assert "Restart=on-failure" in unit and "@PROGRAM@" not in unit and "@CONFIG@" not in unit
+
+
+# ---- round 21 --------------------------------------------------------------------------------
+
+
+def test_record_stop_works_when_the_config_is_broken(cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    from znote import cli
+
+    ran: list[tuple[str, ...]] = []
+
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    monkeypatch.setattr(cli, "_systemctl", lambda *parts: ran.append(parts) or Done)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder\n")  # a typo while a meeting is being recorded
+    assert main(["--config", str(cfg.path), "record", "stop"]) == 0
+    assert ("stop", "znote-recorder.service") in ran
+    out = capsys.readouterr().out
+    assert "The config could not be read" in out and "files what it has recorded" in out
+
+
+def test_without_the_calendar_tentative_meetings_and_hour_old_readings_do_not_start(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    unknown = lambda *_: None  # noqa: E731
+    hour_old = recorder.step(cfg, AT("2026-12-02 12:01"), Watcher(), CALL, windows, AT("2026-12-02 11:01"), popen=FakeFfmpeg, check=unknown)
+    assert hour_old.startswith("calendar unknown")  # exactly an hour is not "less than an hour"
+    cfg.path.write_text(cfg.path.read_text().replace("[calendar]\n", "[calendar]\nfollow_tentative = true\n", 1))
+    tentative_ok = config_module.load(cfg.path)
+    fresh = recorder.step(tentative_ok, AT("2026-12-02 12:01"), Watcher(), CALL, windows, AT("2026-12-02 11:59"), popen=FakeFfmpeg, check=unknown)
+    assert fresh.startswith("calendar unknown")  # "accepted" in the state may be a tentative meeting
+
+
+def test_a_meeting_canceled_during_the_recording_stops_it_within_five_minutes(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    seen, answers = Watcher(), iter([True, False])
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    check = lambda *_: next(answers)  # noqa: E731
+    assert _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=check).startswith("started")
+    assert _step(cfg, "2026-12-02 12:04", seen, CALL, windows, check=check) == "keep"  # not asked again yet
+    assert _step(cfg, "2026-12-02 12:06", seen, CALL, windows, check=check).startswith("stopped")  # asked again: canceled
+
+
+def test_a_notice_that_fails_does_not_stop_the_recorder(monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+
+    monkeypatch.setattr(recorder.shutil, "which", lambda tool: "/usr/bin/notify-send")
+
+    def slow(*a: object, **k: object) -> None:
+        raise subprocess.TimeoutExpired("notify-send", 10)
+
+    monkeypatch.setattr(recorder.subprocess, "run", slow)
+    recorder.notify("title", "body")  # no exception
+
+
+def test_the_start_notice_says_what_is_recorded_with_the_microphone_off(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nmicrophone = false\n")
+    cfg = config_module.load(cfg.path)
+    _step(cfg, "2026-12-02 12:01", Watcher(), CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    assert recorder.SCOPE_WITHOUT_MICROPHONE in notices[-1][1] and recorder.SCOPE not in notices[-1][1]

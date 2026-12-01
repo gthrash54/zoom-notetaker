@@ -19,7 +19,7 @@ Support articles are cited by number. `KB0085675` means
 
 ## Recording this computer's audio
 
-This is not a Zoom integration. While your own Zoom app has a call open during a followed meeting you marked, znote records what this computer plays and the microphone Zoom uses, with ffmpeg through PipeWire or PulseAudio. Nothing joins the meeting and Zoom's recording permission does not apply, so nobody sees a recording notice. You tell the group. It records only while your own Zoom app both plays and records call audio, and it cannot tell which meeting that call is. See "When you attend, without Zoom's recording" in the README.
+This is not a Zoom integration. While your own Zoom app has a call open during a followed meeting you marked, znote records what this computer plays and the microphone Zoom uses, with ffmpeg through PipeWire or PulseAudio. Nothing joins the meeting and Zoom's recording permission does not apply, so nobody sees a recording notice. You tell the group. It starts only while your own Zoom app both plays and records call audio, stops about 30 seconds after that audio is gone, and cannot tell which meeting the call is. See "When you attend, without Zoom's recording" in the README.
 
 ## Routes znote does not use
 
@@ -50,7 +50,7 @@ Sources: <https://developers.zoom.us/docs/rtms/>, <https://developers.zoom.us/do
 - **A Zoom API that lists what was shared with you.** Not found. "List all recordings" lists a user's own cloud recordings. Nothing in the Meetings or Chat API reference mentions recordings, transcripts or summaries shared with the caller.
 - **Zoom's MCP server.** It can read "meetings you hosted or that the host shared with you", but it needs "a licensed user" on a paid Zoom plan, so it is not a zero-cost route for everyone. If your institution gives you a licensed seat, it could one day fill the inbox automatically. znote does not use it.
 - **Zoom "My Notes".** It transcribes a meeting you joined, not one you missed, and its requirements list Windows and macOS, not Linux.
-- **Recording the meeting some other way.** znote does not capture system audio or the screen. Zoom's own recording "will always notify meeting participants that a meeting is being recorded" (KB0068228). A side recording would not, and recording laws and your institution's rules apply to you whatever tool you use.
+- **Recording the meeting some other way.** Unless you turn on the optional recorder for a series, znote does not capture system audio. It never captures the screen. Zoom's own recording "will always notify meeting participants that a meeting is being recorded" (KB0068228). A side recording would not, and recording laws and your institution's rules apply to you whatever tool you use.
 
 ## Routes znote uses
 

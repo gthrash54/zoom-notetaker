@@ -124,6 +124,11 @@ _NOT_A_VALUE = frozenset(
 # After a label ("Passcode:") almost any word can be the value. Only these plainly are not.
 _NOT_A_LABEL_VALUE = frozenset("none nothing na n/a tbd tba see ask check not no at".split())
 _PWD_PARAM = re.compile(r"(?i)\bpwd(?:=|%3D)(?:[A-Za-z0-9._~+\-]|%[0-9A-Fa-f]{2})+")
+# "the conference ID is eight five zero one six four seven two nine": an ID read out, after its label
+_SPOKEN_MEETING_ID = re.compile(
+    r"(?i)\b((?:meeting|conference|webinar|participant|attendee)\s*(?:id|number))\b\s*(?:is|:|#|=)?\s*"
+    r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)(?:[\s,-]+(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)){4,}\b"
+)
 _MEETING_ID = re.compile(r"(?i)\b((?:meeting|conference|webinar|participant|attendee)\s*(?:id|number)|meeting\s*no\.?)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{6,22}\d#?")  # Zoom has 9 to 11 digits, Teams up to 15
 # A meeting ID written the way Zoom shows it, in groups: "912 3456 7890". Phone numbers match too.
 # Ten or eleven digits (3-3-4, 3-4-4) are removed wherever they stand. Nine digits in threes ("130 160 185")
@@ -313,7 +318,7 @@ REMOVED_SENTENCE = "[sentence removed: login details]"
 _CODE_WORDS = r"(?:access|entry|meeting|security|join|host|conference|participant|attendee|bridge)[\s-]+codes?"
 _LOGIN_WORD = re.compile(
     rf"(?i:(?<![A-Za-z])(?:pass[\s-]?codes?|pass[\s-]?words?|pwd|{_CODE_WORDS}"
-    r"|codes?\s+(?:to|for)\s+(?:get(?:ting)?\s+in|join(?:ing)?|enter(?:ing)?|log(?:ging)?\s?in|sign(?:ing)?\s+in))(?![A-Za-z]))"
+    r"|codes?\s+(?:to|for)\s+(?:get(?:ting)?\s+in(?:to)?|join(?:ing)?|enter(?:ing)?|log(?:ging)?\s?in|sign(?:ing)?\s+in))(?![A-Za-z]))"
     r"|(?<![A-Za-z])PINs?(?![A-Za-z])|(?i:(?<![A-Za-z])pins?(?=\s*(?:[:=#|\u2013\u2014-]|number\b|code\b)))"
     r"|(?i:(?<![A-Za-z])pin(?=\s+(?:is|was|will\s+be)\s+(?:\d|zero|one|two|three|four|five|six|seven|eight|nine)))"  # "the pin is 6582", not "the pin is bent"
     r"|(?i:\b(?:new|meeting|phone|dial[\s-]?in|bridge|guest|host|attendee|participant|access|session|zoom|webinar|conference|caller)\s+pins?\b)"
@@ -768,6 +773,7 @@ def redact(text: str) -> str:
     text = _DIAL.sub("[dial-in removed]", text)
     text = _redact_passcodes(text)
     text = _MEETING_ID.sub(lambda m: f"{m.group(1)} [removed]", text)
+    text = _SPOKEN_MEETING_ID.sub(lambda m: f"{m.group(1)} [removed]", text)
     text = _GROUPED_ID.sub("[number removed]", text)
     text = _GROUPED_NINE.sub(lambda m: f"{m.group(1)}{m.group(2)}[number removed]", text)
     text = _PLAIN_ID.sub(lambda m: f"{m.group(1)}{m.group(2)}[number removed]", text)

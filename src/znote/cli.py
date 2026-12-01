@@ -314,6 +314,18 @@ def cmd_record(args: argparse.Namespace) -> int:
         print("Ran: systemctl --user disable --now znote-recorder.service")
         print("The recorder is off. Nothing is recorded." if done.returncode == 0 else done.stderr.strip())
         return done.returncode
+    if args.action == "stop":
+        try:
+            cfg = _config(args)
+        except ConfigError as err:  # a stop must work even when the config does not
+            print(f"The config could not be read: {err}")
+            done = _systemctl("stop", "znote-recorder.service")
+            print("Ran: systemctl --user stop znote-recorder.service. The recorder files what it has recorded and stops.")
+            print("Fix the config, then turn the recorder on again with: znote record on")
+            return done.returncode
+        which = recorder.request_stop(cfg, _now(args, cfg))
+        print(f"Stopping the recording of {which}. It is not started again for this meeting." if which else "Nothing is being recorded.")
+        return 0
     cfg = _config(args)
     if args.action in ("add", "remove"):
         if not args.series:
@@ -322,14 +334,10 @@ def cmd_record(args: argparse.Namespace) -> int:
         config_module.set_series_key(cfg.path, series.name, "record", args.action == "add")
         if args.action == "add":
             print(f"{series.name}: recorded on this computer while you attend, once the recorder is on (znote record on).")
-            print(recorder.SCOPE if cfg.recorder_microphone else "Every sound this computer plays is recorded, not only Zoom's. Your microphone is not ([recorder] microphone = false).")
+            print(recorder.scope(cfg))
             print(f'No one in the meeting sees a notice. Tell the group, for example in the chat: "{recorder.TELL_THE_GROUP}"')
         else:
             print(f"{series.name}: no longer recorded.")
-        return 0
-    if args.action == "stop":
-        which = recorder.request_stop(cfg, _now(args, cfg))
-        print(f"Stopping the recording of {which}. It is not started again for this meeting." if which else "Nothing is being recorded.")
         return 0
     if args.action == "watch":
         recorder.watch(cfg.path)
@@ -353,15 +361,14 @@ def cmd_record(args: argparse.Namespace) -> int:
     print(f"Recorder: {_recorder_state()}")
     print(f"Series recorded: {', '.join(recordable) if recordable else 'none. Add one with: znote record add NAME'}")
     if "on (every" not in _timer_state():
-        print("The calendar is read by the 5-minute timer, which is off. Without it the recorder does not know when meetings are. Turn it on with: znote auto on")
+        print("The recorder learns when meetings are from the calendar readings of `znote run`, and the 5-minute timer that runs it is off. Turn it on with: znote auto on")
     current = recorder.staging(cfg) / "current.json"
     if current.exists():
         print(f"Recording now: {printable(current.read_text())[:200]}")
     call = recorder.find_call()
     print(f"Zoom call audio on this computer: {'found (speaker ' + call.speaker + ', microphone ' + call.microphone + ')' if call else 'none right now'}")
-    if args.action == "on" or recordable:
-        print(recorder.SCOPE if cfg.recorder_microphone else "Every sound this computer plays is recorded, not only Zoom's. Your microphone is not ([recorder] microphone = false).")
-        print(f'No one in the meeting sees a notice. Tell the group, for example in the chat: "{recorder.TELL_THE_GROUP}"')
+    print(f"What is recorded: {recorder.scope(cfg)}")
+    print(f'No one in the meeting sees a notice. Tell the group, for example in the chat: "{recorder.TELL_THE_GROUP}"')
     return 0
 
 

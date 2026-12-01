@@ -1532,3 +1532,20 @@ def test_five_more_research_meetings_keep_every_line(name: str, text: str) -> No
     said = [row.split(": ", 1)[-1] for row in text.strip().splitlines()]
     kept = [line.text for line in redacted(parse_transcript(redact(text), "meeting.txt")).lines]
     assert [(a, b) for a, b in zip(said, kept, strict=True) if a != b] == []
+
+
+@pytest.mark.parametrize(
+    "said, gone",
+    [
+        ("If you're on the phone the conference ID is eight five zero one six four seven two nine.", "eight five zero one six"),
+        ("Meeting number: nine one two, three four five, six seven eight.", "nine one two"),
+        ("The code to get into Zoom today is two nines and then five zero.", "two nines"),
+    ],
+)
+def test_spoken_meeting_ids_and_codes_after_their_label_go(said: str, gone: str) -> None:
+    assert gone not in scrub(said)
+
+
+@pytest.mark.parametrize("said", ["The meeting number is one two three.", "We ran one two three four five trials.", "Conference rooms one and two are booked."])
+def test_short_or_unlabeled_spoken_numbers_stay(said: str) -> None:
+    assert scrub(said) == said
