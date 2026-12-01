@@ -40,8 +40,9 @@ UNIT_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser() /
 def _now(args: argparse.Namespace, cfg: Config | None = None) -> datetime:
     """The current time, or a pinned one for the demo and the tests."""
     pinned = args.now or os.environ.get("ZNOTE_NOW")
-    if not pinned and args.demo and (demo.default_dir() / "now.txt").exists():
-        pinned = (demo.default_dir() / "now.txt").read_text().strip()
+    sandbox = demo.default_dir() if args.demo else Path(args.config).expanduser().parent if args.config else None
+    if not pinned and sandbox is not None and (sandbox / demo.MARKER).exists() and (sandbox / "now.txt").exists():
+        pinned = (sandbox / "now.txt").read_text().strip()  # a demo sandbox keeps its own clock
     if pinned:
         moment = datetime.fromisoformat(pinned)
         return moment if moment.tzinfo else moment.replace(tzinfo=cfg.tz if cfg else demo.CHICAGO)

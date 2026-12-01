@@ -1489,3 +1489,14 @@ def test_a_new_summary_can_be_asked_for_while_a_failed_one_waits(root: Path, cfg
     monkeypatch.setattr(pipeline, "make_model", lambda cfg: fake)
     assert main(["--config", str(cfg.path), "--now", "2026-11-30T12:00", "summarize", lab["short"]]) == 0
     assert rows(cfg)[LAB]["state"] == "done" and "journal club to Wednesdays" in note_text(rows(cfg)[LAB])
+
+
+# ---- thirteenth review -----------------------------------------------------------------------
+
+
+def test_commands_on_a_demo_in_another_folder_use_the_demo_clock(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    target = tmp_path / "my demo"
+    assert main(["demo", "--no-model", "--dir", str(target)]) == 0
+    capsys.readouterr()
+    assert main(["--config", str(target / "config.toml"), "upcoming", "--all"]) == 0
+    assert capsys.readouterr().out.startswith("Upcoming meetings, Sat Dec 5")  # where the demo's story ended, not today

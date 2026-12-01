@@ -47,21 +47,24 @@ _DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d*]*(?:,,|#[,#*]*\d))(?:[,#*]+\d*)+")
 _DIGIT_WORDS = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
 _KEYWORD = re.compile(r"(?i)(?<![A-Za-z0-9])(?:pass\s?code|password)(?![A-Za-z0-9])")
 # ". Agenda" ends the sentence. "a.m. session" does not, and neither does "10:30 a.m. Journal Club".
-_SENTENCE_BREAK = re.compile(r"(?<![aApP]\.[mM])(?<![eEiI]\.[gGeE])(?<!\b[DM]r)(?<!\bMs)(?<!Prof)(?<!\bvs)(?<!\.[A-Z])[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")
+_SENTENCE_BREAK = re.compile(r"(?<![aApP]\.[mM])(?<![eEiI]\.[gGeE])(?<!\b[DM]r)(?<!\bMs)(?<!Prof)(?<!\bvs)(?<!\.[A-Z])(?<!\n\d)(?<!\n\d\d)(?<!^\d)[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")
 # Passcode: x, Passcode = x, | Passcode | x |, Passcode - x. The colon inside a clock time ("10:30") is not one.
 _LABEL_MARK = re.compile(r"(?<!\d):|:(?!\d)|[=|\u2014\u2013]|\s-\s")
 # "Password policy:", "password managers are", "password reset:": the word is part of another name, and what follows is not its value.
 _OTHER_NAME = re.compile(
-    r"(?i)[*_`~]{0,3}[\s-](?:polic(?:y|ies)|managers?|resets?(?!\s+to\b)|protect(?:ion|ed)|requirements?|rules?|fields?|prompts?|hints?|changes?|expir(?:y|ation)|rotation|"
+    r"(?i)[*_`~]{0,3}[\s-](?:polic(?:y|ies)|managers?|resets?(?!\s+to\b)|protect(?:ion|ed)|requirements?|rules?|fields?|prompts?|hints?|expir(?:y|ation)|rotation|"
     r"strength|length|complexity|recovery|vault|files?|database|sharing|hygiene|security|standards?|generator|checker|attempts?|box|page|screen|form|dialog|"
-    r"problems?|issues?|fatigue|spraying|cracking|hash(?:es|ing)?|lists?|storage|sync|store|safe|book|sheet|spreadsheet|training|audit|updates?|"
+    r"problems?|issues?|fatigue|spraying|cracking|hash(?:es|ing)?|lists?|storage|sync|store|safe|book|sheet|spreadsheet|training|audit|"
     r"authentication|logins?|entry|less|free|etiquette|habits?|reuse|leak|leaks|breach|breaches|based|related|enabled|locked|style|type|types)\b"
 )
 _QUOTES = {'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"}
-_SAYS = re.compile(r"(?i)\b(?:is|was|are|will be)\b\s*:?")
+_SAYS = re.compile(  # the longer form first, so that "has been changed to" is not read as "has been"
+    r"(?i)\b(?:(?:(?:has been|have been|has|have|was|were|is|are|will be|got)\s+)?(?:changed|set|reset|updated|switched|moved)\s+to"
+    r"|(?:is|was|are|will be|has been|have been)(?:\s+(?:now|still|also|just|again|currently))?)\b\s*:?"
+)
 _NEXT_WORD = re.compile(r"[*_`~]{0,3}(?:\s+|-)[*_`~]{0,3}")  # "passcode 424242", "Passcode-RedPine42"
 # spaces, Markdown emphasis marks, the bar of a table cell, the ">" of a quoted reply, a list bullet at the start of a line
-_BEFORE_VALUE = re.compile(r"(?:[\s*_`~|>]|(?<=\n)\s*(?:[-+\u2022]|\d{1,2}[.)])(?=\s))*")
+_BEFORE_VALUE = re.compile(r"(?:(?<=\n)[ \t]*(?:[-+*\u2022]|\d{1,2}[.)])(?=\s)|[\s*_`~|>])*")
 _DIGIT_GROUPS = re.compile(r"\d{1,5}(?:[ -]\d{1,5}){1,7}(?!\w)")  # "424 242", "4 2 4 2 4 2"
 _DIGIT_WORD_RUN = re.compile(rf"(?i){_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])")  # "four two four, two four two"
 _ONE_WORD = re.compile(r"[^\s\"|]*[^\s.,;:!?\"')\]|]")  # to the next space. Dots and apostrophes inside stay, the sentence's last mark does not.
@@ -69,7 +72,10 @@ _ENDS_HERE = r"[\"'*_`~]*\s*(?:$|[.,;:!?)\](\u2014\u2013-]|\b(?:and|but|or|so|th
 _AFTER_A_MARK = re.compile(_ENDS_HERE + r"|for|to|as)\b)", re.I)  # "...: bluebird, if you need it", "...: bluebird (all lowercase)"
 _AFTER_A_REMARK = re.compile(_ENDS_HERE + r")\b)", re.I)  # "the passcode is tiger.", "is tiger and ..."
 _DONE = frozenset({"removed", "number removed", "join link removed", "dial-in removed"})
-_TOKEN = re.compile(r"[^\s\"'()\[\]|,;:!?]+")
+_TOKEN = re.compile(r"[^\s\"'()\[\]|,]+")
+_ORDINARY_SHAPE = re.compile(
+    r"(?i)v?\d+(?:\.\d+)+[a-z]?|\d+(?:\.\d+)?(?:ms|s|h|min|mg|g|kg|ml|ul|\u00b5l|mm|cm|um|\u00b5m|nm|hz|khz|mhz|mv|uv|\u00b5v|ma|ua|%|x|k|m|gb|mb|tb)"
+)  # 2.10.1, v2.10, 500ms, 30mg, 4.5kHz, 10x
 _CLOCK = re.compile(r"\d{1,2}[:.]\d{2}(?:[ap]\.?m\.?)?|\d{1,2}[ap]\.?m\.?", re.I)
 
 
@@ -80,9 +86,11 @@ def _looks_like_a_secret(token: str, before: bool = False) -> bool:
     bar is higher (`before`): a value usually follows its label, and names such as "PubMed" or
     "H1N1" often come first ("my PubMed password").
     """
-    token = token.strip(".*_`~-")
-    if len(token) < 4 or _CLOCK.fullmatch(token) or token.lower() in _DONE:
+    token = token.strip(".*_`~-").rstrip("!?:;")
+    if len(token) < 4 or _CLOCK.fullmatch(token) or _ORDINARY_SHAPE.fullmatch(token) or token.lower() in _DONE:
         return False
+    if "://" in token or token.lower().startswith("www."):
+        return False  # an address: dealt with by the link patterns
     letters = sum(ch.isalpha() for ch in token)
     digits = sum(ch.isdigit() for ch in token)
     if digits and not letters:
@@ -200,7 +208,7 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
         return None
     marks = list(_LABEL_MARK.finditer(clause, after))
     comma = clause.find(",", after)
-    says_end = min(marks[0].start() if marks else len(clause), comma if comma >= 0 else len(clause), after + 45)
+    says_end = min(marks[0].start() if marks else len(clause), comma if comma >= 0 else len(clause), after + 90)
     says = _SAYS.search(clause, after, max(says_end, after))
     for mark in marks:
         if mark.start() - after > 90:
@@ -215,9 +223,8 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
             return value[0], value[1]
         if word.lower() in _NOT_A_LABEL_VALUE:
             continue
-        directly = says is None and mark.start() - after <= 45
-        if directly or _AFTER_A_MARK.match(clause, value[1]):
-            return value[0], value[1]
+        if _looks_like_a_secret(word) or _AFTER_A_MARK.match(clause, value[1]):
+            return value[0], value[1]  # "Passcode: tiger", "...: bluebird, if you need it", but not "Password change: contact IT first"
     if says:
         value = _read_value(clause, says.end())
         if value is None or settled(value):
@@ -246,6 +253,12 @@ def _redact_passcodes(text: str) -> str:
     return _secrets_near_the_word("".join(out))
 
 
+_USE_AS = re.compile(
+    r"(?i)\b(use|enter|type|try|it'?s|it\s+is)\s+[\"'\u2018\u201c]?([^\s\"'\u2019\u201d]{3,40}?)[\"'\u2019\u201d]?\s+(?:as|for|is)\s+"
+    r"(?:the|our|your|a|this\s+week'?s|today'?s)?\s*(?:meeting\s+|zoom\s+|new\s+)?(?:pass\s?code|password)$"
+)
+
+
 def _secrets_near_the_word(text: str) -> str:
     """A second check that does not depend on wording: near "passcode" or "password", a token shaped like a secret goes.
 
@@ -262,16 +275,19 @@ def _secrets_near_the_word(text: str) -> str:
         end = len(text) if end < 0 else end
         stop = _SENTENCE_BREAK.search(text, key.end(), end)
         end = stop.start() + 1 if stop else end
-        before = list(_TOKEN.finditer(text, start, key.start()))[-6:]
-        after = list(_TOKEN.finditer(text, key.end(), end))[:10]
+        before = list(_TOKEN.finditer(text, start, key.start()))[-10:]
+        after = list(_TOKEN.finditer(text, key.end(), end))[:16]
         if end < len(text) and text[end : end + 1] == "\n" and not any(_looks_like_a_secret(m.group(0)) for m in after):
             following = text.find("\n", end + 1)  # the label ends its line: the value may start the next one
             after += list(_TOKEN.finditer(text, end + 1, len(text) if following < 0 else following))[:2] if text[key.end() : end].rstrip(" *_`~").endswith((":", "=")) else []
-        hits += [(m.start(), m.end()) for m in before if _looks_like_a_secret(m.group(0), before=True) and "http" not in m.group(0).lower()]
-        hits += [(m.start(), m.end()) for m in after if _looks_like_a_secret(m.group(0)) and "http" not in m.group(0).lower()]
+        hits += [(m.start(), m.end()) for m in before if _looks_like_a_secret(m.group(0), before=True)]
+        hits += [(m.start(), m.end()) for m in after if _looks_like_a_secret(m.group(0))]
+        used = _USE_AS.search(text[start : key.end()])  # "Use 8042 as the passcode": a value of any shape
+        if used and used.group(2).lower() not in _NOT_A_VALUE:
+            hits.append((start + used.start(2), start + used.end(2)))
     for start, end in sorted(set(hits), reverse=True):
         token = text[start:end]
-        core = token.strip(".*_`~-")
+        core = token.strip(".*_`~-").rstrip("!?:;")
         lead = token.index(core) if core else 0
         text = text[: start + lead] + "[removed]" + text[start + lead + len(core) :]
     return text

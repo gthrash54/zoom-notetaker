@@ -28,6 +28,9 @@ KEEP = [
  "The password went to the U.S. office.", "This app is password-optional.", "In 2024 the password changed twice.", "My PubMed password expired.",
  "The password for the 2FA portal changed at 10:30 a.m.", "We use H1N1 data, no password needed.", "The REDCap password expired. Use project R01NS1234 for the budget.",
  "Password requirements: at least 12 characters, one digit.",
+ "Password change: contact IT first.", "The password is now case sensitive.", "Use your own password for the portal.", "Use the same password as last time.",
+ "The password for the cluster that Ana set up is rotated every 90 days.", "We collected 1200 trials at 30mg with v2.10 of the pipeline, password unchanged.",
+ "We ran 30 samples. Then the password changed.", "1. Discuss the password policy\n2. Budget review",
 ]
 
 GONE = [
@@ -55,7 +58,12 @@ GONE = [
  ("Passcode only for today: BlueFox42", "BlueFox42"), ("Passcode update: BlueFox42", "BlueFox42"), ("**Passcode for the 10:30 a.m. meeting:**\nBlueFox42", "BlueFox42"),
  ("Passcode for the follow-up session with the external collaborators:\nBlueFox42", "BlueFox42"), ("Passcode:\n- BlueFox42", "BlueFox42"),
  ("Use BlueFox42 as the passcode tomorrow.", "BlueFox42"), ("Password: \u2018O\u2019Neil-Smith42\u2019", "Smith42"), ("424242 is the passcode", "424242"),
- ("The passcode is BlueFox, all one word.", "BlueFox"), ("Passcode update for the lab: Xy_9*@-z", "Xy_9"), ("Passcode reset to: BlueFox42", "BlueFox42"), ("Passcode-bluefox", "bluefox"), ("Passcode-BLUEFOX", "BLUEFOX"),
+ ("The passcode is BlueFox, all one word.", "BlueFox"), ("Passcode update for the lab: Xy_9*@-z", "Xy_9"),
+ ("Passcode update: 8042", "8042"), ("Passcode update: 482-951", "951"), ("Passcode update: bluebird", "bluebird"), ("Passcode:\n  - 8042", "8042"),
+ ("Passcode:\n1. BlueFox42", "BlueFox42"), ("The password is now Zk7!Qp9.", "Qp9"), ("The passcode for the upcoming session of our weekly lab meeting has changed to BlueFox42.", "BlueFox42"),
+ ("BlueFox42 is what we settled on for the passcode.", "BlueFox42"), ("Use 8042 as the passcode tomorrow.", "8042"), ("Use Ab123 as the passcode tomorrow.", "Ab123"),
+ ("Use BlueFox as the passcode tomorrow.", "BlueFox"), ("Use httpCat42 as the password tomorrow.", "httpCat42"), ("| Passcode update | 8042 |", "8042"),
+ ("**Passcode for the 10:30 a.m. meeting:**\n    - 8042", "8042"), ("The passcode has been changed to tiger.", "tiger"), ("It's bluebird for the passcode.", "bluebird"), ("Passcode reset to: BlueFox42", "BlueFox42"), ("Passcode-bluefox", "bluefox"), ("Passcode-BLUEFOX", "BLUEFOX"),
  ("Passcode-Blue_Fox", "Blue_Fox"), ("Passcode (case sensitive):\nBlueFox42", "BlueFox42"), ("> Passcode:\n> BlueFox42", "BlueFox42"), ("**Passcode (case sensitive):**\nBlueFox42", "BlueFox42"),
 ]
 
