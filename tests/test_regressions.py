@@ -957,7 +957,7 @@ def test_notes_moved_into_a_subfolder_are_found_and_the_drop_folder_path_is_prin
     run_at(cfg, "2026-12-02 13:30", model)
     path = Path(rows(cfg)[JOURNAL]["note_path"])
     folder = demo.journal_club_folder(cfg)
-    assert folder.is_dir() and str(folder) in path.read_text()  # the note names the real folder
+    assert folder.is_dir() and folder.as_posix() in path.read_text()  # the note names the real folder, with forward slashes on every system
     filed = cfg.notes_dir / "2026" / path.name
     filed.parent.mkdir()
     path.rename(filed)

@@ -20,7 +20,7 @@ from .text import printable, shell_word, strf
 
 
 def _when(cfg: Config, moment: datetime) -> str:
-    return f"{moment.astimezone(cfg.tz):%a %b %e  %l:%M %p}"
+    return strf(moment.astimezone(cfg.tz), "%a %b %e  %l:%M %p")
 
 
 def _link_note(event: Event, shared: dict[str, set[str]], name: str) -> str:

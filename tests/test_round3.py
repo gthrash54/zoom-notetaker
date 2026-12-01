@@ -751,6 +751,7 @@ def test_a_notes_folder_that_cannot_be_written_alerts_once(root: Path, cfg: Conf
     assert run_at(cfg, "2026-11-30 12:15", model).failures == 0 and "journal club to Wednesdays" in note_text(rows(cfg)[LAB])
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not allow control characters in folder names")
 def test_control_characters_in_a_folder_name_do_not_reach_the_terminal_or_the_log(root: Path, cfg: Config, model: FakeModel) -> None:
     run_at(cfg, "2026-12-02 13:30", model)
     demo.put(root / "Zoom" / "2026-12-02 12.01.00 \x1b[2J\x1b]0;pwned\x07 room" / "audio5.m4a", b"silence", "2026-12-02 13:02")

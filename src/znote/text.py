@@ -869,14 +869,17 @@ def shell_word(text: str) -> str:
 
 
 _NO_PAD = re.compile(r"%-([a-zA-Z])")
+_SPACE_PAD = {"e": "%d", "l": "%I", "k": "%H"}  # day, 12-hour and 24-hour, padded with a space
 
 
 def strf(moment: datetime, pattern: str) -> str:
-    """moment.strftime(pattern), where "%-d", "%-I" and the like (no leading zero) work on every system.
+    """moment.strftime(pattern), where "%-d" (no leading zero) and "%e", "%l", "%k" (a space instead) work on every system.
 
-    Windows' strftime has no "%-" flag, so those parts are filled in here first.
+    Windows' strftime has none of these, so those parts are filled in here first.
     """
-    return moment.strftime(_NO_PAD.sub(lambda m: str(int(moment.strftime(f"%{m.group(1)}"))), pattern))
+    pattern = _NO_PAD.sub(lambda m: str(int(moment.strftime(f"%{m.group(1)}"))), pattern)
+    pattern = re.sub(r"%([elk])", lambda m: f"{int(moment.strftime(_SPACE_PAD[m.group(1)])):>2}", pattern)
+    return moment.strftime(pattern)
 
 
 def atomic_write(path: Path, text: str, mode: int | None = None) -> None:

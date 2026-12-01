@@ -345,7 +345,7 @@ def test_a_recording_left_by_a_crash_is_handed_over_when_the_watcher_starts(cfg:
     mask = os.umask(0o022)
     try:
         recorder.watch(cfg.path, clock=lambda: AT("2026-12-03 09:00"), run=_pactl({}), rounds=1)
-        assert os.umask(0o022) == 0o022  # the watcher put the old mask back
+        assert os.name == "nt" or os.umask(0o022) == 0o022  # the watcher put the old mask back (Windows keeps no such mask)
     finally:
         os.umask(mask)
     assert not recorder.leftovers(cfg)

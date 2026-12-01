@@ -914,7 +914,7 @@ def note_data(cfg: Config, row: sqlite3.Row) -> note.NoteData:
         data.placeholder = "Waiting for host material."
         if detail:
             data.status_lines.append(f"{detail}.")
-        data.status_lines.append(f"When the host shares a transcript, recording or summary, save it in: {drop_folder(cfg, row)}")
+        data.status_lines.append(f"When the host shares a transcript, recording or summary, save it in: {drop_folder(cfg, row).as_posix()}")
         data.status_lines.append("A calendar invite alone does not authorize recording, so znote does not join or record.")
     elif state_name.startswith("pending"):
         data.placeholder = "Summary pending." if state_name == "pending_summary" else "Transcript pending."
@@ -934,7 +934,7 @@ def note_data(cfg: Config, row: sqlite3.Row) -> note.NoteData:
             data.host_summary = stage["host_summary"]
         else:  # the full source text (a transcript, or what the host wrote) stays out of the vault
             data.show_transcript = False
-            data.transcript_note = f"The full source text is kept outside the vault, in {work / 'transcript.json'}"
+            data.transcript_note = f"The full source text is kept outside the vault, in {(work / 'transcript.json').as_posix()}"
         data.evidence, corrections = apply_terms(data.transcript, cfg.terms)
         if corrections:
             used = ", ".join(f"{pair} ({count})" for pair, count in corrections.items())  # '"heard" as "actual"'
