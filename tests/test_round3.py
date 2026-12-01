@@ -1201,3 +1201,85 @@ def test_an_offered_folder_that_was_emptied_leaves_status(root: Path, cfg: Confi
     run_at(cfg, "2026-11-30 12:10", model)
     with State(cfg.state_dir, lock=False) as state:
         assert state.all_materials() == []
+
+
+# ---- eighth review ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dirty, secret",
+    [
+        ("The passcode is unchanged: bluebird (all lowercase).", "bluebird"),  # a bracket follows the value
+        ("The passcode is unchanged: bluebird — all lowercase", "bluebird"),  # a dash follows it
+        ("The passcode for the 10 a.m. session: bluebird", "bluebird"),  # "a.m." is not the end of the sentence
+        ("Passcode: 4242 3131.", "3131"),  # digits in two groups
+        ("see pwd%3DAbC123%2Bz here", "2Bz"),
+        ("The passcode is tiger and the room is 5", "tiger"),
+        ("Passcode — 424242", "424242"),
+    ],
+)
+def test_the_passcode_procedure_finds_the_value_in_each_of_these(dirty: str, secret: str) -> None:
+    clean = redact(dirty)
+    assert secret not in clean and "[removed]" in clean and redact(clean) == clean
+
+
+@pytest.mark.parametrize(
+    "ordinary",
+    [
+        "The password is hard to remember",
+        "The password is used for the portal",
+        "The password changed. Agenda: budget review",  # the colon belongs to the next sentence
+        "ask me for the passcode.",
+        "The comparison is at https://zoom.usability.gov/guide",  # not a Zoom address
+        "passcode is one of the things",
+    ],
+)
+def test_the_passcode_procedure_leaves_these_alone(ordinary: str) -> None:
+    assert redact(ordinary) == ordinary
+
+
+def test_a_recording_matched_earlier_but_not_used_does_not_take_over_when_its_captions_arrive(root: Path, cfg: Config, model: FakeModel) -> None:
+    demo.put(root / "Zoom" / "2026-12-02 12.01.00 Journal Club" / "audio1.m4a", b"the meeting", "2026-12-02 12:40")
+    other_audio = root / "Inbox" / "GMT20261202-184500_Recording.m4a"  # 12:45 Central: a separate call, downloaded from the cloud
+    demo.put(other_audio, b"another call", "2026-12-02 13:01")
+    run_at(cfg, "2026-12-02 13:05", model)
+    journal = rows(cfg)[JOURNAL]
+    before = note_text(journal)
+    assert journal["state"] == "done" and "1 file" not in journal["source"] and "2 files" not in journal["source"]
+
+    demo.put(root / "Inbox" / "GMT20261202-184500_Recording.transcript.vtt", demo.data_file("weekly-sync-alex.vtt"), "2026-12-02 13:10")  # its captions, later
+    run_at(cfg, "2026-12-02 13:15", model)
+    assert note_text(rows(cfg)[JOURNAL]) == before  # the finished note is not handed to the other call
+    status = demo.status_text(cfg, demo.local("2026-12-02 13:15"))
+    assert "may be another part of Journal Club" in status and "To make it from this transcript instead: znote assign" in status
+
+
+def test_add_joins_the_named_part_and_nothing_else(root: Path, cfg: Config, model: FakeModel, capsys: pytest.CaptureFixture) -> None:
+    import shutil
+
+    run_at(cfg, "2026-12-02 12:30", model)
+    demo.put(demo.journal_club_folder(cfg) / "from the host.vtt", demo.data_file("journal-club.vtt"), "2026-12-02 13:02")
+    stray = root / "Zoom" / "2026-12-02 12.42.00 Quick call with a colleague" / "meeting_saved_closed_caption.txt"  # an unrelated call that also fits the time
+    demo.put(stray, demo.data_file("weekly-sync-alex.vtt"), "2026-12-02 13:02")
+    run_at(cfg, "2026-12-02 13:05", model)
+    journal = rows(cfg)[JOURNAL]
+    assert journal["state"] == "done" and "launch the new site" not in note_text(journal)
+    with State(cfg.state_dir, lock=False) as state:  # the call was matched by its time, and the host's transcript was the one used
+        assert sorted(m["status"] for m in state.all_materials()) == ["matched", "matched"]
+
+    second = root / "elsewhere" / "journal club, second half.vtt"
+    demo.put(second, demo.data_file("weekly-sync-sam.vtt"), "2026-12-02 13:06")
+    assert _assign(cfg, "2026-12-02T13:10", "--add", str(second), journal["short"]) == 0
+    run_at(cfg, "2026-12-02 13:15", model)
+    journal = rows(cfg)[JOURNAL]
+    text = note_text(journal)
+    assert "2 files, joined in order" in journal["source"] and "order two more monitors" in text  # the host's transcript and the part you named
+    assert "launch the new site" not in text  # not the unrelated call
+
+    shutil.move(str(demo.journal_club_folder(cfg)), str(root / "archive"))  # the first part is tidied away
+    shutil.move(str(second), str(root / "archive" / "second.vtt"))
+    third = root / "elsewhere" / "a third part.vtt"
+    demo.put(third, demo.data_file("weekly-sync-alex.vtt"), "2026-12-02 13:20")
+    capsys.readouterr()
+    assert _assign(cfg, "2026-12-02T13:25", "--add", str(third), journal["short"]) == 2
+    assert "nothing to add to" in capsys.readouterr().err

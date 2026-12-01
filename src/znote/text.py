@@ -18,7 +18,7 @@ import tempfile
 import urllib.parse
 from pathlib import Path
 
-_ZOOM_HOSTS = r"(?:[a-z0-9-]+\.)*(?:zoom\.us|zoomgov\.com|zoom\.com|zoom\.com\.cn)"
+_ZOOM_HOSTS = r"(?:[a-z0-9-]+\.)*(?:zoom\.us|zoomgov\.com|zoom\.com|zoom\.com\.cn)(?![a-z0-9-]|\.[a-z0-9])"  # not "zoom.usability.gov"
 _URL_TAIL = r"[^\s\"'<>\])]*"
 
 # Any address on a Zoom domain. Used for redaction, so it is deliberately broad.
@@ -42,17 +42,22 @@ OTHER_JOIN = re.compile(
 # Zoom's "one tap mobile" dial strings: +13125550100,,91234567890#,,,,*424242#
 # It needs ",," or a "#" with more digits after it. "30000*384" is arithmetic, and "line 10000#" is a footnote.
 _DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d*]*(?:,,|#[,#*]*\d))(?:[,#*]+\d*)+")
-_QUOTE = r"([\"'(\[]?)"
-# The value: everything inside quotes when it is quoted, else the next word.
-# An unquoted value runs to the next space and may hold dots ("abc.def"), but not the sentence's own last mark.
-# Digits said in groups ("424 242") and digits said as words ("four two four two") are one value.
+# ---- passcodes ---------------------------------------------------------------------------------
+# One procedure, in _passcode_value below, decides what the value is. The pieces it uses:
 _DIGIT_WORDS = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
-_VALUE = (
-    r"((?<=\")[^\"\n]{1,60}(?=\")|(?<=')[^'\n]{1,60}(?=')"
-    r"|\d{1,5}(?:[ -]\d{1,5}){1,7}(?!\w)"
-    rf"|{_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])"
-    r"|[^\s\"')\]]*[^\s.,;:!?\"')\]])"
-)
+_KEYWORD = re.compile(r"(?i)(?<![A-Za-z0-9])(?:pass\s?code|password)(?![A-Za-z0-9])")
+_SENTENCE_BREAK = re.compile(r"[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")  # ". Agenda", but not "a.m. session"
+_LABEL_MARK = re.compile(r"[:=|\u2014\u2013]|\s-\s")  # Passcode: x, Passcode = x, | Passcode | x |, Passcode - x
+_SAYS = re.compile(r"(?i)\b(?:is|was|are|will be)\b\s*:?")
+_NEXT_WORD = re.compile(r"[*_`~]{0,3}\s+[*_`~]{0,3}")
+_BEFORE_VALUE = re.compile(r"[\s*_`~]*")  # spaces and Markdown emphasis marks
+_DIGIT_GROUPS = re.compile(r"\d{1,5}(?:[ -]\d{1,5}){1,7}(?!\w)")  # "424 242", "4 2 4 2 4 2"
+_DIGIT_WORD_RUN = re.compile(rf"(?i){_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])")  # "four two four, two four two"
+_ONE_WORD = re.compile(r"[^\s\"')\]]*[^\s.,;:!?\"')\]]")  # to the next space. Dots inside stay, the sentence's last mark does not.
+_ENDS_HERE = r"[\"'*_`~]*\s*(?:$|[.,;:!?)\](\u2014\u2013-]|\b(?:and|but|or|so|then|if|in case"
+_AFTER_A_MARK = re.compile(_ENDS_HERE + r"|for|to|as)\b)", re.I)  # "...: bluebird, if you need it", "...: bluebird (all lowercase)"
+_AFTER_A_REMARK = re.compile(_ENDS_HERE + r")\b)", re.I)  # "the passcode is tiger.", "is tiger and ..."
+_DONE = frozenset({"removed", "number removed", "join link removed", "dial-in removed"})
 # After "the passcode is": words that say something about the passcode and are not the passcode.
 _NOT_A_VALUE = frozenset(
     "a an the on in at for to of with by from as not no yes required optional needed necessary down up wrong right correct incorrect different "
@@ -60,33 +65,17 @@ _NOT_A_VALUE = frozenset(
     "written listed that this it what where which how why changed reset working broken empty blank unknown known fine ok okay good bad weak "
     "strong too very so just always never usually probably really your my our their his her its something anything everything back enabled "
     "disabled off pinned saved hidden visible public private secret safe unsafe long short new old none nothing na n/a tbd tba see ask "
-    "check least most case every each all any some more less one".split()
+    "check least most case every each all any some more less one unchanged".split()
 )
-_CLAUSE_END = re.compile(r"\s*(?:$|[.,;:!?)\]]|\b(?:and|but|or|so|then)\b)", re.I)
+# After a label ("Passcode:") almost any word can be the value. Only these plainly are not.
 _NOT_A_LABEL_VALUE = frozenset("none nothing na n/a tbd tba see ask check not no at".split())
-_SAYS_ABOUT = re.compile(r"(?i)\b(?:is|was|are|will be)\s*$")
-_ALREADY = re.compile(r"\[?(?:removed|number removed|join link removed|dial-in removed)")
-_EM = r"[*_`~]{0,3}"  # Markdown emphasis marks around a label or a value: **Passcode:** x, Passcode: `x`
-_WORD = r"(?<![A-Za-z0-9])(pass\s?code|password)(?![A-Za-z0-9])"
-# "passcode 424242": the next word, if it holds a digit.
-_PASSCODE_NEXT = re.compile(rf"(?i){_WORD}({_EM}\s+{_EM}){_QUOTE}{_VALUE}")
-# "passcode is X", "Passcode: X", "**Passcode:** X", "| Passcode | X |", "the passcode for next week is X": any X.
-_PASSCODE_STATED = re.compile(
-    rf"(?i){_WORD}({_EM}(?:(?!\[removed\])[^.\n]){{0,40}}?(?:\b(?:is|was|are|will be)\b\s*:?|[:=|\u2014\u2013]|\s-\s){_EM}\s*{_EM}){_QUOTE}{_VALUE}"
-)
-_PWD_PARAM = re.compile(r"(?i)\bpwd(?:=|%3D)[A-Za-z0-9._\-]+")
+_PWD_PARAM = re.compile(r"(?i)\bpwd(?:=|%3D)(?:[A-Za-z0-9._\-]|%[0-9A-Fa-f]{2})+")
 _MEETING_ID = re.compile(r"(?i)\b(meeting\s*id)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{7,22}\d")  # Zoom has 9 to 11 digits, Teams up to 15
 # A meeting ID written the way Zoom shows it, in groups: "912 3456 7890". Phone numbers match too.
 # Ten or eleven digits (3-3-4, 3-4-4) are removed wherever they stand. Nine digits in threes ("130 160 185")
 # are also three ordinary numbers in a row, so that form needs one of the words below shortly before it.
 _GROUPED_ID = re.compile(r"(?<![\w.])(?:\d{3}[ -]\d{3}[ -]\d{4}|\d{3}[ -]\d{4}[ -]\d{3,4})(?!\w|\.\d|[ -]\d)")
 _GROUPED_NINE = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{3}[ -]\d{3}[ -]\d{3}(?!\w|\.\d|[ -]\d)")
-# "The passcode is the same as last week: 424242". The value comes after a later colon.
-_PASSCODE_LATER = re.compile(
-    rf"(?i){_WORD}((?:(?!\[removed\])[^.\n]){{0,80}}?[:=]\s*[\"']?)"
-    r"((?=[^\s,;:!?]*\d)[^\s\"')\]]{3,}[^\s.,;:!?\"')\]]|(?!\[)[^\s\"')\]]{2,}[^\s.,;:!?\"')\]](?=[\"']?\s*(?:$|[.,;!?)\]]|\b(?:and|but|or|so|then|if|for|in case|to|as)\b)))",
-    re.M,
-)
 # A plain run of 9 to 11 digits, but only shortly after a word that says what it is. A bare
 # "123456789 samples" in a research discussion is left alone.
 _PLAIN_ID = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{9,11}(?!\w|\.\d)")
@@ -107,19 +96,101 @@ def unwrap_links(text: str) -> str:
     return SAFELINK.sub(target, text)
 
 
-def _mask(match: re.Match, *, needs_digit: bool) -> str:
-    word, joiner, quote, value = match.groups()
-    if "[" in (quote, value[:1]) and _ALREADY.fullmatch(value):
-        return match.group(0)  # already redacted
-    if needs_digit and not (len(value) >= 4 and any(ch.isdigit() for ch in value)):
-        return match.group(0)  # "password policy": not a passcode
-    said = bool(_SAYS_ABOUT.search(joiner.rstrip("*_`~ ")))
-    if not quote and value.lower() in (_NOT_A_VALUE if said else _NOT_A_LABEL_VALUE):
-        return match.group(0)  # "the password is on the wiki", "Password: none needed"
-    plain_word = value.isalpha() and (value.islower() or value.istitle())
-    if said and not quote and plain_word and not _CLAUSE_END.match(match.string, match.end()):
-        return match.group(0)  # "the password is rotated every 90 days": the start of a remark, not a value
-    return f"{word}{joiner}[removed" if quote == "[" else f"{word}{joiner}{quote}[removed]"  # never "[[removed]]", a wikilink
+def _read_value(text: str, at: int) -> tuple[int, int, str, bool] | None:
+    """The value that starts at or after `at`: (start, end, its words, whether it is quoted or bracketed)."""
+    at = _BEFORE_VALUE.match(text, at).end()  # type: ignore[union-attr]
+    if at >= len(text):
+        return None
+    opener = text[at]
+    if opener in "\"'":
+        close = text.find(opener, at + 1)
+        if 1 < close - at <= 61:
+            return at + 1, close, text[at + 1 : close], True  # the quotes stay
+    if opener == "[":
+        close = text.find("]", at + 1)
+        if 1 < close - at <= 61:
+            return at, close + 1, text[at + 1 : close], True  # replaced whole, so there is never "[[removed]]" (a wikilink)
+    for pattern in (_DIGIT_GROUPS, _DIGIT_WORD_RUN, _ONE_WORD):
+        found = pattern.match(text, at)
+        if found:
+            return found.start(), found.end(), found.group(0), False
+    return None
+
+
+def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
+    """Where the passcode stands after the word "passcode" or "password" that ends at `after`. None when there is none.
+
+    In this order:
+      1. "passcode 424242": the next word, if it holds a digit.
+      2. after a label mark (a colon, an equals sign, a table bar, a dash). Directly after the
+         label ("Passcode: x", "Passcode for today: x") any word counts. After a remark ("the
+         passcode is the same as last week: x") it must be quoted, hold a digit, or be one word
+         that ends its clause.
+      3. after "is", "was", "are", "will be": a quoted value, one that holds digits or symbols,
+         or one plain word that ends its clause ("is tiger."), but not the start of a remark
+         ("is rotated every 90 days") and not a word that describes ("is optional").
+    """
+    line_end = text.find("\n", after)
+    limit = min(len(text) if line_end < 0 else line_end, after + 200)
+    stop = _SENTENCE_BREAK.search(text, after, limit)
+    clause = text[: stop.start() + 1 if stop else limit]  # nothing below looks past the keyword's own clause
+
+    def settled(value: tuple[int, int, str, bool]) -> bool:
+        return value[2].strip("[]").lower() in _DONE  # already removed by an earlier run
+
+    spaced = _NEXT_WORD.match(clause, after)
+    if spaced:
+        value = _read_value(clause, spaced.end())
+        if value and settled(value):
+            return None
+        if value and len(value[2]) >= 4 and any(ch.isdigit() for ch in value[2]):
+            return value[0], value[1]
+
+    marks = list(_LABEL_MARK.finditer(clause, after))
+    comma = clause.find(",", after)
+    says_end = min(marks[0].start() if marks else len(clause), comma if comma >= 0 else len(clause), after + 45)
+    says = _SAYS.search(clause, after, max(says_end, after))
+    for mark in marks:
+        if mark.start() - after > 90:
+            break
+        value = _read_value(clause, mark.end())
+        if value is None:
+            continue
+        if settled(value):
+            return None
+        word = value[2]
+        if value[3] or any(ch.isdigit() for ch in word):
+            return value[0], value[1]
+        if word.lower() in _NOT_A_LABEL_VALUE:
+            continue
+        directly = says is None and mark.start() - after <= 45
+        if directly or _AFTER_A_MARK.match(clause, value[1]):
+            return value[0], value[1]
+    if says:
+        value = _read_value(clause, says.end())
+        if value is None or settled(value):
+            return None
+        word = value[2]
+        plain = word.isalpha() and (word.islower() or word.istitle())
+        if value[3] or not plain:
+            return value[0], value[1]
+        if word.lower() not in _NOT_A_VALUE and _AFTER_A_REMARK.match(clause, value[1]):
+            return value[0], value[1]
+    return None
+
+
+def _redact_passcodes(text: str) -> str:
+    out: list[str] = []
+    done = 0
+    for key in _KEYWORD.finditer(text):
+        if key.start() < done:
+            continue
+        span = _passcode_value(text, key.end())
+        if span:
+            out += [text[done : span[0]], "[removed]"]
+            done = span[1]
+    out.append(text[done:])
+    return "".join(out)
 
 
 def redact(text: str) -> str:
@@ -136,9 +207,7 @@ def redact(text: str) -> str:
         text = pattern.sub("[join link removed]", text)
     text = _PWD_PARAM.sub("pwd=[removed]", text)
     text = _DIAL.sub("[dial-in removed]", text)
-    text = _PASSCODE_LATER.sub(lambda m: m.group(0) if m.group(3).lower() in _NOT_A_LABEL_VALUE else f"{m.group(1)}{m.group(2)}[removed]", text)
-    text = _PASSCODE_NEXT.sub(lambda m: _mask(m, needs_digit=True), text)
-    text = _PASSCODE_STATED.sub(lambda m: _mask(m, needs_digit=False), text)
+    text = _redact_passcodes(text)
     text = _MEETING_ID.sub(lambda m: f"{m.group(1)} [removed]", text)
     text = _GROUPED_ID.sub("[number removed]", text)
     text = _GROUPED_NINE.sub(lambda m: f"{m.group(1)}{m.group(2)}[number removed]", text)

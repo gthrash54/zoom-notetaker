@@ -399,9 +399,18 @@ def _has_another(cfg: Config, state: State, key: str, item: Found, row: sqlite3.
     your word, and so is `znote assign`. Before a note is finished, the first recording from a
     place holds it against a second one from the same place.
     """
-    if row is not None and row["status"] == "matched" and row["occurrence_key"] == key:
+    owner = state.occurrence(key)
+    used = {part.split(":")[0] for part in owner["used_set"].split(",") if part} if owner is not None else set()
+    mine = row is not None and row["status"] == "matched" and row["occurrence_key"] == key
+    if mine and (not done or str(row["id"]) in used):
         return False  # this is the one it has
     if done and not item.short:
+        if mine:
+            # Matched before the note was made, but the note was made from something else. A weaker
+            # input stays where it is, unused. One that is as good or better (its captions arrived
+            # later, say) would take the note over, so it is offered like any other recording.
+            stage = _stage(_work(cfg, owner)) if owner is not None else None
+            return stage is None or materials.RANK[item.kind] >= materials.RANK.get(stage["kind"], 0)
         return True
     others = [m for m in usable_materials(cfg, state, key) if m["origin"] == item.origin and (row is None or m["id"] != row["id"])]
     if item.origin == "zoom_folder":
@@ -488,8 +497,18 @@ def reassign(cfg: Config, state: State, now: datetime, path: Path, target: sqlit
         raise ConfigError("That file type cannot be read. Use .vtt, .srt, .txt, .md, .html, .eml, or an audio or video file.")
     keep = {m["id"] for m in known}
     if add:
-        # Everything the meeting already uses becomes "by hand" too, so the parts are joined.
-        state.db.execute("UPDATE material SET status = 'assigned', candidates = '' WHERE occurrence_key = ? AND status = 'matched'", (target["key"],))
+        # What the note was made from becomes "by hand" too, so the two parts are joined. Other
+        # recordings that merely fit the meeting's time are not pulled in with them.
+        used = {int(part.split(":")[0]) for part in target["used_set"].split(",") if part}
+        present = usable_materials(cfg, state, target["key"])
+        base = [m for m in present if m["id"] in used] if used else (_pick_group(present, "") if present else [])
+        if used and not base:
+            raise ConfigError(
+                "The file this note was made from is no longer where it was, so there is nothing to add to. "
+                "Run `znote assign` without --add to make the note from this file alone."
+            )
+        for m in base:
+            state.db.execute("UPDATE material SET status = 'assigned', candidates = '' WHERE id = ?", (m["id"],))
     else:
         # An earlier assignment to this meeting is dropped. That file goes back to being matched by time.
         for old in state.materials_for(target["key"]):
