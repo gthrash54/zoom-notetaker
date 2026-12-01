@@ -12,7 +12,7 @@ Early. Read this before you rely on it.
 
 | Part | State |
 |---|---|
-| Whole workflow on synthetic data (`znote demo`, 1090 tests) | Works |
+| Whole workflow on synthetic data (`znote demo`, 1097 tests) | Works |
 | Local speech to text and local summaries | Work on the author's Linux machine (voxtype and Ollama) |
 | Outlook sign-in and calendar reading | **Experimental.** Written to Microsoft's documentation and tested against a fake server. Not yet run against a real tenant |
 | Reading real Zoom files | Recording folder names and file names match Zoom's current desktop app. The text format of Zoom's "Save transcript" file is not documented by Zoom and is untested |
@@ -64,6 +64,7 @@ The demo builds a sandbox with a made-up calendar, made-up recordings and a made
 | Turn it off | `znote auto off` |
 | Record a series on this computer while you attend | `znote record add "Journal Club"`, then `znote record on` |
 | Stop the recording in progress | `znote record stop` |
+| Stop and delete it (a patient or private call) | `znote record discard` |
 | Attach a file to a meeting by hand | `znote assign FILE ID` (replaces what the meeting had), `znote assign --add FILE ID` (a second part of the same kind) |
 | Redo one summary | `znote summarize ID` |
 | Sign out of Microsoft | `znote auth logout` |
@@ -76,7 +77,9 @@ The demo builds a sandbox with a made-up calendar, made-up recordings and a made
 
 It starts only when all of these hold: the series is marked and not paused, you accepted the meeting or organize it (a tentative or declined one is never recorded, whatever the note settings say), Zoom has an active playback stream and an active recording stream from a microphone (a paused stream, Zoom recording only what the computer plays, or a microphone test alone does not count), the time is between 10 minutes before the scheduled start and the scheduled end, and the calendar, asked again right then, still has the meeting as accepted at a time that holds now, so a meeting moved to later is not started at its old time (when the calendar cannot be reached, a reading less than an hour old decides, and only if tentative meetings are not followed). From 20 minutes before a recorded meeting until its scheduled end, the calendar is read on every pass. It keeps going while the call lasts, up to 4 hours in all for one meeting, also over several files (`max_hours`). It stops 30 seconds after Zoom's call audio is gone, 30 minutes after the scheduled end, within 10 seconds when you pause or unmark the series, within about 5 minutes when the meeting is canceled or declined (the calendar is asked again every 5 minutes while recording, so not while it cannot be reached), at the scheduled end when the next marked meeting has already started (that one gets its own file), or on `znote record stop` (then it is not started again for that meeting. When the recorder uses another config file, add `--config` with it. The start notice gives the exact command). If the config cannot be read, `znote record stop` stops the recorder service instead, which files what it has. A capture shorter than a minute, or nearly empty, is deleted. Otherwise the file goes to that meeting's inbox folder (if the meeting is then canceled, or declined while `notes_for_declined` is off, the file stays there untranscribed until you delete it or attach it with `znote assign`), and a later pass transcribes it on this computer once the file has been unchanged for two minutes.
 
-znote cannot tell which meeting your Zoom call is. If you are in another call during a marked meeting you accepted, that call is recorded under the marked meeting. Whether you may record is your decision and your institution's. Laws differ: some places let a person record a conversation they take part in, others require everyone's consent.
+**Every call (optional).** With `every_call = true` under `[recorder]`, every Zoom call you join is recorded, not only marked meetings. A call during a followed meeting you accepted goes to that meeting's note, as above. Any other call gets a note of its own, named like "2026-12-02 Zoom call 15.00", made from a folder of its own in the inbox. A followed meeting that begins during such a call takes over from its start. `znote record stop` stops a call's recording until that call ends. **This records clinical, patient and private calls too**, and their notes go wherever your vault syncs. Stop and delete such a recording with `znote record discard` (the start notice gives the exact command), or leave `every_call` off.
+
+znote cannot tell which meeting your Zoom call is. If you are in another call during a marked meeting you accepted (with `every_call`, any followed meeting you accepted), that call is recorded under the meeting. Whether you may record is your decision and your institution's. Laws differ: some places let a person record a conversation they take part in, others require everyone's consent.
 
 **When you miss a meeting.** After the meeting ends, the note says "Waiting for host material" and znote makes a folder for that meeting in its inbox (`~/Documents/Zoom Inbox`). When the host shares a transcript, a recording or a written summary, save it there. Once the file has been unchanged for two minutes, the next pass picks it up, also days later and after a restart. [docs/zoom-options.md](docs/zoom-options.md) lists what a host can switch on once for a recurring series.
 

@@ -139,6 +139,8 @@ def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetc
     # so a meeting cannot look deleted because of a half-read calendar.
     inside = state.occurrences("start_utc >= ? AND end_utc <= ? AND cal_status != 'removed'", (iso(start), iso(end)))
     for row in inside:
+        if row["series"] == CALLS:
+            continue  # a recorded call, not a calendar meeting
         if row["key"] not in seen and is_active(cfg, row):
             state.update_occurrence(row["key"], now, cal_status="removed", note_stale=1)
             report.add(f"{row['series']} on {_day(cfg, row)}: no longer on your calendar.")
@@ -207,9 +209,39 @@ def _day(cfg: Config, row: sqlite3.Row) -> str:
     return f"{_local(cfg, from_iso(row['start_utc'])):%a %b %-d}"
 
 
+CALLS = "Zoom calls"  # the series of calls the recorder caught that are not followed meetings (every_call)
+CALL_FILE = ".znote-call.json"  # hidden, so not taken for material. In such a call's inbox folder: when it was, for the pass that makes its note
+
+
 def is_active(cfg: Config, row: sqlite3.Row) -> bool:
-    """True when the row's series is on the allowlist and not paused."""
-    return any(s.name == row["series"] and s.enabled for s in cfg.series)
+    """True when the row's series is on the allowlist and not paused, or it is a recorded call."""
+    return row["series"] == CALLS or any(s.name == row["series"] and s.enabled for s in cfg.series)
+
+
+def add_calls(cfg: Config, state: State, now: datetime, report: Report) -> None:
+    """A meeting for each call the recorder filed that is not a followed meeting (every_call).
+
+    The recorder writes CALL_FILE into the call's inbox folder. Its note is made like any other.
+    """
+    if not cfg.inbox.is_dir():
+        return
+    for folder in sorted(p for p in cfg.inbox.iterdir() if p.is_dir()):
+        try:
+            about = json.loads((folder / CALL_FILE).read_text())
+            key, start, end = str(about["key"]), str(about["start_utc"]), str(about["end_utc"])
+            from_iso(start), from_iso(end)  # noqa: B018  readable times, or the file is skipped
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        row = state.occurrence(key)
+        if row is None:
+            state.insert_occurrence(
+                key=key, short=str(about["short"]), series=CALLS, subject=str(about.get("subject") or "Zoom call"),
+                organizer="", organizer_name="", start_utc=start, end_utc=end, moved_from_utc=None,
+                cal_status="accepted", link_field=None, state="scheduled", updated_utc=iso(now),
+            )
+            report.add(f"A Zoom call recorded at {_local(cfg, from_iso(start)):%-I:%M %p} was added. Its note follows.")
+        elif row["end_utc"] != end and row["state"] != "done":
+            state.update_occurrence(key, now, end_utc=end)  # the call went on in a second file
 
 
 def skip_reason(cfg: Config, row: sqlite3.Row) -> str:
@@ -1054,6 +1086,7 @@ def run(
     with State(cfg.state_dir) as state:
         try:
             sync_calendar(cfg, state, now, report, fetch, force_calendar)
+            add_calls(cfg, state, now, report)
             collect(cfg, state, now, report)
             process_all(cfg, state, now, report, local_model, transcribe)
             advance(cfg, state, now, report)

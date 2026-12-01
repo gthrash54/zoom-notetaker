@@ -93,3 +93,5 @@ autostart = true       # start `ollama serve` for the summary if it is not runni
 # stop_after_seconds = 30   # stops when Zoom's call audio has been gone this long
 # max_hours = 4
 # microphone = true        # false: only what this computer plays is recorded, not your microphone
+# every_call = false       # true: every Zoom call you join is recorded, also one that is no followed meeting.
+#                           It records patient and private calls too. Delete one with: znote record discard

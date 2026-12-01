@@ -644,3 +644,108 @@ def replace_path(cfg: Config, path: Path) -> Config:
     from dataclasses import replace
 
     return replace(cfg, path=path.absolute())
+
+
+# ---- every call (record every Zoom call you join) --------------------------------------------
+
+
+def _every_call(cfg: Config) -> Config:
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nevery_call = true\n")
+    cfg = config_module.load(cfg.path)
+    pipeline.run(cfg, AT("2026-12-02 08:00"), use_config_model=False, transcribe=fake_transcribe)  # the calendar, read once
+    return cfg
+
+
+def _call_folder(cfg: Config) -> Path:
+    folders = [p for p in cfg.inbox.iterdir() if p.is_dir() and "Zoom call" in p.name]
+    assert len(folders) == 1, folders
+    return folders[0]
+
+
+def test_every_call_records_a_call_that_is_no_meeting_and_gives_it_a_note(cfg: Config, notices: list, model: FakeModel) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    free = due(cfg, _rows(cfg), AT("2026-12-02 15:00"))  # nothing followed is on at three
+    assert free == []
+    assert _step(cfg, "2026-12-02 15:00", seen, CALL, free).startswith("started call")
+    title, body = notices[-1]
+    assert title == "znote is recording this Zoom call" and "record discard" in body and recorder.TELL_THE_GROUP in body
+    assert _step(cfg, "2026-12-02 15:40", seen, None, free) == "keep"
+    assert _step(cfg, "2026-12-02 15:40:40", seen, None, free).startswith("stopped")
+    folder = _call_folder(cfg)
+    assert folder.name.startswith("2026-12-02 Zoom call 15.00 (")
+    assert sorted(p.name for p in folder.iterdir()) == [".znote-call.json", "znote recording 15.00.00.ogg"]
+    _age(folder / "znote recording 15.00.00.ogg", "2026-12-02 15:41")
+
+    pipeline.run(cfg, AT("2026-12-02 16:30"), model=model, use_config_model=False, transcribe=fake_transcribe, force_calendar=True)
+    row = next(r for r in _rows(cfg) if r["series"] == pipeline.CALLS)
+    assert row["state"] == "done" and row["cal_status"] == "accepted"  # a calendar read does not call it removed
+    text = Path(row["note_path"]).read_text()
+    assert "Zoom call 15.00" in Path(row["note_path"]).name and "**Status:** Notes ready" in text
+
+
+def test_without_every_call_a_call_that_is_no_meeting_is_not_recorded(cfg: Config, notices: list) -> None:
+    pipeline.run(cfg, AT("2026-12-02 08:00"), use_config_model=False, transcribe=fake_transcribe)
+    assert _step(cfg, "2026-12-02 15:00", Watcher(), CALL, due(cfg, _rows(cfg), AT("2026-12-02 15:00"))) == "wait"
+
+
+def test_every_call_files_a_followed_meeting_under_that_meeting_and_hands_over_at_its_start(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)  # Journal Club is followed but not marked
+    seen = Watcher()
+    assert _step(cfg, "2026-12-02 11:40", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 11:40"))).startswith("started call")
+    assert _step(cfg, "2026-12-02 11:55", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 11:55"))) == "keep"  # due, not begun
+    assert _step(cfg, "2026-12-02 12:00", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:00"))).startswith("stopped")  # Journal Club takes over
+    started = _step(cfg, "2026-12-02 12:00:10", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:00:10")))
+    assert started.startswith("started") and seen.current is not None and seen.current.window.series == "Journal Club"
+
+
+def test_a_stopped_call_is_not_recorded_again_until_the_call_ends(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen, free = Watcher(), []
+    _step(cfg, "2026-12-02 15:00", seen, CALL, free)
+    assert recorder.request_stop(cfg, AT("2026-12-02 15:10")) == pipeline.CALLS
+    assert _step(cfg, "2026-12-02 15:10:05", seen, CALL, free).startswith("stopped")
+    assert _step(cfg, "2026-12-02 15:10:15", seen, CALL, free) == "wait"  # the same call goes on, unrecorded
+    assert _step(cfg, "2026-12-02 15:30", seen, None, free) == "wait"  # it ended
+    assert _step(cfg, "2026-12-02 16:00", seen, CALL, free).startswith("started call")  # a new call is recorded again
+
+
+def test_discard_deletes_the_recording_and_files_nothing(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen, free = Watcher(), []
+    _step(cfg, "2026-12-02 15:00", seen, CALL, free)
+    assert recorder.request_stop(cfg, AT("2026-12-02 15:20"), discard_it=True) == pipeline.CALLS
+    assert _step(cfg, "2026-12-02 15:20:05", seen, CALL, free).startswith("discarded")
+    assert "deleted" in notices[-1][0] and not recorder.leftovers(cfg)
+    assert not [p for p in cfg.inbox.iterdir() if "Zoom call" in p.name]  # nothing filed, not even a folder
+    assert _step(cfg, "2026-12-02 15:20:15", seen, CALL, free) == "wait"  # and not started again in this call
+
+
+def test_the_microphone_switch_during_a_call_keeps_one_note(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen, free = Watcher(), []
+    _step(cfg, "2026-12-02 15:00", seen, CALL, free)
+    cfg.path.write_text(cfg.path.read_text() + "\nmicrophone = false\n")
+    off = config_module.load(cfg.path)
+    assert _step(off, "2026-12-02 15:10", seen, CALL, free).startswith("microphone off")
+    assert _step(off, "2026-12-02 15:10:10", seen, CALL, free).startswith("started call")
+    _step(off, "2026-12-02 15:30", seen, None, free)
+    _step(off, "2026-12-02 15:30:40", seen, None, free)
+    folder = _call_folder(off)
+    assert sorted(p.name for p in folder.iterdir() if p.suffix == ".ogg") == ["znote recording 15.00.00.ogg", "znote recording 15.10.10.ogg"]
+
+
+def test_record_discard_and_the_every_call_status(cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    from znote import cli
+
+    class Done:
+        returncode, stdout, stderr = 0, "inactive", ""
+
+    monkeypatch.setattr(cli, "_systemctl", lambda *parts: Done)
+    monkeypatch.setattr(recorder, "find_call", lambda *a: None)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nevery_call = true\n")
+    args = ["--config", str(cfg.path), "--now", "2026-12-02T15:00", "record"]
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert "Every call: on" in out and "record discard" in out
+    assert main([*args, "discard"]) == 0 and "Nothing is being recorded." in capsys.readouterr().out

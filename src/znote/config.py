@@ -102,6 +102,7 @@ class Config:
     recorder_stop_after_seconds: int = 30  # stops when Zoom's call audio has been gone this long
     recorder_max_hours: int = 4
     recorder_microphone: bool = True  # false: only what this computer plays is recorded, not your microphone
+    recorder_every_call: bool = False  # true: every Zoom call you join is recorded, also one not on the calendar
     series: tuple[Series, ...] = field(default_factory=tuple)
 
     def find_series(self, name: str) -> Series:
@@ -123,7 +124,7 @@ KNOWN_KEYS = {
     "notes": {"vault", "folder", "filename", "transcript_in_note", "placeholder_notes", "waiting_days", "quiet_seconds"},
     "whisper": {"backend", "command", "chunk_seconds"},
     "summary": {"backend", "url", "model", "autostart"},
-    "recorder": {"early_minutes", "late_minutes", "stop_after_seconds", "max_hours", "microphone"},
+    "recorder": {"early_minutes", "late_minutes", "stop_after_seconds", "max_hours", "microphone", "every_call"},
 }
 
 
@@ -317,6 +318,7 @@ def load(path: Path | None = None) -> Config:
         recorder_stop_after_seconds=number(recorder, "recorder", "stop_after_seconds", 30, 5, 3600),
         recorder_max_hours=number(recorder, "recorder", "max_hours", 4, 1, 12),
         recorder_microphone=bool(_get(recorder, "recorder", "microphone", bool, True)),
+        recorder_every_call=bool(_get(recorder, "recorder", "every_call", bool, False)),
         series=series,
     )
 

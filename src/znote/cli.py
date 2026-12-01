@@ -317,17 +317,24 @@ def cmd_record(args: argparse.Namespace) -> int:
         print("Ran: systemctl --user disable --now znote-recorder.service")
         print("The recorder is off. Nothing is recorded." if done.returncode == 0 else done.stderr.strip())
         return done.returncode
-    if args.action == "stop":
+    if args.action in ("stop", "discard"):
         try:
             cfg = _config(args)
         except Exception as err:  # noqa: BLE001  a stop must work whatever is wrong with the config
             print(f"The config could not be read: {err}")
             done = _systemctl("stop", "znote-recorder.service")
             print("Ran: systemctl --user stop znote-recorder.service. The recorder files what it has recorded and stops.")
+            if args.action == "discard":
+                print("It could not be deleted this way: delete the newest `znote recording` file in your inbox folder (by default ~/Documents/Zoom Inbox).")
             print("Fix the config, then turn the recorder on again with: znote record on")
             return done.returncode
-        which = recorder.request_stop(cfg, _now(args, cfg))
-        print(f"Stopping the recording of {which}. It is not started again for this meeting." if which else "Nothing is being recorded.")
+        which = recorder.request_stop(cfg, _now(args, cfg), discard_it=args.action == "discard")
+        if not which:
+            print("Nothing is being recorded.")
+        elif args.action == "discard":
+            print(f"Stopping and deleting the recording of {which}. Nothing of it is kept, and it is not started again for this {'call' if which == pipeline.CALLS else 'meeting'}.")
+        else:
+            print(f"Stopping the recording of {which}. It is not started again for this {'call' if which == pipeline.CALLS else 'meeting'}.")
         return 0
     cfg = _config(args)
     if args.action in ("add", "remove"):
@@ -371,6 +378,11 @@ def cmd_record(args: argparse.Namespace) -> int:
     call = recorder.find_call()
     print(f"Zoom call audio on this computer: {'found (speaker ' + call.speaker + ', microphone ' + call.microphone + ')' if call else 'none right now'}")
     print(f"What is recorded: {recorder.scope(cfg)}")
+    if cfg.recorder_every_call:
+        print("Every call: on. Every Zoom call you join is recorded, also one that is not a followed meeting, and gets a note.")
+        print(f"A patient or private call? Stop and delete its recording with: {recorder.discard_command(cfg)}")
+    else:
+        print("Every call: off. Only marked meetings are recorded ([recorder] every_call = true records every call).")
     print(f'No one in the meeting sees a notice. Tell the group, for example in the chat: "{recorder.TELL_THE_GROUP}"')
     return 0
 
@@ -481,7 +493,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_auto)
 
     p = sub.add_parser("record", help="record this computer's audio during followed Zoom meetings you attend (series with record = true)")
-    p.add_argument("action", choices=["status", "on", "off", "add", "remove", "stop", "watch"], nargs="?", default="status")
+    p.add_argument("action", choices=["status", "on", "off", "add", "remove", "stop", "discard", "watch"], nargs="?", default="status")
     p.add_argument("series", nargs="?", help="for `add` and `remove`: the series name")
     p.set_defaults(func=cmd_record)
 
