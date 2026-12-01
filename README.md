@@ -161,4 +161,4 @@ The tests use made-up data only. They cover the attended and absent paths, moved
 
 ## About
 
-Agentically engineered by me, Garrett Thrash.
+Agentically engineered by me, Garrett Thrash. MIT license, see [LICENSE](LICENSE). The demo audio was made with public-domain voices (see `src/znote/demo_data/README.md`).

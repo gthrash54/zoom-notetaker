@@ -3,6 +3,8 @@ name = "znote"
 version = "0.1.0"
 description = "Personal Zoom notetaker. Follows Outlook invites and turns host-authorized recordings and transcripts into Obsidian notes, all on this computer."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []  # standard library only
 
