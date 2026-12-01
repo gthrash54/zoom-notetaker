@@ -36,7 +36,7 @@ _WRAPPED_ZOOM = re.compile(
 _BARE_ZOOM = re.compile(rf"(?i)(?<![\w@/.]){_ZOOM_HOSTS}/(?:j|w|s|wc|my)/{_URL_TAIL}")
 OTHER_JOIN = re.compile(
     rf"(?:https?://|(?<![\w@/.]))(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
-    rf"[a-z0-9.-]*webex\.com)/{_URL_TAIL}",
+    rf"(?:[a-z0-9-]+\.)*webex\.com)/{_URL_TAIL}",
     re.I,
 )
 # Zoom's "one tap mobile" dial strings: +13125550100,,91234567890#,,,,*424242#
@@ -68,10 +68,10 @@ _BEFORE_VALUE = re.compile(r"(?:(?<=\n)[ \t]*(?:[-+*\u2022]|\d{1,2}[.)])(?=\s)|[
 _DIGIT_GROUPS = re.compile(r"\d{1,5}(?:[ -]\d{1,5}){1,7}(?!\w)")  # "424 242", "4 2 4 2 4 2"
 _DIGIT_WORD_RUN = re.compile(rf"(?i){_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])")  # "four two four, two four two"
 _ONE_WORD = re.compile(r"[^\s\"|]*[^\s.,;:!?\"')\]|]")  # to the next space. Dots and apostrophes inside stay, the sentence's last mark does not.
-_ENDS_HERE = r"[\"'*_`~]*\s*(?:$|[.,;:!?)\](\u2014\u2013-]|\b(?:and|but|or|so|then|if|in case"
+_ENDS_HERE = r"[\"'*_`~]*\s*(?:$|[.,;:!?)\](\u2014\u2013|/-]|\b(?:and|but|or|so|then|if|in case"
 _AFTER_A_MARK = re.compile(_ENDS_HERE + r"|for|to|as)\b)", re.I)  # "...: bluebird, if you need it", "...: bluebird (all lowercase)"
 _AFTER_A_REMARK = re.compile(_ENDS_HERE + r")\b)", re.I)  # "the passcode is tiger.", "is tiger and ..."
-_DONE = frozenset({"removed", "number removed", "join link removed", "dial-in removed"})
+_DONE = frozenset({"removed", "number removed", "join link removed", "dial-in removed", "sentence removed: login details"})
 _TOKEN = re.compile(r"[^\s\"'()\[\]|,]+")
 _ORDINARY_SHAPE = re.compile(
     r"(?i)v?\d+(?:\.\d+)+[a-z]?|\d+(?:\.\d+)?(?:ms|s|h|min|mg|g|kg|ml|ul|\u00b5l|mm|cm|um|\u00b5m|nm|hz|khz|mhz|mv|uv|\u00b5v|ma|ua|%|x|k|m|gb|mb|tb)"
@@ -291,6 +291,86 @@ def _secrets_near_the_word(text: str) -> str:
         lead = token.index(core) if core else 0
         text = text[: start + lead] + "[removed]" + text[start + lead + len(core) :]
     return text
+
+
+# ---- whole sentences ---------------------------------------------------------------------------
+# Finding the passcode inside a sentence can never be complete: there are too many ways to say
+# it. In meeting text (transcripts, emails, summaries) a sentence that names a passcode,
+# password, PIN or access code is therefore removed whole. If its label ends the line, the short
+# line after it goes too, because that is where the value is.
+REMOVED_SENTENCE = "[sentence removed: login details]"
+_LOGIN_WORD = re.compile(
+    r"(?i:(?<![A-Za-z])(?:pass\s?codes?|pass\s?words?|pwd|(?:access|entry|meeting|security|join|host)\s+codes?"
+    r"|codes?\s+to\s+(?:get\s+in|join|enter|log\s?in|sign\s+in))(?![A-Za-z]))|(?<![A-Za-z])PINs?(?![A-Za-z])"
+)
+_POINTS_BACK = re.compile(r"(?i)^\W*(?:that|this|which|it|those)(?:'s|\s+is|\s+was|\s+will\s+be|\s+are)?\b")  # "It's 8054. That's the passcode."
+_SPEAKER_PREFIX = re.compile(r"^(\s*(?:<v[^>]*>)?\s*(?:\[[^\]\n]{1,60}\]\s*(?:\d{1,2}:\d{2}(?::\d{2})?\s*)?|[A-Z][\w .'\u2019-]{0,40}:\s+(?=\S))?)")
+_LABEL_AT_END = re.compile(r"[:=][\s*_`~]*$")
+_LONG = 40  # words. In a sentence longer than this, only the part around the word goes.
+
+
+def _sentences_of(text: str) -> list[tuple[int, int]]:
+    """(start, end) of each sentence in one line."""
+    spans, start = [], 0
+    for found in _SENTENCE_BREAK.finditer(text):
+        spans.append((start, found.start() + 1))
+        start = found.end()
+    spans.append((start, len(text)))
+    return [(a, b) for a, b in spans if text[a:b].strip()]
+
+
+def _drop_login_sentence(sentence: str) -> str:
+    words = list(re.finditer(r"\S+", sentence))
+    if len(words) <= _LONG:
+        return REMOVED_SENTENCE
+    key = next(i for i, w in enumerate(words) if _LOGIN_WORD.search(w.group(0)))
+    first, last = max(0, key - 8), min(len(words) - 1, key + 16)
+    return sentence[: words[first].start()] + REMOVED_SENTENCE + sentence[words[last].end() :]
+
+
+def scrub(text: str) -> str:
+    """redact(), and then every sentence that names a passcode, password, PIN or access code goes whole.
+
+    For meeting text: transcripts, host summaries and emails, speech to text. A speaker label
+    or a caption time at the start of a line stays. Calendar titles use redact() alone, so that
+    "Lab meeting (Passcode: 424242)" keeps its title.
+    """
+    if not text:
+        return text
+    lines = redact(text).split("\n")
+    out: list[str] = []
+    drop_next = False
+    for line in lines:
+        if drop_next and line.strip():
+            drop_next = False
+            if len(line.split()) <= 8:  # the value under a label that ended the line before
+                lead = re.match(r"\s*(?:>\s*)?(?:[-+*\u2022]\s+|\d{1,2}[.)]\s+)?", line).group(0)  # type: ignore[union-attr]
+                out.append(lead + "[removed]")
+                continue
+        prefix = _SPEAKER_PREFIX.match(line).group(1)  # type: ignore[union-attr]
+        if _LOGIN_WORD.search(prefix):
+            prefix = ""  # "Host passcode: 111111" is a label, not a speaker
+        body = line[len(prefix) :]
+        if not _LOGIN_WORD.search(body):
+            out.append(line)
+            continue
+        spans = _sentences_of(body)
+        drop = {i for i, (a, b) in enumerate(spans) if _LOGIN_WORD.search(body[a:b])}
+        for i in sorted(drop):  # "It's 8054. That's the passcode.": the value is in the short sentence before
+            if i > 0 and i - 1 not in drop and _POINTS_BACK.match(body[spans[i][0] : spans[i][1]]) and len(body[spans[i - 1][0] : spans[i - 1][1]].split()) <= 10:
+                drop.add(i - 1)
+        parts, done = [], 0
+        for i, (start, end) in enumerate(spans):
+            if i in drop:
+                sentence = body[start:end]
+                parts += [body[done:start], _drop_login_sentence(sentence) if _LOGIN_WORD.search(sentence) else "[removed]"]
+                done = end
+        parts.append(body[done:])
+        out.append(prefix + "".join(parts))
+        last = body[spans[max(drop)][0] : spans[max(drop)][1]]
+        # A label that ends its line ("Passcode:", "Meeting password") has its value on the next line.
+        drop_next = bool(_LABEL_AT_END.search(last)) or (max(drop) == len(spans) - 1 and len(body.split()) <= 5)
+    return "\n".join(out)
 
 
 def redact(text: str) -> str:

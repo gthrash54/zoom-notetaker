@@ -18,7 +18,7 @@ import tomllib
 from pathlib import Path
 
 from .materials import media_seconds
-from .text import atomic_write, redact
+from .text import atomic_write, redact, scrub
 from .transcript import Line, Transcript, sentences
 
 
@@ -143,7 +143,7 @@ def transcribe(files: list[Path], workdir: Path, chunk_seconds: int, command: tu
                 atomic_write(folder / "cuts.txt", plan)
                 for i in pending:
                     length = (starts[i + 1] if i + 1 < len(starts) else duration) - starts[i]
-                    atomic_write(folder / f"chunk{i:04d}.txt", redact(_transcribe_chunk(wavs[i], length, command)))
+                    atomic_write(folder / f"chunk{i:04d}.txt", scrub(_transcribe_chunk(wavs[i], length, command)))
             finally:  # also after a failure: the finished chunk texts stay, the audio copies go
                 for wav in folder.glob("chunk*.wav"):
                     wav.unlink(missing_ok=True)

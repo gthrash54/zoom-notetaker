@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
-from .text import redact
+from .text import redact, scrub
 
 _CUE = re.compile(r"^\s*((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})")
 _CAPTION_HEAD = re.compile(r"^\[(?P<name>[^\]]{1,60})\]\s+(?P<time>\d{1,2}:\d{2}:\d{2})\s*$")
@@ -200,7 +200,7 @@ def parse_transcript(text: str, filename: str = "") -> Transcript:
 
 def redacted(transcript: Transcript) -> Transcript:
     """The same transcript with join links, passcodes and meeting IDs removed from every line."""
-    return Transcript(tuple(Line(l.seconds, redact(l.speaker), redact(l.text)) for l in transcript.lines), transcript.approx_times)
+    return Transcript(tuple(Line(l.seconds, redact(l.speaker), scrub(l.text)) for l in transcript.lines), transcript.approx_times)
 
 
 def apply_terms(transcript: Transcript, terms: tuple[tuple[str, str], ...]) -> tuple[Transcript, dict[str, int]]:
@@ -233,6 +233,7 @@ def sentences(paragraph: str) -> list[str]:
 
 class _TextOnly(HTMLParser):
     _BLOCK = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "table", "ul", "ol"}
+    _CELL = {"td", "th"}  # cells of one row stay on one line, with a space between them
 
     def __init__(self) -> None:
         super().__init__()
@@ -244,6 +245,8 @@ class _TextOnly(HTMLParser):
             self._skip += 1
         if tag in self._BLOCK:
             self.parts.append("\n")
+        elif tag in self._CELL:
+            self.parts.append(" ")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in ("script", "style") and self._skip:

@@ -30,7 +30,7 @@ from .kinds import DEFAULT_KIND, KINDS, Kind
 from .materials import Found, Slot
 from .state import State, from_iso, iso
 from .summarize import LocalModel, Ollama, Summary, summarize
-from .text import atomic_write, printable, redact, safe_filename
+from .text import atomic_write, printable, redact, safe_filename, scrub
 from .transcript import Line, Transcript, apply_terms, parse_transcript, read_document, redacted
 from .whisper import Unavailable
 
@@ -620,14 +620,14 @@ def build_transcript(cfg: Config, state: State, now: datetime, report: Report, r
     work = _work(cfg, row)
     material_kind = group[0]["kind"]
     files = [Path(p) for r in group for p in json.loads(r["files"])]
-    host_summary = redact("\n\n".join(read_document(Path(p)) for r in group for p in json.loads(r["summaries"])))  # as whole text
+    host_summary = scrub("\n\n".join(read_document(Path(p)) for r in group for p in json.loads(r["summaries"])))  # as whole text
 
     if material_kind == "transcript":
         # Redacted first, as whole text: a line such as "Passcode: X" must not be split into a speaker and words before that.
-        transcript = _join([parse_transcript(redact(p.read_text(encoding="utf-8", errors="replace")), p.name) for p in files])
+        transcript = _join([parse_transcript(scrub(p.read_text(encoding="utf-8", errors="replace")), p.name) for p in files])
         how, label = "the transcript file", "from the transcript file"
     elif material_kind == "summary":
-        host_summary = redact("\n\n".join(read_document(p) for p in files))  # as whole text, before it is cut into lines
+        host_summary = scrub("\n\n".join(read_document(p) for p in files))  # as whole text, before it is cut into lines
         transcript = Transcript(tuple(Line(None, "", text.strip()) for text in host_summary.splitlines() if text.strip()))
         how, label = "the host's written summary. No transcript or recording was available", ""
     else:
@@ -666,7 +666,7 @@ def build_transcript(cfg: Config, state: State, now: datetime, report: Report, r
             state.update_occurrence(row["key"], now, state="scheduled", detail="", used_set="", note_stale=1)
         raise _SetAside
 
-    transcript, host_summary = redacted(transcript), redact(host_summary)  # before anything is saved
+    transcript, host_summary = redacted(transcript), scrub(host_summary)  # before anything is saved
     source = _source_text(group, how)
     # One file, written in one step, so a transcript can never be paired with the wrong source record.
     stage = {
