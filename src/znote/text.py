@@ -139,7 +139,7 @@ _GROUPED_NINE = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^
 # A plain run of 9 to 11 digits, but only shortly after a word that says what it is. A bare
 # "123456789 samples" in a research discussion is left alone.
 _PLAIN_ID = re.compile(r"(?i)\b(meeting|zoom|join|dial|webinar|room|id)\b([^\n.]{0,40}?)(?<![\w.])\d{9,11}(?!\w|\.\d)")
-_SCHEME = re.compile(r"(?i)\b[a-z][a-z0-9+.\-]{0,30}:/+")
+_SCHEME = re.compile(r"(?i)\b(?:[a-z][a-z0-9+.\-]{1,30}:/+|[a-z]://+)")  # not "C:/Users", a Windows drive. "a://" still goes
 _ODD_SPACE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
 # Zero-width spaces and text-direction marks. The joiners that Persian, Hindi and emoji need (U+200C, U+200D) stay.
 _INVISIBLE = re.compile(r"[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")

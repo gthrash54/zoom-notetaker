@@ -100,3 +100,10 @@ def test_python_dash_m_znote_runs_the_command() -> None:
     src = str(Path(__file__).resolve().parents[1] / "src")
     done = subprocess.run([sys.executable, "-m", "znote", "--help"], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONPATH": src}, check=False)
     assert done.returncode == 0 and "znote" in done.stdout
+
+
+def test_a_windows_path_in_a_note_keeps_its_drive_while_links_still_break() -> None:
+    from znote.text import inert
+
+    assert inert("save it in: C:/Users/you/Zoom Inbox/2026-12-02 Journal Club (6c16370f)").endswith("C:/Users/you/Zoom Inbox/2026-12-02 Journal Club (6c16370f)")
+    assert "https://" not in inert("see https://example.zoom.us/j/123") and "zoommtg:/" not in inert("zoommtg://zoom.us/join")

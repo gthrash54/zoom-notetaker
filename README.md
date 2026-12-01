@@ -21,10 +21,18 @@ Early. Read this before you rely on it.
 
 ## What you need
 
-- Linux and Python 3.11 or newer. The core has no Python dependencies. macOS is untested, and the timer needs systemd.
-- For audio: `ffmpeg`, and a local speech-to-text program. The default is [voxtype](https://github.com/peteonrails/voxtype) (whisper.cpp). Any program that reads a WAV file and prints the words can be configured instead.
+- Linux, macOS or Windows, and Python 3.11 or newer (uv installs one for you). The core needs no other Python package (on Windows, `tzdata` for time zones). Linux is used every day. macOS and Windows are covered by the automated tests on every change, not yet by daily use.
+- For audio: `ffmpeg`, and a local speech-to-text program: [voxtype](https://github.com/peteonrails/voxtype) on Linux, or [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`whisper-cli`) with a model file such as `ggml-base.en.bin` on any of the three (`backend = "whisper.cpp"` and `model = "..."` under `[whisper]`, which `znote init` sets up where voxtype is missing). Any program that reads a WAV file and prints the words can be configured instead.
 - For summaries: [Ollama](https://ollama.com) with a small model, for example `ollama pull gemma3:4b` (3.3 GB). Without it, znote still saves the transcript and marks the summary as pending.
 - For the calendar: a Microsoft 365 work or school account, and an app registration that you create once ([docs/microsoft-setup.md](docs/microsoft-setup.md)).
+- The recorder (`znote record`) works on Linux only: it finds Zoom's audio through PipeWire or PulseAudio.
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Tools | `brew install uv ffmpeg ollama whisper-cpp` | `winget install --id=astral-sh.uv -e`, then `Gyan.FFmpeg` and `Ollama.Ollama` the same way, and `whisper-bin-x64.zip` from the [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) | uv from [astral.sh](https://docs.astral.sh/uv/getting-started/installation/), the rest from your package manager |
+| `znote auto on` uses | launchd | Task Scheduler (through `pythonw`, so no window opens) | systemd |
+
+On Windows, write paths in the config with forward slashes (`C:/Users/you/Notes`), and set `program` under `[whisper]` to the full path of `whisper-cli.exe` unless it is on your PATH.
 
 ## Install
 
@@ -32,7 +40,7 @@ Early. Read this before you rely on it.
 uv tool install git+https://github.com/gthrash54/zoom-notetaker
 ```
 
-or, from a clone, `uv tool install --editable .`
+or, from a clone, `uv tool install --editable .`, or from a wheel file, `uv tool install znote-0.1.0-py3-none-any.whl`. `python -m znote` works wherever `znote` does.
 
 ## Try it first (no account needed)
 
