@@ -1276,10 +1276,73 @@ def test_add_joins_the_named_part_and_nothing_else(root: Path, cfg: Config, mode
     assert "2 files, joined in order" in journal["source"] and "order two more monitors" in text  # the host's transcript and the part you named
     assert "launch the new site" not in text  # not the unrelated call
 
-    shutil.move(str(demo.journal_club_folder(cfg)), str(root / "archive"))  # the first part is tidied away
-    shutil.move(str(second), str(root / "archive" / "second.vtt"))
+    shutil.move(str(second), str(root / "archive of old files.vtt"))  # one of the two parts is tidied away
     third = root / "elsewhere" / "a third part.vtt"
     demo.put(third, demo.data_file("weekly-sync-alex.vtt"), "2026-12-02 13:20")
     capsys.readouterr()
-    assert _assign(cfg, "2026-12-02T13:25", "--add", str(third), journal["short"]) == 2
-    assert "nothing to add to" in capsys.readouterr().err
+    assert _assign(cfg, "2026-12-02T13:25", "--add", str(third), journal["short"]) == 2  # joining would silently lose that part
+    assert "the parts cannot be joined" in capsys.readouterr().err
+    run_at(cfg, "2026-12-02 13:30", model)
+    assert note_text(rows(cfg)[JOURNAL]) == text  # nothing changed
+
+
+# ---- ninth review ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "dirty, secret",
+    [
+        ("Passcode for the 10:30 a.m. session: BlueFox42", "BlueFox42"),  # the colon in the time is not the label's
+        ("Password for the 10:30 meeting: bluebird", "bluebird"),
+        ("The passcode is BlueFox42, valid until 4:30 p.m.", "BlueFox42"),
+        ("| **Passcode:** | BlueFox42 |", "BlueFox42"),  # the value is in the next table cell
+        ("| Passcode for 10:30 a.m. | BlueFox42 |", "BlueFox42"),
+        ("Password: \u201cBlue Fox 42\u201d (include the spaces).", "Fox 42"),  # curly quotes
+        ("Password: O'Brien42", "Brien42"),
+        ("Passcode-RedPine42", "RedPine42"),
+        ("Passcode:\nBlueFox42", "BlueFox42"),  # the label alone on its line
+        ("Passcode:424242", "424242"),
+        ("pwd=AbC+12~z", "12~z"),
+        ("https://example.com/r?u=https%3A%2F%2Fzoom.com.cn%2Fj%2F91234567890", "91234567890"),
+    ],
+)
+def test_passcodes_next_to_clock_times_tables_and_quotes_are_removed(dirty: str, secret: str) -> None:
+    clean = redact(dirty)
+    assert secret not in clean and redact(clean) == clean
+
+
+@pytest.mark.parametrize(
+    "ordinary",
+    [
+        "The password expires at 4:30 p.m.",
+        "Password policy: minimum 12 characters.",  # about the policy, not a passcode
+        "Password reset: contact the help desk.",
+        "Password managers are recommended.",
+        "The password is case-sensitive.",
+        "Password manager: Bitwarden",
+        "This file is password-protected.",
+        "Your password must have 12 characters.",
+        "docs at https://example.org/help/zoom.us/meeting",
+    ],
+)
+def test_remarks_about_passwords_and_times_are_left_alone(ordinary: str) -> None:
+    assert redact(ordinary) == ordinary
+
+
+def test_asking_for_a_new_summary_does_not_let_an_offered_recording_take_over(root: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    from znote import pipeline
+
+    fake = FakeModel()
+    monkeypatch.setattr(pipeline, "make_model", lambda cfg: fake)
+    monkeypatch.setattr(pipeline.whisper, "transcribe", fake_transcribe)
+    demo.put(root / "Zoom" / "2026-12-02 12.01.00 Journal Club" / "audio1.m4a", b"the meeting", "2026-12-02 12:40")
+    run_at(cfg, "2026-12-02 13:05", fake)
+    journal = rows(cfg)[JOURNAL]
+    demo.put(root / "Inbox" / "GMT20261202-184500_Recording.transcript.vtt", demo.data_file("weekly-sync-alex.vtt"), "2026-12-02 13:10")  # another call
+    run_at(cfg, "2026-12-02 13:15", fake)
+    assert "may be another part of Journal Club" in demo.status_text(cfg, demo.local("2026-12-02 13:15"))  # offered, and you do nothing
+
+    assert main(["--config", str(cfg.path), "--now", "2026-12-02T14:00", "summarize", journal["short"]]) == 0  # say, after adding a term
+    after = rows(cfg)[JOURNAL]
+    assert after["state"] == "done" and "the audio recording" in after["source"] and "launch the new site" not in note_text(after)
+    assert "may be another part of Journal Club" in demo.status_text(cfg, demo.local("2026-12-02 14:00"))  # still only offered

@@ -30,7 +30,7 @@ SAFELINK = re.compile(rf"https?://[a-z0-9.-]*safelinks\.protection\.outlook\.com
 # Any other link with a Zoom domain inside it: a join link in some other wrapper or encoding.
 # (Not every link with the word in it. "napari.org/howtos/zoom.html" is not a meeting.)
 _WRAPPED_ZOOM = re.compile(
-    rf"(?i)\bhttps?://[^\s\"'<>\])]*(?:(?<=[./@_=])|(?<=%2F)|(?<=%2E)|(?<=%40)|(?<=%3D))zoom(?:gov)?(?:\.|%2E)(?:us|com)(?:/|%2F)(?:j|w|s|wc|my|rec|meeting|launch|join)(?![a-z0-9-]){_URL_TAIL}"
+    rf"(?i)\bhttps?://[^\s\"'<>\])]*(?:(?<=[.@_=])|(?<=//)|(?<=%2F)|(?<=%2E)|(?<=%40)|(?<=%3D))zoom(?:gov)?(?:\.|%2E)(?:us|com)(?:(?:\.|%2E)cn)?(?:/|%2F)(?:j|w|s|wc|my|rec|meeting|launch|join)(?![a-z0-9-]){_URL_TAIL}"
 )
 # A Zoom link written without "https://", such as zoom.us/my/someone.
 _BARE_ZOOM = re.compile(rf"(?i)(?<![\w@/.]){_ZOOM_HOSTS}/(?:j|w|s|wc|my)/{_URL_TAIL}")
@@ -47,13 +47,17 @@ _DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d*]*(?:,,|#[,#*]*\d))(?:[,#*]+\d*)+")
 _DIGIT_WORDS = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
 _KEYWORD = re.compile(r"(?i)(?<![A-Za-z0-9])(?:pass\s?code|password)(?![A-Za-z0-9])")
 _SENTENCE_BREAK = re.compile(r"[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")  # ". Agenda", but not "a.m. session"
-_LABEL_MARK = re.compile(r"[:=|\u2014\u2013]|\s-\s")  # Passcode: x, Passcode = x, | Passcode | x |, Passcode - x
+# Passcode: x, Passcode = x, | Passcode | x |, Passcode - x. The colon inside a clock time ("10:30") is not one.
+_LABEL_MARK = re.compile(r"(?<!\d):|:(?!\d)|[=|\u2014\u2013]|\s-\s")
+# "Password policy:", "password managers are": the word is part of another name, and what follows is not its value.
+_ABOUT_IT = re.compile(r"(?i)[*_`~\s(]*(?:$|[:=|\u2014\u2013,.-]|(?:for|to|of|on|in|at|today|tonight|tomorrow|again|here|now|this|next|still|also|is|was|are|will)\b)")
+_QUOTES = {'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"}
 _SAYS = re.compile(r"(?i)\b(?:is|was|are|will be)\b\s*:?")
-_NEXT_WORD = re.compile(r"[*_`~]{0,3}\s+[*_`~]{0,3}")
-_BEFORE_VALUE = re.compile(r"[\s*_`~]*")  # spaces and Markdown emphasis marks
+_NEXT_WORD = re.compile(r"[*_`~]{0,3}(?:\s+|-)[*_`~]{0,3}")  # "passcode 424242", "Passcode-RedPine42"
+_BEFORE_VALUE = re.compile(r"[\s*_`~|]*")  # spaces, Markdown emphasis marks, the bar of a table cell
 _DIGIT_GROUPS = re.compile(r"\d{1,5}(?:[ -]\d{1,5}){1,7}(?!\w)")  # "424 242", "4 2 4 2 4 2"
 _DIGIT_WORD_RUN = re.compile(rf"(?i){_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])")  # "four two four, two four two"
-_ONE_WORD = re.compile(r"[^\s\"')\]]*[^\s.,;:!?\"')\]]")  # to the next space. Dots inside stay, the sentence's last mark does not.
+_ONE_WORD = re.compile(r"[^\s\"|]*[^\s.,;:!?\"')\]|]")  # to the next space. Dots and apostrophes inside stay, the sentence's last mark does not.
 _ENDS_HERE = r"[\"'*_`~]*\s*(?:$|[.,;:!?)\](\u2014\u2013-]|\b(?:and|but|or|so|then|if|in case"
 _AFTER_A_MARK = re.compile(_ENDS_HERE + r"|for|to|as)\b)", re.I)  # "...: bluebird, if you need it", "...: bluebird (all lowercase)"
 _AFTER_A_REMARK = re.compile(_ENDS_HERE + r")\b)", re.I)  # "the passcode is tiger.", "is tiger and ..."
@@ -69,7 +73,7 @@ _NOT_A_VALUE = frozenset(
 )
 # After a label ("Passcode:") almost any word can be the value. Only these plainly are not.
 _NOT_A_LABEL_VALUE = frozenset("none nothing na n/a tbd tba see ask check not no at".split())
-_PWD_PARAM = re.compile(r"(?i)\bpwd(?:=|%3D)(?:[A-Za-z0-9._\-]|%[0-9A-Fa-f]{2})+")
+_PWD_PARAM = re.compile(r"(?i)\bpwd(?:=|%3D)(?:[A-Za-z0-9._~+\-]|%[0-9A-Fa-f]{2})+")
 _MEETING_ID = re.compile(r"(?i)\b(meeting\s*id)\b\s*(?:is|:|#|=)?\s*\d[\d \-]{7,22}\d")  # Zoom has 9 to 11 digits, Teams up to 15
 # A meeting ID written the way Zoom shows it, in groups: "912 3456 7890". Phone numbers match too.
 # Ten or eleven digits (3-3-4, 3-4-4) are removed wherever they stand. Nine digits in threes ("130 160 185")
@@ -102,8 +106,8 @@ def _read_value(text: str, at: int) -> tuple[int, int, str, bool] | None:
     if at >= len(text):
         return None
     opener = text[at]
-    if opener in "\"'":
-        close = text.find(opener, at + 1)
+    if opener in _QUOTES:
+        close = text.find(_QUOTES[opener], at + 1)
         if 1 < close - at <= 61:
             return at + 1, close, text[at + 1 : close], True  # the quotes stay
     if opener == "[":
@@ -131,7 +135,11 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
          ("is rotated every 90 days") and not a word that describes ("is optional").
     """
     line_end = text.find("\n", after)
-    limit = min(len(text) if line_end < 0 else line_end, after + 200)
+    line_end = len(text) if line_end < 0 else line_end
+    if re.fullmatch(r"[*_`~\s]*[:=][*_`~\s]*", text[after:line_end]):  # "Passcode:" alone on its line: the value is on the next one
+        following = text.find("\n", line_end + 1)
+        line_end = len(text) if following < 0 else following
+    limit = min(line_end, after + 200)
     stop = _SENTENCE_BREAK.search(text, after, limit)
     clause = text[: stop.start() + 1 if stop else limit]  # nothing below looks past the keyword's own clause
 
@@ -146,6 +154,8 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
         if value and len(value[2]) >= 4 and any(ch.isdigit() for ch in value[2]):
             return value[0], value[1]
 
+    if not _ABOUT_IT.match(clause, after):
+        return None
     marks = list(_LABEL_MARK.finditer(clause, after))
     comma = clause.find(",", after)
     says_end = min(marks[0].start() if marks else len(clause), comma if comma >= 0 else len(clause), after + 45)
@@ -171,10 +181,11 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
         if value is None or settled(value):
             return None
         word = value[2]
-        plain = word.isalpha() and (word.islower() or word.istitle())
+        parts = word.split("-")  # "tiger-lily" and "case-sensitive" are plain words too
+        plain = all(part.isalpha() for part in parts) and (word.islower() or word.istitle())
         if value[3] or not plain:
             return value[0], value[1]
-        if word.lower() not in _NOT_A_VALUE and _AFTER_A_REMARK.match(clause, value[1]):
+        if word.lower() not in _NOT_A_VALUE and parts[0].lower() not in _NOT_A_VALUE and _AFTER_A_REMARK.match(clause, value[1]):
             return value[0], value[1]
     return None
 
