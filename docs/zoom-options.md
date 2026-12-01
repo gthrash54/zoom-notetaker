@@ -15,6 +15,11 @@ Support articles are cited by number. `KB0085675` means
 | You save the meeting transcript, host permitting | Yes | No | Yes |
 | Host sends you a transcript, recording or summary | Yes for you | Yes | Yes, through the inbox |
 | Host's Zoom AI summary, shared automatically with invitees | Yes for you | Unclear in Zoom's docs. Test it once | Yes, through the inbox |
+| znote records this computer's audio while you attend (`znote record`) | Yes | No | Yes, only for series you mark |
+
+## Recording this computer's audio
+
+This is not a Zoom integration. While your own Zoom app has a call open during a followed meeting you marked, znote records what this computer plays and the microphone Zoom uses, with ffmpeg through PipeWire or PulseAudio. Nothing joins the meeting and Zoom's recording permission does not apply, so nobody sees a recording notice. You tell the group. It cannot record a meeting you are not in. See "When you attend, without Zoom's recording" in the README.
 
 ## Routes znote does not use
 

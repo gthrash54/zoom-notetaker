@@ -48,6 +48,7 @@ class Series:
     project: str = ""  # goes in the note's `project:` field
     kind: str = DEFAULT_KIND  # lab_meeting, journal_club, one_on_one, committee or general
     enabled: bool = True
+    record: bool = False  # record this computer's audio while you attend (see recorder.py). Off unless you turn it on.
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,11 @@ class Config:
     summary_url: str
     summary_model: str
     summary_autostart: bool
+    # recording this computer's audio (only for series with record = true)
+    recorder_early_minutes: int = 10  # may start this long before the scheduled start
+    recorder_late_minutes: int = 30  # and keep going this long after the scheduled end
+    recorder_stop_after_seconds: int = 30  # stops when Zoom's call audio has been gone this long
+    recorder_max_hours: int = 4
     series: tuple[Series, ...] = field(default_factory=tuple)
 
     def find_series(self, name: str) -> Series:
@@ -116,6 +122,7 @@ KNOWN_KEYS = {
     "notes": {"vault", "folder", "filename", "transcript_in_note", "placeholder_notes", "waiting_days", "quiet_seconds"},
     "whisper": {"backend", "command", "chunk_seconds"},
     "summary": {"backend", "url", "model", "autostart"},
+    "recorder": {"early_minutes", "late_minutes", "stop_after_seconds", "max_hours"},
 }
 
 
@@ -158,15 +165,16 @@ def _get(table: dict, section: str, key: str, kind: type, default: object) -> ob
 
 
 def _series(raw: dict, index: int) -> Series:
-    known = {"name", "organizer", "subject", "series_id", "who", "topic", "project", "kind", "enabled"}
+    known = {"name", "organizer", "subject", "series_id", "who", "topic", "project", "kind", "enabled", "record"}
     extra = set(raw) - known
     if extra:
         raise ConfigError(f"[[series]] number {index + 1} has unknown keys: {', '.join(sorted(extra))}.")
-    for key in known - {"enabled"}:
+    for key in known - {"enabled", "record"}:
         if not isinstance(raw.get(key, ""), str):
             raise ConfigError(f"[[series]] number {index + 1}: {key} must be text in quotes (got {raw[key]!r}).")
-    if not isinstance(raw.get("enabled", True), bool):
-        raise ConfigError(f"[[series]] number {index + 1}: enabled must be true or false (got {raw['enabled']!r}).")
+    for key, default in (("enabled", True), ("record", False)):
+        if not isinstance(raw.get(key, default), bool):
+            raise ConfigError(f"[[series]] number {index + 1}: {key} must be true or false (got {raw[key]!r}).")
     for key in ("name", "organizer"):
         if not str(raw.get(key, "")).strip():
             raise ConfigError(f"[[series]] number {index + 1} needs a {key!r}.")
@@ -182,6 +190,7 @@ def _series(raw: dict, index: int) -> Series:
         project=str(raw.get("project", "")).strip(),
         kind=_choice(str(raw.get("kind", DEFAULT_KIND)), tuple(KINDS), f"[[series]] {raw['name']!r} kind"),
         enabled=bool(raw.get("enabled", True)),
+        record=bool(raw.get("record", False)),
     )
 
 
@@ -227,6 +236,7 @@ def load(path: Path | None = None) -> Config:
     me, cal, graph = _section(data, "me"), _section(data, "calendar"), _section(data, "graph")
     zoom, inbox, notes = _section(data, "zoom"), _section(data, "inbox"), _section(data, "notes")
     whisper, summary, paths = _section(data, "whisper"), _section(data, "summary"), _section(data, "paths")
+    recorder = _section(data, "recorder")
 
     names = tuple(n.strip() for n in _get(me, "me", "names", list, []) if n.strip())  # type: ignore[union-attr]
     if not names:
@@ -297,6 +307,10 @@ def load(path: Path | None = None) -> Config:
         summary_url=summary_url,
         summary_model=str(_get(summary, "summary", "model", str, "gemma3:4b")),
         summary_autostart=bool(_get(summary, "summary", "autostart", bool, True)),
+        recorder_early_minutes=number(recorder, "recorder", "early_minutes", 10, 0, 120),
+        recorder_late_minutes=number(recorder, "recorder", "late_minutes", 30, 0, 240),
+        recorder_stop_after_seconds=number(recorder, "recorder", "stop_after_seconds", 30, 5, 3600),
+        recorder_max_hours=number(recorder, "recorder", "max_hours", 4, 1, 12),
         series=series,
     )
 

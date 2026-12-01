@@ -1,0 +1,15 @@
+[Unit]
+Description=znote recorder: records this computer's audio during followed Zoom meetings you attend (series with record = true)
+After=pipewire-pulse.service
+
+[Service]
+Type=simple
+ExecStart="@PROGRAM@" --config "@CONFIG@" record watch
+Restart=on-failure
+RestartSec=30
+# On a stop, znote finishes the file and hands it over before it exits.
+KillSignal=SIGTERM
+TimeoutStopSec=40
+
+[Install]
+WantedBy=default.target

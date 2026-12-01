@@ -262,12 +262,12 @@ def _timer_state() -> str:
     return "off. Turn on with: znote auto on"
 
 
-def render_service(program: str, config_path: Path, alert_on_failure: bool) -> str:
-    """The text of znote.service for this program and config file."""
+def render_service(program: str, config_path: Path, alert_on_failure: bool, unit: str = "znote.service") -> str:
+    """The text of a znote systemd unit (znote.service or znote-recorder.service) for this program and config file."""
     for value in (program, str(config_path)):
         if any(ch in value for ch in '"\\\n'):
             raise ConfigError(f"Cannot put this path in a systemd unit, it contains a quote, backslash or line break: {value}")
-    text = resources.files("znote").joinpath("units").joinpath("znote.service").read_text()
+    text = resources.files("znote").joinpath("units").joinpath(unit).read_text()
     # "%" starts a systemd specifier, so a literal percent sign in a path is written "%%".
     text = text.replace("@PROGRAM@", program.replace("%", "%%")).replace("@CONFIG@", str(config_path).replace("%", "%%"))
     return text.replace("@ONFAILURE@\n", "OnFailure=notify-failure@%n.service\n" if alert_on_failure else "")
@@ -294,6 +294,73 @@ def cmd_auto(args: argparse.Namespace) -> int:
     print("Ran: systemctl --user enable --now znote.timer")
     print("Auto-run is on: `znote run` every 5 minutes. Turn off with: znote auto off" if done.returncode == 0 else done.stderr.strip())
     return done.returncode
+
+
+# ---- recording this computer's audio ---------------------------------------------------------
+
+
+def _recorder_state() -> str:
+    if not shutil.which("systemctl"):
+        return "systemd not found"
+    active = _systemctl("is-active", "znote-recorder.service").stdout.strip() == "active"
+    return "on. Turn off with: znote record off" if active else "off. Turn on with: znote record on"
+
+
+def cmd_record(args: argparse.Namespace) -> int:
+    from . import recorder  # imported here: only this command needs it
+
+    if args.action == "off":
+        done = _systemctl("disable", "--now", "znote-recorder.service")
+        print("Ran: systemctl --user disable --now znote-recorder.service")
+        print("The recorder is off. Nothing is recorded." if done.returncode == 0 else done.stderr.strip())
+        return done.returncode
+    cfg = _config(args)
+    if args.action in ("add", "remove"):
+        if not args.series:
+            raise ConfigError(f"Name the series: znote record {args.action} NAME")
+        series = cfg.find_series(args.series)
+        config_module.set_series_key(cfg.path, series.name, "record", args.action == "add")
+        if args.action == "add":
+            print(f"{series.name}: recorded on this computer while you attend, once the recorder is on (znote record on).")
+            print(f'No one in the meeting sees a notice. Tell the group, for example in the chat: "{recorder.TELL_THE_GROUP}"')
+        else:
+            print(f"{series.name}: no longer recorded.")
+        return 0
+    if args.action == "stop":
+        which = recorder.request_stop(cfg, _now(args, cfg))
+        print(f"Stopping the recording of {which}. It is not started again for this meeting." if which else "Nothing is being recorded.")
+        return 0
+    if args.action == "watch":
+        recorder.watch(cfg.path)
+        return 0
+    if args.action == "on":
+        for tool in ("ffmpeg", "pactl"):
+            if not shutil.which(tool):
+                raise ConfigError(f"`{tool}` was not found. The recorder needs ffmpeg and pactl (PipeWire or PulseAudio).")
+        program = os.path.normpath(shutil.which("znote") or str(Path(sys.argv[0]).resolve()))
+        UNIT_DIR.mkdir(parents=True, exist_ok=True)
+        (UNIT_DIR / "znote-recorder.service").write_text(render_service(program, cfg.path, False, "znote-recorder.service"))
+        _systemctl("daemon-reload")
+        done = _systemctl("enable", "--now", "znote-recorder.service")
+        print(f"Wrote {UNIT_DIR / 'znote-recorder.service'}")
+        print("Ran: systemctl --user enable --now znote-recorder.service")
+        if done.returncode != 0:
+            print(done.stderr.strip())
+            return done.returncode
+        print("The recorder is on. Turn off with: znote record off")
+    recordable = [s.name for s in cfg.series if s.record and s.enabled]
+    print(f"Recorder: {_recorder_state()}")
+    print(f"Series recorded: {', '.join(recordable) if recordable else 'none. Add one with: znote record add NAME'}")
+    if "on (every" not in _timer_state():
+        print("The calendar is read by the 5-minute timer, which is off. Without it the recorder does not know when meetings are. Turn it on with: znote auto on")
+    current = recorder.staging(cfg) / "current.json"
+    if current.exists():
+        print(f"Recording now: {printable(current.read_text())[:200]}")
+    call = recorder.find_call()
+    print(f"Zoom call audio on this computer: {'found (speaker ' + call.speaker + ', microphone ' + call.microphone + ')' if call else 'none right now'}")
+    if args.action == "on" or recordable:
+        print(f'No one in the meeting sees a notice. Tell the group, for example in the chat: "{recorder.TELL_THE_GROUP}"')
+    return 0
 
 
 # ---- doctor ----------------------------------------------------------------------------------
@@ -396,6 +463,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("auto", help="turn the 5-minute timer on or off")
     p.add_argument("action", choices=["on", "off", "status"])
     p.set_defaults(func=cmd_auto)
+
+    p = sub.add_parser("record", help="record this computer's audio during followed Zoom meetings you attend (series with record = true)")
+    p.add_argument("action", choices=["status", "on", "off", "add", "remove", "stop", "watch"], nargs="?", default="status")
+    p.add_argument("series", nargs="?", help="for `add` and `remove`: the series name")
+    p.set_defaults(func=cmd_record)
 
     p = sub.add_parser("assign", help="attach a file or folder to a meeting by hand. It replaces what the meeting was built from")
     p.add_argument("file")

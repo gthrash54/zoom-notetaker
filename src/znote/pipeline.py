@@ -17,6 +17,7 @@ import json
 import re
 import shutil
 import sqlite3
+from collections.abc import Mapping
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -262,7 +263,7 @@ def _cached_for(work: Path) -> str:
     return stage.get("used_set", "") if stage else ""
 
 
-def drop_folder(cfg: Config, row: sqlite3.Row) -> Path:
+def drop_folder(cfg: Config, row: sqlite3.Row | Mapping[str, str]) -> Path:
     """The inbox folder for one occurrence. A file saved here cannot be matched to the wrong meeting."""
     day = _local(cfg, from_iso(row["start_utc"])).strftime("%Y-%m-%d")
     return cfg.inbox / f"{day} {safe_filename(row['subject'], 60)} ({row['short']})"
@@ -613,7 +614,13 @@ def _join(parts: list[Transcript]) -> Transcript:
 
 def _source_text(group: list[sqlite3.Row], how: str) -> str:
     first = group[0]
-    place = "Zoom's local recording folder on this computer (you attended)" if first["origin"] == "zoom_folder" else "the inbox (a file you or the host put there)"
+    files = [Path(f).name for row in group for f in json.loads(row["files"] or "[]")]
+    if first["origin"] == "zoom_folder":
+        place = "Zoom's local recording folder on this computer (you attended)"
+    elif files and all(name.startswith("znote recording ") for name in files):
+        place = "znote's recording of this computer's audio while you attended (no recording notice was shown in Zoom)"
+    else:
+        place = "the inbox (a file you or the host put there)"
     if first["status"] == "assigned":
         place += ", assigned to this meeting by you"
     count = f" {len(group)} files, joined in order." if len(group) > 1 else ""

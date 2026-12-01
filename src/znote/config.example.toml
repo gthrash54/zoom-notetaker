@@ -82,3 +82,13 @@ autostart = true       # start `ollama serve` for the summary if it is not runni
 # topic = "Lab meeting"
 # project = ""                          # goes in the note's project: field
 # enabled = true
+# record = false                        # true: record this computer's audio while you attend (znote record add NAME)
+
+# Recording this computer's audio during followed meetings you attend, for series with
+# record = true and with the recorder on (`znote record on`). Nobody in the meeting sees a
+# recording notice, so tell the group yourself.
+# [recorder]
+# early_minutes = 10        # may start this long before the scheduled start
+# late_minutes = 30         # keeps going this long after the scheduled end, while the call lasts
+# stop_after_seconds = 30   # stops when Zoom's call audio has been gone this long
+# max_hours = 4
