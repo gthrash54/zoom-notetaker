@@ -47,20 +47,20 @@ _DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d*]*(?:,,|#[,#*]*\d))(?:[,#*]+\d*)+")
 _DIGIT_WORDS = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
 _KEYWORD = re.compile(r"(?i)(?<![A-Za-z0-9])(?:pass\s?code|password)(?![A-Za-z0-9])")
 # ". Agenda" ends the sentence. "a.m. session" does not, and neither does "10:30 a.m. Journal Club".
-_SENTENCE_BREAK = re.compile(r"(?<![aApP]\.[mM])(?<![eEiI]\.[gGeE])(?<!\b[DM]r)(?<!\bMs)(?<!Prof)(?<!\bvs)(?<!etc)[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")
+_SENTENCE_BREAK = re.compile(r"(?<![aApP]\.[mM])(?<![eEiI]\.[gGeE])(?<!\b[DM]r)(?<!\bMs)(?<!Prof)(?<!\bvs)(?<!\.[A-Z])[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")
 # Passcode: x, Passcode = x, | Passcode | x |, Passcode - x. The colon inside a clock time ("10:30") is not one.
 _LABEL_MARK = re.compile(r"(?<!\d):|:(?!\d)|[=|\u2014\u2013]|\s-\s")
 # "Password policy:", "password managers are", "password reset:": the word is part of another name, and what follows is not its value.
 _OTHER_NAME = re.compile(
-    r"(?i)[*_`~]{0,3}[\s-](?:polic(?:y|ies)|managers?|resets?|protect(?:ion|ed)|requirements?|rules?|fields?|prompts?|hints?|changes?|expir(?:y|ation)|rotation|"
+    r"(?i)[*_`~]{0,3}[\s-](?:polic(?:y|ies)|managers?|resets?(?!\s+to\b)|protect(?:ion|ed)|requirements?|rules?|fields?|prompts?|hints?|changes?|expir(?:y|ation)|rotation|"
     r"strength|length|complexity|recovery|vault|files?|database|sharing|hygiene|security|standards?|generator|checker|attempts?|box|page|screen|form|dialog|"
     r"problems?|issues?|fatigue|spraying|cracking|hash(?:es|ing)?|lists?|storage|sync|store|safe|book|sheet|spreadsheet|training|audit|updates?|"
-    r"authentication|logins?|entry|less|free|etiquette|habits?|reuse|leak|leaks|breach|breaches)\b"
+    r"authentication|logins?|entry|less|free|etiquette|habits?|reuse|leak|leaks|breach|breaches|based|only|related|enabled|locked|style|type|types)\b"
 )
 _QUOTES = {'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"}
 _SAYS = re.compile(r"(?i)\b(?:is|was|are|will be)\b\s*:?")
 _NEXT_WORD = re.compile(r"[*_`~]{0,3}(?:\s+|-)[*_`~]{0,3}")  # "passcode 424242", "Passcode-RedPine42"
-_BEFORE_VALUE = re.compile(r"[\s*_`~|]*")  # spaces, Markdown emphasis marks, the bar of a table cell
+_BEFORE_VALUE = re.compile(r"[\s*_`~|>]*")  # spaces, Markdown emphasis marks, the bar of a table cell, the ">" of a quoted reply
 _DIGIT_GROUPS = re.compile(r"\d{1,5}(?:[ -]\d{1,5}){1,7}(?!\w)")  # "424 242", "4 2 4 2 4 2"
 _DIGIT_WORD_RUN = re.compile(rf"(?i){_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])")  # "four two four, two four two"
 _ONE_WORD = re.compile(r"[^\s\"|]*[^\s.,;:!?\"')\]|]")  # to the next space. Dots and apostrophes inside stay, the sentence's last mark does not.
@@ -144,7 +144,7 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
     """
     line_end = text.find("\n", after)
     line_end = len(text) if line_end < 0 else line_end
-    if re.fullmatch(r"[*_`~\s]*[:=][*_`~\s]*", text[after:line_end]):  # "Passcode:" alone on its line: the value is on the next one
+    if re.fullmatch(r"[^\n:=]{0,40}[:=][*_`~\s]*", text[after:line_end]):  # "Passcode:" or "Passcode (case sensitive):" ends its line: the value is on the next one
         following = text.find("\n", line_end + 1)
         line_end = len(text) if following < 0 else following
     limit = min(line_end, after + 200)
@@ -161,9 +161,8 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
             return None
         if value and len(value[2]) >= 4 and any(ch.isdigit() for ch in value[2]):
             return value[0], value[1]
-        joined = "-" in spaced.group(0) and value is not None and value[2].isalnum()
-        if joined and not (value[2].islower() or value[2].istitle() or value[2].isupper()):  # type: ignore[index]
-            return value[0], value[1]  # type: ignore[index]  # "Passcode-BlueFox", but not "password-protected"
+        if value and "-" in spaced.group(0) and not _OTHER_NAME.match(clause, after):
+            return value[0], value[1]  # "Passcode-BlueFox", "Passcode-bluefox", but not "password-protected"
 
     if _OTHER_NAME.match(clause, after):
         return None

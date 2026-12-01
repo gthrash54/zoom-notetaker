@@ -701,10 +701,12 @@ def build_summary(cfg: Config, state: State, now: datetime, report: Report, row:
 
 
 def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: sqlite3.Row, model: LocalModel | None, transcribe: Transcribe) -> None:
-    if row["state"] == "pending_summary" and row["used_set"] and _cached_for(_work(cfg, row)) == row["used_set"]:
-        # The transcript is saved and only its summary is missing: the model was not running, or
-        # you asked for a new one. It is made from that transcript. What has turned up since,
-        # or gone since, plays no part here.
+    if row["state"] in ("pending_summary", "failed") and row["used_set"] and _cached_for(_work(cfg, row)) == row["used_set"]:
+        # The transcript is saved and only its summary is missing: the model was not running, the
+        # summary failed, or you asked for a new one. It is made from that transcript. What has
+        # turned up since, or gone since, plays no part here.
+        if row["state"] == "failed" and row["retry_after_utc"] and now < from_iso(row["retry_after_utc"]):
+            return  # it failed less than an hour ago. Try again later.
         try:
             build_summary(cfg, state, now, report, row, model)
         except Exception as err:  # noqa: BLE001 (recorded, reported and retried: see _fail)

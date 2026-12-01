@@ -1416,3 +1416,36 @@ def test_a_restart_after_the_end_is_still_offered_when_the_first_part_was_archiv
     demo.put(root / "Zoom" / "2026-12-02 13.06.00 Elena's Zoom Meeting" / "audio2.m4a", b"second part", "2026-12-02 13:40")
     run_at(cfg, "2026-12-02 13:45", model)
     assert "may be another part of Journal Club" in demo.status_text(cfg, demo.local("2026-12-02 13:45"))
+
+
+# ---- eleventh review -------------------------------------------------------------------------
+
+
+def test_a_summary_that_fails_is_tried_again_from_the_same_saved_transcript(root: Path, cfg: Config, model: FakeModel) -> None:
+    import shutil
+
+    demo.add_monday_recordings(root)
+    stray = root / "Inbox" / "GMT20261130-161500_Recording.m4a"  # another call that fits lab meeting's time, matched and never used
+    demo.put(stray, b"another call", "2026-11-30 11:20")
+    run_at(cfg, "2026-11-30 11:55", model)
+    lab = rows(cfg)[LAB]
+    shutil.move(str(root / "Zoom" / LAB_FOLDER), str(root / "archive of old recordings"))
+
+    for old in (cfg.state_dir / "work" / lab["short"]).glob("summary-*.json"):  # what `znote summarize ID` does
+        old.unlink()
+    with State(cfg.state_dir) as state:
+        state.update_occurrence(lab["key"], demo.local("2026-11-30 12:00"), state="pending_summary", detail="a new summary was requested", note_stale=1)
+
+    class Broken(FakeModel):  # the model answers the readiness check and then fails
+        def ask(self, system: str, user: str) -> dict:
+            raise RuntimeError("HTTP 500 from the model")
+
+    assert run_at(cfg, "2026-11-30 12:10", Broken()).failures == 1
+    failed = rows(cfg)[LAB]
+    assert failed["state"] == "failed" and failed["used_set"] == lab["used_set"]
+
+    run_at(cfg, "2026-11-30 12:15", model)  # five minutes later: not retried yet, and no other recording is picked up
+    assert rows(cfg)[LAB]["state"] == "failed" and rows(cfg)[LAB]["used_set"] == lab["used_set"]
+    run_at(cfg, "2026-11-30 13:15", model)  # an hour later: the summary is made, from the same transcript
+    after = rows(cfg)[LAB]
+    assert after["state"] == "done" and after["source"] == lab["source"] and "journal club to Wednesdays" in note_text(after)

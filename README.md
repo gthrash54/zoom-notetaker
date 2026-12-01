@@ -12,7 +12,7 @@ Early. Read this before you rely on it.
 
 | Part | State |
 |---|---|
-| Whole workflow on synthetic data (`znote demo`, 383 tests) | Works |
+| Whole workflow on synthetic data (`znote demo`, 495 tests) | Works |
 | Local speech to text and local summaries | Work on the author's Linux machine (voxtype and Ollama) |
 | Outlook sign-in and calendar reading | **Experimental.** Written to Microsoft's documentation and tested against a fake server. Not yet run against a real tenant |
 | Reading real Zoom files | Recording folder names and file names match Zoom's current desktop app. The text format of Zoom's "Save transcript" file is not documented by Zoom and is untested |
@@ -86,7 +86,7 @@ A file saved in a meeting's own inbox folder goes to that meeting without a time
 
 Matching trusts the calendar and the clock, and that has a price. A recording that fits a followed meeting's scheduled time by the rule above is filed under that meeting, also when it is really the overrun of the meeting before it. If two back-to-back meetings ran at each other's scheduled time, their notes are swapped. A short unrelated call that started just before a followed meeting can be taken for it. `znote assign` puts each of these right. Zoom names its folders in the computer's local time, so znote reads those names in this computer's time zone unless `[zoom] timezone` says otherwise.
 
-**A finished note stays finished.** Once a note has its summary, znote does not build it again because a file was touched, moved or deleted, and it keeps the recording it was made from even if the calendar changes afterwards. It is built again in four cases: something better arrives in the same folder or in the meeting's own inbox folder (a transcript for a note that came from audio, or either for a note that came from a written summary. A file you assigned by hand is replaced only by a better file in its own folder), the file it was made from has grown (a transcript you saved again after a meeting ran over), you assign a file to it, or you ask with `znote summarize ID` (which makes a new summary from the transcript that was saved, and reads no files again). Your edits are kept in all four. Another recording that turns up for the same meeting, and is as good as or better than what the note was made from, is offered under "NEEDS YOU". A weaker one is left unused. Neither is added, or takes the note over, by itself, also not when you ask for a new summary.
+**A finished note stays finished.** Once a note has its summary, znote does not build it again because a file was touched, moved or deleted, and it keeps the recording it was made from even if the calendar changes afterwards. It is built again in four cases: something better arrives in the same folder or in the meeting's own inbox folder (a transcript for a note that came from audio, or either for a note that came from a written summary. A file you assigned by hand is replaced only by a better file in its own folder), the file it was made from has grown (a transcript you saved again after a meeting ran over), you assign a file to it, or you ask with `znote summarize ID` (which makes a new summary from the transcript that was saved, not from the files). Your edits are kept in all four. Another recording that turns up for the same meeting, and is as good as or better than what the note was made from, is offered under "NEEDS YOU". A weaker one is left unused. Neither is added, or takes the note over, by itself, also not when you ask for a new summary.
 
 **Summaries you can check.** The local model only proposes. znote then checks each item against the transcript:
 
@@ -157,7 +157,7 @@ What that means when you read a note:
 uv run pytest
 ```
 
-The tests use made-up data only. They cover the attended and absent paths, moved, canceled and declined occurrences, a late transcript, same-title and same-link meetings, an interrupted run, a repeated run, a bad file, the sign-in flows against a fake server, and a check that no join link or passcode reaches a note, the log or the state folder. `tests/test_regressions.py` and `tests/test_round3.py` hold a test for each problem from review that a test can reproduce. `tests/test_eval_replay.py` replays the model's saved answers for the five evaluation meetings.
+The tests use made-up data only. They cover the attended and absent paths, moved, canceled and declined occurrences, a late transcript, same-title and same-link meetings, an interrupted run, a repeated run, a bad file, the sign-in flows against a fake server, and a check that no join link or passcode reaches a note, the log or the state folder. `tests/test_regressions.py` and `tests/test_round3.py` hold a test for each problem from review that a test can reproduce. `tests/test_redaction_corpus.py` holds every wording of a passcode, meeting ID or join link that came up in review, next to the ordinary sentences that must stay unchanged. `tests/test_eval_replay.py` replays the model's saved answers for the five evaluation meetings.
 
 ## About
 
