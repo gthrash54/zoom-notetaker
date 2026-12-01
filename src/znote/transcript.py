@@ -88,7 +88,7 @@ def _seconds(stamp: str) -> float:
     return parts[0] * 3600 + parts[1] * 60 + parts[2]
 
 
-_NOT_A_SPEAKER = re.compile(r"(?i)\b(?:pass\s?code|password|pin|code|id|link|phone|dial|number|url|access)\b")
+_NOT_A_SPEAKER = re.compile(r"(?i)\b(?:pass\s?code|password|pin|code|id|dial[\s-]?in|url|access)\b")  # "Alex Link" stays a person
 
 
 def _split_speaker(text: str) -> tuple[str, str]:

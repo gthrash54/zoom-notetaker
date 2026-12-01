@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import html
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .config import Config, Series
@@ -42,6 +42,7 @@ class Event:
     cancelled: bool
     response: str  # accepted, organizer, tentativelyAccepted, declined, notResponded, none
     zoom: ZoomRef | None
+    raw_subject: str = field(default="", repr=False)  # as Outlook has it, only for matching. Never stored or shown.
 
     @property
     def short(self) -> str:
@@ -123,6 +124,7 @@ def parse_event(raw: dict, salt: str) -> Event:
         series_id=series_id,
         kind=kind,
         subject=clean_subject(subject),
+        raw_subject=re.sub(r"\s+", " ", _CANCELED_PREFIX.sub("", subject)).strip(),
         organizer_email=str(address.get("address", "")).strip().lower(),
         organizer_name=redact(str(address.get("name", "")).strip()),
         start=start,
@@ -146,8 +148,8 @@ def match_series(event: Event, series: tuple[Series, ...]) -> Series | None:
         if entry.series_id:
             if entry.series_id == event.series_id:
                 return entry
-        elif event.series_id and clean_subject(entry.subject).casefold() == event.subject.casefold():
-            return entry
+        elif event.series_id and (entry.subject.casefold() == event.raw_subject.casefold() or clean_subject(entry.subject).casefold() == event.subject.casefold()):
+            return entry  # the title as written decides first, so cleaning two titles alike cannot merge two series
     return None
 
 

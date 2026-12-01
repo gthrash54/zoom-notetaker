@@ -7,6 +7,8 @@ the patterns in znote/text.py is checked against all of them at once.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from znote.text import redact
@@ -447,3 +449,311 @@ def test_calendar_titles_lose_values_after_hashes_dashes_and_in_two_words(title:
 
     cleaned = redact_title(title)
     assert secret not in cleaned and cleaned.startswith("Journal Club (") and "[removed]]" not in cleaned
+
+
+# ---- a fourth set: answers to a question, values from the next speaker ----------------------
+# 48 more reviewer lines: "What's the playback password? It's frost willow.", "Maya: The
+# access code has changed." / "Noor: Try four nine six one when Zoom asks.", a value under a
+# blank line. Fed the same way as the third set.
+
+FOURTH = [("What's the playback password? It's frost willow.", 'frost willow', 'plain'),
+ ('The password changed this morning. The new one is ochre basin.', 'ochre basin', 'plain'),
+ ('The dial-in PIN is on the next line. Just key in three five two eight.', 'three five two eight', 'plain'),
+ ('The password is written below.\n\nMoss harbor for guests joining after lunch.', 'Moss harbor', 'plain'),
+ ('What is the host code? The operator will accept 5937.', '5937', 'plain'),
+ ('The new passcode is written on the next line.\n\nEnter red summit in the box.', 'red summit', 'plain'),
+ ('The pin changed this afternoon. It is 6348 for visitors.', '6348', 'plain'),
+ ('Use hollow brook as the password when opening the webinar replay.', 'hollow brook', 'plain'),
+ ("The meeting password follows.\n\nIt's NorthMarsh88 for external attendees.", 'NorthMarsh88', 'plain'),
+ ('Conference code: 5531 or 2614 if the first value fails.', '2614', 'plain'),
+ ('For the webinar, the security code is five zero eight two.', 'five zero eight two', 'plain'),
+ ('The access code is different for visitors. Your browser will ask for 3187 instead.', '3187', 'plain'),
+ ("<p>What's the Zoom passcode?</p><p>It's coral terrace.</p>", 'coral terrace', 'html'),
+ ('<p>The download password is below.</p><p>Sunset ridge for all registered participants.</p>', 'Sunset ridge', 'html'),
+ ('<p>New passcode announced below.</p><p>Paste <b>lichen valley</b> when prompted.</p>', 'lichen valley', 'html'),
+ ('<p>We reset the download password.</p><p>Answer <strong>8219</strong> at the prompt.</p>', '8219', 'html'),
+ ('<table><tr><td>Panelist PIN</td><td>8549</td></tr></table>', '8549', 'html'),
+ ("<p>Today's webinar password:</p><p>Cotton stone for afternoon guests.</p>", 'Cotton stone', 'html'),
+ ('<p>The pin changed for our dial-in.</p><p>It is 5942 today.</p>', '5942', 'html'),
+ ('<p>Our guest passcode is <i>cobalt petal</i> until Friday.</p>', 'cobalt petal', 'html'),
+ ("<p>We've set a new password. You'll want <em>sage rail</em> if accessing the replay.</p>", 'sage rail', 'html'),
+ ('<p>The bridge PIN just changed.</p><p>Dial six one six eight after the tone.</p>', 'six one six eight', 'html'),
+ ('<p>For phone callers the access code is 3671, followed by the pound key.</p>', '3671', 'html'),
+ ('<p>Here is the password.</p><p>The value to enter is golden inlet.</p>', 'golden inlet', 'html'),
+ ("Maya: What's the recording password?\nNoor: It's maple shore.", 'maple shore', 'chat'),
+ ('Conference Code: 4739 on the browser, or 6208 over the phone.', '6208', 'chat'),
+ ('Password: violet harbor for attendees.\nMaya: And alabaster brook for panelists.', 'alabaster brook', 'chat'),
+ ('Maya: What is our new meeting PIN?\nNoor: 4826.', '4826', 'chat'),
+ ("Maya: What is our new meeting PIN?\nNoor: It's 5374.", '5374', 'chat'),
+ ('Maya: I can share the guest passcode.\n\nNoor: Just paste opal heath.', 'opal heath', 'chat'),
+ ('Maya: Passcode changed.\nMaya: The alternate is quartz valley for panelists.', 'quartz valley', 'chat'),
+ ("Maya: The session needs a new pin.\nNoor: I'll send it here.\nNoor: It's 7539 for attendees.", '7539', 'chat'),
+ ('Maya: Can you paste the password?\nNoor: Honeysuckle ridge', 'Honeysuckle ridge', 'chat'),
+ ('Meeting password: pale cotton for the first download.', 'pale cotton', 'chat'),
+ ("Maya: Please dial 9152 after you hear the message. That's the bridge PIN.", '9152', 'chat'),
+ ('Maya: The access code has changed.\nNoor: Try four nine six one when Zoom asks.', 'four nine six one', 'chat'),
+ ("Maya|Do you have the passcode for the replay?||Noor|It's winter fern.", 'winter fern', 'vtt'),
+ ('Maya|What was the conference PIN again?||Noor|6824.', '6824', 'vtt'),
+ ('Maya|Does anyone remember the recording password?||Noor|The one I used was clay reef.', 'clay reef', 'vtt'),
+ ('Maya|Today the phone PIN changed.||Noor|Type five eight two six at the prompt.', 'five eight two six', 'vtt'),
+ ('Maya|Today the phone PIN changed.||Noor|Five six two nine for the callers.', 'Five six two nine', 'vtt'),
+ ('Maya|The password for the webinar is jade||Maya|harbor for the guest slot.', 'jade harbor', 'vtt'),
+ ('Maya|Our new access code changes tomorrow.||Maya|Then use 1953 when you dial in.', '1953', 'vtt'),
+ ("Maya|What's our new pin this week?||Noor|It is 7405 for everyone on the bridge.", '7405', 'vtt'),
+ ('Maya|The code for getting in is 7341 for the browser.', '7341', 'vtt'),
+ ("Maya|For the dial-in use 2718 if the operator prompts you.||Maya|That's the bridge PIN today.", '2718', 'vtt'),
+ ("Maya|What's the new passcode?||Noor|The answer is 5261 for everyone on the phone.", '5261', 'vtt'),
+ ('Maya|The password changed to pine terrace for the download.', 'pine terrace', 'vtt')]
+
+
+@pytest.mark.parametrize("body, secret, kind", FOURTH)
+def test_no_secret_survives_in_the_fourth_set(body: str, secret: str, kind: str, tmp_path: _Path) -> None:
+    assert secret.lower() not in _as_read_third(body, kind, tmp_path).lower()
+
+
+# Five made-up research meetings of about 40 lines. Nobody gives a passcode in any of them. Two
+# mention a password policy or a password manager in passing. Only the number patterns that the
+# README names may change a line: a ten-digit number written in groups, or one after "room".
+MEETINGS = [('lab',
+  "Maya: Let's start with the drift checks from yesterday.\n"
+  'Noor: The first probe settled after about six minutes.\n'
+  'Inez: The reference channel stayed flat through the last sweep.\n'
+  'Leo: How much motion was there during the saline rinse?\n'
+  'Noor: About eight microns along the vertical axis.\n'
+  'Maya: Put the raw traces next to the corrected traces in the figure.\n'
+  'Inez: I can assemble those panels this afternoon.\n'
+  'Leo: The chamber temperature was stable at 34 degrees.\n'
+  'Maya: Were both cameras running for every sweep?\n'
+  'Noor: The side camera missed the second sweep.\n'
+  "Inez: I'll mark that sweep in the inventory.\n"
+  'Leo: We acquired 4096 samples per sweep.\n'
+  'Maya: Keep the first batch in the sensitivity analysis.\n'
+  'Noor: The buffer arrived before the afternoon run.\n'
+  'Inez: The imaging room held 1200456720 bytes of raw TIFF data by noon.\n'
+  'Leo: I moved the TIFFs onto the shared drive after lunch.\n'
+  'Maya: Do we have enough space for a second copy?\n'
+  'Noor: There are eighty gigabytes free.\n'
+  'Inez: The glass capillaries come in packs of ten.\n'
+  "Leo: I'll ask the core for a fresh pack.\n"
+  "Maya: Let's move on to the calibration plot.\n"
+  'Noor: The blue curve is from the fresh saline bath.\n'
+  'Inez: The green curve is from the old bath.\n'
+  'Leo: There is a small bend after 200 milliseconds.\n'
+  "Maya: Zoom in on the onset during tomorrow's review.\n"
+  'Noor: We can add a panel with the same time scale.\n'
+  'Inez: Shall I include the last three animals in that panel?\n'
+  'Leo: Yes, but show the individual traces in gray.\n'
+  'Maya: The pooled average can stay in black.\n'
+  'Noor: Use the drift estimate from the second sweep for the supplement.\n'
+  "Inez: I'll keep the estimation window fixed across sessions.\n"
+  'Leo: I can rerun the plot after we update the masks.\n'
+  'Maya: Please review the labels before sending the draft.\n'
+  'Noor: The archive has a separate folder for each animal.\n'
+  'Inez: We should agree on a consistent structure before the next batch.\n'
+  'Leo: I can bring an example folder on Tuesday.\n'
+  "Maya: Let's pause before we discuss the ordering schedule.\n"
+  'Noor: The vendor expects delivery on Thursday.\n'
+  "Inez: I'll set aside space in the cabinet.\n"
+  'Maya: Thank you, everyone. See you next week.'),
+ ('journal',
+  'Noor: Today we are discussing the longitudinal imaging paper.\n'
+  "Maya: I'll give a quick overview of the study design.\n"
+  'Inez: The authors scanned participants at three visits.\n'
+  'Leo: The control group had a scan at baseline only.\n'
+  'Noor: Were the raters blind to the visit order?\n'
+  'Maya: The methods mention blinding for the main readout.\n'
+  "Inez: I couldn't tell if the same raters scored the motion traces.\n"
+  'Leo: Figure two shows very different motion distributions.\n'
+  'Noor: The open repository accession is 618 4037 2915.\n'
+  'Maya: It contains both the masks and the reference images.\n'
+  'Inez: The cohort was smaller than I expected.\n'
+  'Leo: They report a median follow-up of eight weeks.\n'
+  'Noor: Was the exclusion cutoff fixed beforehand?\n'
+  'Maya: The registration lists a cutoff of two millimeters.\n'
+  'Inez: One participant appears in the supplement twice.\n'
+  'Leo: That might represent a repeated visit.\n'
+  'Noor: We should check the table before interpreting the trend.\n'
+  'Maya: Please use the standardized mean difference in the comparison.\n'
+  'Inez: The raw units vary from study to study.\n'
+  'Leo: We could make a separate axis for each outcome.\n'
+  'Noor: Does that obscure the difference between groups?\n'
+  'Maya: I think the point estimates are still easy to see.\n'
+  'Inez: It would help to show the interval beside each point.\n'
+  'Leo: There are two adjustment sets.\n'
+  'Noor: I prefer the one based on the prespecified covariates.\n'
+  'Maya: One model adjusts for prior treatment as a sensitivity analysis.\n'
+  'Inez: Did the authors correct for the eight outcomes?\n'
+  'Leo: They report both adjusted and raw estimates.\n'
+  "Noor: I didn't see a multiplicity correction for the exploratory figure.\n"
+  'Maya: We can ask about that at the seminar.\n'
+  'Inez: I can draft a question about the analysis choices.\n'
+  "Leo: I'll bring the slide showing the missing observations.\n"
+  'Noor: The appendix also has a plot on alternate segmentation.\n'
+  'Maya: The labels are difficult to read on a projector.\n'
+  'Inez: I can redraw those axes for our discussion.\n'
+  'Leo: Keep the original figure label in the corner.\n'
+  'Noor: Next week we are reading the animal validation study.\n'
+  "Maya: I'll bring a printed copy to the reading desk.\n"
+  'Inez: Please send me the page range before Monday.\n'
+  'Noor: Thanks for the discussion.'),
+ ('one_on_one',
+  'Maya: How did the poster draft turn out?\n'
+  'Noor: I condensed the methods to a single panel.\n'
+  'Maya: The title is clear and the first plot is readable.\n'
+  "Noor: I'm still working on the bottom row.\n"
+  "Maya: Let's look at the dose curve first.\n"
+  'Noor: The first two cohorts overlap at low concentration.\n'
+  'Maya: Is that also true at four hours?\n'
+  'Noor: The final time point has a little more spread.\n'
+  'Maya: Leave room for an inset with the wider interval.\n'
+  "Noor: I'll try that on the landscape version.\n"
+  "Maya: Don't squeeze the labels to make the inset fit.\n"
+  'Noor: Can I drop the fourth panel?\n'
+  'Maya: Yes, the third panel makes the same point.\n'
+  'Noor: The graduate office needs the poster by Friday.\n'
+  "Maya: Send me a PDF on Wednesday and I'll read it.\n"
+  'Noor: I can bring a printed draft Thursday morning.\n'
+  'Maya: How is the resampling analysis going?\n'
+  'Noor: The run completed last night.\n'
+  'Maya: How many bootstrap replicates did you generate?\n'
+  'Noor: We generated 5000 per cohort.\n'
+  'Maya: Keep the sampling seed in the analysis notebook.\n'
+  'Noor: It is already written next to the package version.\n'
+  'Maya: Compare the intervals on the untransformed scale too.\n'
+  'Noor: Should I report a log-scale estimate in the abstract?\n'
+  'Maya: Leave it for the supplement unless the difference is material.\n'
+  "Noor: I'll draft both versions and highlight the relevant paragraph.\n"
+  'Maya: Did the core respond about the scanner reservation?\n'
+  'Noor: They offered a slot at nine on Tuesday.\n'
+  'Maya: Please use the slab phantom before the first acquisition.\n'
+  "Noor: I'll bring it over after the morning orientation.\n"
+  'Maya: Check the positioning notes from the last session.\n'
+  'Noor: The marker was near the upper corner last time.\n'
+  'Maya: That sounds right for the alignment fixture.\n'
+  'Noor: The renewed consent sheets are in the study binder.\n'
+  'Maya: We should review the new wording with the coordinator.\n'
+  'Noor: I can meet with her on Thursday.\n'
+  'Maya: How about we go over the recruitment table next week?\n'
+  "Noor: That works. I'll add the visit totals before then.\n"
+  'Maya: Good work making time for the resampling analysis.\n'
+  "Noor: Thanks. I'll send the revised draft on Wednesday."),
+ ('lab_policy',
+  "Maya: Let's start with the drift checks from yesterday.\n"
+  'Noor: The first probe settled after about six minutes.\n'
+  'Inez: The reference channel stayed flat through the last sweep.\n'
+  'Leo: How much motion was there during the saline rinse?\n'
+  'Noor: About eight microns along the vertical axis.\n'
+  'Maya: Put the raw traces next to the corrected traces in the figure.\n'
+  'Inez: I can assemble those panels this afternoon.\n'
+  'Leo: The chamber temperature was stable at 34 degrees.\n'
+  'Maya: Were both cameras running for every sweep?\n'
+  'Noor: The side camera missed the second sweep.\n'
+  "Inez: I'll mark that sweep in the inventory.\n"
+  'Leo: We acquired 4096 samples per sweep.\n'
+  'Maya: Keep the first batch in the sensitivity analysis.\n'
+  'Noor: The buffer arrived before the afternoon run.\n'
+  'Inez: The imaging room held 1200456720 bytes of raw TIFF data by noon.\n'
+  'Leo: I moved the TIFFs onto the shared drive after lunch.\n'
+  'Maya: Do we have enough space for a second copy?\n'
+  'Noor: There are eighty gigabytes free.\n'
+  'Inez: The glass capillaries come in packs of ten.\n'
+  "Leo: I'll ask the core for a fresh pack.\n"
+  "Maya: The password policy was updated this week. Let's move on to the calibration plot.\n"
+  'Noor: Please use the blue curve from the fresh saline bath.\n'
+  'Inez: The green curve is from the old bath.\n'
+  'Leo: There is a small bend after 200 milliseconds.\n'
+  "Maya: Zoom in on the onset during tomorrow's review.\n"
+  'Noor: We can add a panel with the same time scale.\n'
+  'Inez: Shall I include the last three animals in that panel?\n'
+  'Leo: Yes, but show the individual traces in gray.\n'
+  'Maya: The pooled average can stay in black.\n'
+  'Noor: Use the drift estimate from the second sweep for the supplement.\n'
+  "Inez: I'll keep the estimation window fixed across sessions.\n"
+  'Leo: I can rerun the plot after we update the masks.\n'
+  'Maya: Please review the labels before sending the draft.\n'
+  'Noor: The archive has a separate folder for each animal.\n'
+  'Inez: We should agree on a consistent structure before the next batch.\n'
+  'Leo: I can bring an example folder on Tuesday.\n'
+  "Maya: Let's pause before we discuss the ordering schedule.\n"
+  'Noor: The vendor expects delivery on Thursday.\n'
+  "Inez: I'll set aside space in the cabinet.\n"
+  'Maya: Thank you, everyone. See you next week.'),
+ ('one_on_one_manager',
+  'Maya: How did the poster draft turn out?\n'
+  'Noor: I condensed the methods to a single panel.\n'
+  'Maya: The title is clear and the first plot is readable.\n'
+  "Noor: I'm still working on the bottom row.\n"
+  "Maya: Let's look at the dose curve first.\n"
+  'Noor: The first two cohorts overlap at low concentration.\n'
+  'Maya: Is that also true at four hours?\n'
+  'Noor: The final time point has a little more spread.\n'
+  'Maya: Leave room for an inset with the wider interval.\n'
+  "Noor: I'll try that on the landscape version.\n"
+  "Maya: Don't squeeze the labels to make the inset fit.\n"
+  'Noor: Can I drop the fourth panel?\n'
+  'Maya: Yes, the third panel makes the same point.\n'
+  'Noor: The graduate office needs the poster by Friday.\n'
+  "Maya: Send me a PDF on Wednesday and I'll read it.\n"
+  'Noor: I can bring a printed draft Thursday morning.\n'
+  'Maya: How is the resampling analysis going?\n'
+  'Noor: The run completed last night.\n'
+  'Maya: How many bootstrap replicates did you generate?\n'
+  'Noor: We generated 5000 per cohort.\n'
+  'Maya: Keep the sampling seed in the analysis notebook.\n'
+  'Noor: It is already written next to the package version. The password manager reminder popped up during the run.\n'
+  'Maya: Enter the lower and upper intervals on the untransformed scale too.\n'
+  'Noor: Should I report a log-scale estimate in the abstract?\n'
+  'Maya: Leave it for the supplement unless the difference is material.\n'
+  "Noor: I'll draft both versions and highlight the relevant paragraph.\n"
+  'Maya: Did the core respond about the scanner reservation?\n'
+  'Noor: They offered a slot at nine on Tuesday.\n'
+  'Maya: Please use the slab phantom before the first acquisition.\n'
+  "Noor: I'll bring it over after the morning orientation.\n"
+  'Maya: Check the positioning notes from the last session.\n'
+  'Noor: The marker was near the upper corner last time.\n'
+  'Maya: That sounds right for the alignment fixture.\n'
+  'Noor: The renewed consent sheets are in the study binder.\n'
+  'Maya: We should review the new wording with the coordinator.\n'
+  'Noor: I can meet with her on Thursday.\n'
+  'Maya: How about we go over the recruitment table next week?\n'
+  "Noor: That works. I'll add the visit totals before then.\n"
+  'Maya: Good work making time for the resampling analysis.\n'
+  "Noor: Thanks. I'll send the revised draft on Wednesday.")]
+NUMBERS_ONLY = {("lab", 15), ("journal", 9), ("lab_policy", 15)}
+
+
+@pytest.mark.parametrize("name, text", MEETINGS)
+def test_ordinary_research_meetings_keep_every_line(name: str, text: str) -> None:
+    said = [row.split(": ", 1)[-1] for row in text.strip().splitlines()]
+    kept = redacted(parse_transcript(redact(text), "meeting.txt")).lines
+    assert len(kept) == len(said)
+    for number, (before, line) in enumerate(zip(said, kept, strict=True), start=1):
+        if (name, number) in NUMBERS_ONLY:
+            assert line.text == before.replace(re.search(r"\d[\d ]{8,}\d", before).group(0), "[number removed]")
+        else:
+            assert line.text == before, (name, number)
+
+
+def test_two_series_whose_titles_differ_only_after_a_label_stay_apart() -> None:
+    from znote.text import redact_title
+
+    assert redact_title("Password policy: Faculty onboarding") != redact_title("Password policy: Staff onboarding")
+
+
+def test_a_person_called_link_is_still_a_speaker() -> None:
+    lines = parse_transcript("Alex Link: The new sorting finished overnight.\nMaya: Great, thanks.\n", "t.txt").lines
+    assert lines[0].speaker == "Alex Link" and lines[0].text == "The new sorting finished overnight."
+
+
+def test_series_are_matched_on_the_title_as_written_not_the_cleaned_one() -> None:
+    from znote import demo
+    from znote.config import Series
+    from znote.events import match_series, parse_event
+
+    raw = dict(demo.calendar(1)["value"][0])
+    staff = parse_event(dict(raw, subject="Password policy: Staff onboarding", seriesMasterId="S1"), "salt")
+    faculty = Series(name="Faculty", organizer=staff.organizer_email, subject="Password policy: Faculty onboarding")
+    assert match_series(staff, (faculty,)) is None
+    lab = parse_event(dict(raw, subject="Lab meeting (PIN: 4821)", seriesMasterId="S2"), "salt")
+    assert "4821" not in lab.subject  # stored and shown cleaned
+    assert match_series(lab, (Series(name="Lab", organizer=lab.organizer_email, subject="Lab meeting (PIN: 4821)"),)) is not None
