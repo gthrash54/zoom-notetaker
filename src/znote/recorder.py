@@ -106,6 +106,7 @@ class Recording:
     checked: datetime | None = None  # when the calendar was last asked whether the meeting is still on
     microphone: bool = True  # whether ffmpeg records the microphone
     before: timedelta = timedelta()  # already recorded for this meeting in earlier files (max_hours counts it all)
+    call: Call | None = None  # the devices ffmpeg records. Zoom on other devices (a headset switch) means a new file.
 
 
 @dataclass
@@ -340,7 +341,7 @@ def begin(cfg: Config, window: Window, call: Call, now: datetime, popen: Callabl
     with open(folder / "ffmpeg.log", "a", encoding="utf-8") as log:
         process = popen(record_command(part, call, cfg.recorder_microphone), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log)
     _private(folder / "current.json", json.dumps(about))
-    return Recording(window=window, started=now, part=part, process=process, microphone=cfg.recorder_microphone)
+    return Recording(window=window, started=now, part=part, process=process, microphone=cfg.recorder_microphone, call=call)
 
 
 def load_recorded(cfg: Config, now: datetime) -> dict[str, timedelta]:
@@ -361,8 +362,25 @@ def load_recorded(cfg: Config, now: datetime) -> dict[str, timedelta]:
 
 def _count(cfg: Config, seen: Watcher, current: Recording, now: datetime) -> None:
     """Add a finished file's length to its meeting's total, which max_hours limits. Saved, so a restart keeps it."""
-    short = current.window.short
-    seen.recorded[short] = seen.recorded.get(short, timedelta()) + max(now - current.started, timedelta())
+    _add_time(cfg, seen, current.window.short, now - current.started, now)
+
+
+def _recover(cfg: Config, seen: Watcher, part: Path, now: datetime) -> None:
+    """A recording a crash or a shutdown left behind: filed, and its length counted toward max_hours."""
+    try:
+        about = json.loads(_sidecar(part).read_text())
+        started, short = from_iso(about["started_utc"]), str(about["short"])
+        ended = datetime.fromtimestamp(part.stat().st_mtime, timezone.utc)
+    except (OSError, ValueError, KeyError):
+        hand_over(cfg, part)
+        return
+    if hand_over(cfg, part, ended) is not None:
+        _add_time(cfg, seen, short, ended - started, now)
+
+
+def _add_time(cfg: Config, seen: Watcher, short: str, length: timedelta, now: datetime) -> None:
+    """Add to a meeting's recorded total and save all totals (staging/recorded.json, 0600)."""
+    seen.recorded[short] = seen.recorded.get(short, timedelta()) + max(length, timedelta())
     saved = {key: [total.total_seconds(), iso(now)] for key, total in seen.recorded.items()}
     try:
         staging(cfg).mkdir(parents=True, exist_ok=True)
@@ -515,6 +533,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
     current = seen.current
     if call is None:
         seen.hold_call = False  # the call ended: the next one may be recorded
+        seen.continuing.clear()  # and a recording that stopped for a switch does not go on in whatever call comes next
+        seen.last_call = None
     if current is not None and current.process is not None and current.process.poll() is not None:
         return _ended_by_itself(cfg, now, seen, current)
     if current is not None and current.window.short in stop_requests(cfg, now, "discard"):
@@ -537,6 +557,17 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
             seen.last_call = (current.window, now)  # the same call goes on in a new file of the same note
         notify(f"znote stopped recording your microphone ({current.window.series})", "The recording goes on without it.")
         return f"microphone off for {current.window.short}"
+    if current is not None and call is not None and current.call is not None and call != current.call:
+        # Zoom moved to other devices (a headset plugged in): the call goes on, recorded from them in a new file
+        finish(current.process)
+        hand_over(cfg, current.part, now)
+        _count(cfg, seen, current, now)
+        seen.continuing[current.window.short] = now
+        if current.window.series == CALLS:
+            seen.last_call = (current.window, now)
+        seen.current = None
+        _clear(cfg)
+        return f"devices changed for {current.window.short}"
     if current is not None:
         current.quiet_since = None if call is not None else (current.quiet_since or now)
         if current.window.series != CALLS and (current.checked is None or now - current.checked >= RECHECK):  # canceled, declined or moved while recording
@@ -630,10 +661,10 @@ def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime
     signal.signal(signal.SIGINT, lambda *_: stopping.append(True))
     now = clock or (lambda: datetime.now(timezone.utc))
     cfg = config_module.load(config_path)
-    for part in leftovers(cfg):
-        hand_over(cfg, part)
-    _clear(cfg)
     seen = Watcher(recorded=load_recorded(cfg, now()))  # max_hours counts what earlier runs recorded too
+    for part in leftovers(cfg):
+        _recover(cfg, seen, part, now())
+    _clear(cfg)
     done = 0
     while not stopping and (rounds is None or done < rounds):
         try:
@@ -648,7 +679,14 @@ def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime
                 print(what, flush=True)
         done += 1
         time.sleep(check_seconds if rounds is None else 0)
+    shut_down(cfg, seen, now())
+
+
+def shut_down(cfg: Config, seen: Watcher, now: datetime) -> None:
+    """The recorder is stopping (`znote record off`, a shutdown): file what it has and count its time."""
     if seen.current is not None:
         finish(seen.current.process)
-        hand_over(cfg, seen.current.part, now())
+        hand_over(cfg, seen.current.part, now)
+        _count(cfg, seen, seen.current, now)  # so that max_hours still holds when the recorder starts again
+        seen.current = None
         _clear(cfg)

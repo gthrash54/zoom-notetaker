@@ -749,3 +749,61 @@ def test_record_discard_and_the_every_call_status(cfg: Config, monkeypatch: pyte
     out = capsys.readouterr().out
     assert "Every call: on" in out and "record discard" in out
     assert main([*args, "discard"]) == 0 and "Nothing is being recorded." in capsys.readouterr().out
+
+
+# ---- round 25 --------------------------------------------------------------------------------
+
+
+def test_after_a_call_drop_the_switch_restart_does_not_catch_the_next_call(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nmicrophone = false\n")
+    off = config_module.load(cfg.path)
+    late = due(off, _rows(off), AT("2026-12-02 13:05"))  # after the scheduled end
+    assert _step(off, "2026-12-02 13:05", seen, CALL, late).startswith("microphone off")
+    assert _step(off, "2026-12-02 13:05:10", seen, None, late) == "wait"  # the call dropped
+    assert _step(off, "2026-12-02 13:05:20", seen, CALL, late).startswith("not on now")  # a call again, but not the same one
+
+
+def test_max_hours_holds_across_a_clean_restart_and_a_crash(cfg: Config, notices: list) -> None:
+    from dataclasses import replace
+
+    cfg = _recording_journal_club(cfg)
+    cfg.path.write_text(cfg.path.read_text() + "\n[recorder]\nmax_hours = 1\n")
+    cfg = config_module.load(cfg.path)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    long = replace(windows[0], end=AT("2026-12-02 14:00"))
+    check = lambda *_: long  # noqa: E731
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=check)
+    recorder.shut_down(cfg, seen, AT("2026-12-02 12:41"))  # `znote record off` after 40 minutes
+    again = Watcher(recorded=recorder.load_recorded(cfg, AT("2026-12-02 12:42")))
+    assert _step(cfg, "2026-12-02 12:42", again, CALL, windows, check=check).startswith("started")
+    assert _step(cfg, "2026-12-02 13:01", again, CALL, windows, check=check) == "keep"
+    assert _step(cfg, "2026-12-02 13:02", again, CALL, windows, check=check).startswith("stopped")  # 40 + 20 minutes
+
+    crashed = recorder.begin(cfg, replace(long, key="other|key", short="dddd4444"), CALL, AT("2026-12-02 12:01"), FakeFfmpeg)
+    _age(crashed.part, "2026-12-02 12:31")
+    after = Watcher(recorded={})
+    recorder._recover(cfg, after, crashed.part, AT("2026-12-02 12:40"))
+    assert after.recorded["dddd4444"] == timedelta(minutes=30)  # a recording a crash left behind counts too
+
+
+def test_a_headset_switch_starts_a_new_file_on_the_new_devices(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen, headset = Watcher(), Call(speaker="bluez_output.headset.monitor", microphone="bluez_input.headset")
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    assert _step(cfg, "2026-12-02 12:20", seen, headset, windows).startswith("devices changed")
+    started: list[list[str]] = []
+
+    class Watched(FakeFfmpeg):
+        def __init__(self, args: list[str], **kw: object) -> None:
+            started.append(args)
+            super().__init__(args, **kw)
+
+    assert recorder.step(cfg, AT("2026-12-02 12:20:10"), seen, headset, windows, AT("2026-12-02 12:20"), popen=Watched).startswith("started")
+    assert headset.microphone in started[-1] and headset.speaker in started[-1]
+    assert sorted(p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")) == ["znote recording 12.01.00.ogg"]  # the first part is filed
