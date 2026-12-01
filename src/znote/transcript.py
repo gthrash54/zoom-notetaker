@@ -88,9 +88,14 @@ def _seconds(stamp: str) -> float:
     return parts[0] * 3600 + parts[1] * 60 + parts[2]
 
 
+_NOT_A_SPEAKER = re.compile(r"(?i)\b(?:pass\s?code|password|pin|code|id|link|phone|dial|number|url|access)\b")
+
+
 def _split_speaker(text: str) -> tuple[str, str]:
     match = _SPEAKER.match(text)
-    return (match.group("name"), match.group("text")) if match else ("", text)
+    if not match or _NOT_A_SPEAKER.search(match.group("name")):
+        return "", text  # "Join Code: fern wren" is a label and its value, not a person speaking
+    return match.group("name"), match.group("text")
 
 
 def _parse_cues(text: str) -> list[Line]:

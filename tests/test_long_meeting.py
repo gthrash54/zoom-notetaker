@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from znote.summarize import POINT_LISTS, Summary, _leaves_open, chunks, merge, verify
-from znote.text import scrub
+from znote.text import redact
 from znote.transcript import Transcript, parse_transcript, redacted
 
 HERE = Path(__file__).parent / "eval" / "long"
@@ -23,21 +23,32 @@ ME = ("Jamie", "Jamie Chen")
 
 
 def _transcript() -> Transcript:
-    """As the pipeline reads a saved transcript: cleaned as whole text, parsed, cleaned per line."""
-    return redacted(parse_transcript(scrub((HERE / "meeting.vtt").read_text(encoding="utf-8")), "meeting.vtt"))
+    """As the pipeline reads a saved transcript: links and labelled values out, parsed, then whole sentences."""
+    return redacted(parse_transcript(redact((HERE / "meeting.vtt").read_text(encoding="utf-8")), "meeting.vtt"))
 
 
-@pytest.fixture(scope="module")
-def replay() -> tuple[Summary, Transcript, list[dict]]:
+def _replay(answers: str) -> tuple[Summary, Transcript, list[dict]]:
     transcript = _transcript()
     parts = []
-    for saved in json.loads((HERE / "answers.json").read_text(encoding="utf-8")):
+    for saved in json.loads((HERE / answers).read_text(encoding="utf-8")):
         first, last = (number - 1 for number in saved["lines"])
         raw = {key: (value if isinstance(value, list) else []) for key, value in saved["answer"].items()}
         for key in ("action_items", "deadlines", *POINT_LISTS):  # the model numbers lines from 1
             raw[key] = [dict(item, line=item["line"] - 1) for item in raw.get(key, []) if isinstance(item, dict) and isinstance(item.get("line"), int)]
         parts.append(verify(raw, transcript, first, last, ME))
     return merge(parts, "gemma3:4b", transcript), transcript, parts
+
+
+@pytest.fixture(scope="module")
+def replay() -> tuple[Summary, Transcript, list[dict]]:
+    """The first run, made with the old cut points (the saved line ranges are used as they were)."""
+    return _replay("answers.json")
+
+
+@pytest.fixture(scope="module")
+def second() -> tuple[Summary, Transcript, list[dict]]:
+    """A second run, made with the current cut points."""
+    return _replay("answers-run2.json")
 
 
 def test_the_overview_covers_the_whole_meeting(replay: tuple[Summary, Transcript, list[dict]]) -> None:
@@ -80,3 +91,37 @@ def test_a_cut_never_falls_right_after_a_question_or_a_request() -> None:
     assert len(ranges) == 7
     for first, last in ranges[:-1]:
         assert not _leaves_open(transcript.lines[last].text), (first + 1, last + 1)
+
+
+# ---- the second run, with the current cut points ---------------------------------------------
+
+
+def test_the_saved_ranges_are_the_current_cut_points() -> None:
+    saved = [tuple(n - 1 for n in part["lines"]) for part in json.loads((HERE / "answers-run2.json").read_text(encoding="utf-8"))]
+    assert saved == chunks(_transcript())
+
+
+def test_a_request_and_its_answer_are_read_together(second: tuple[Summary, Transcript, list[dict]]) -> None:
+    summary, _, _ = second
+    reply = [a for a in summary.actions if "reviewer 2" in a.task]  # "Oh, Jamie, can you draft our reply ...?" / "... by Friday"
+    assert reply and reply[0].mine and reply[0].due == "Friday"
+
+
+def test_in_the_second_run_too_the_overview_spans_and_changes_are_marked(second: tuple[Summary, Transcript, list[dict]]) -> None:
+    summary, _, parts = second
+    for part in parts:
+        if part["overview"]:
+            assert part["overview"][0] in summary.overview
+    later = {point.line + 1: point.later for point in summary.decisions}
+    assert later[155] == 352 - 1  # the model wrote the reversal as only "M7 stays in." this time
+    assert {a.line + 1: a.later for a in summary.actions}[286] == 421 - 1
+
+
+def test_email_everyone_is_not_a_task_for_everyone() -> None:
+    from znote.summarize import _owner_from_request
+    from znote.transcript import Line
+
+    said = Transcript((Line(0.0, "Dana", "Maya, can you email everyone the revised consent form?"),))
+    assert _owner_from_request("Dana", 0, "email the revised consent form", said) == "Maya"
+    told = Transcript((Line(0.0, "Dana", "So, everyone, please update your section by Monday."),))
+    assert _owner_from_request("Dana", 0, "update your section", told) == "Everyone"

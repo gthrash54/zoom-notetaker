@@ -42,7 +42,7 @@ _SPOKEN_ZOOM = re.compile(
 )
 OTHER_JOIN = re.compile(
     rf"(?:https?://|(?<![\w@/.]))(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
-    rf"(?:[a-z0-9-]+\.)*webex\.com)/{_URL_TAIL}",
+    rf"(?:[a-z0-9-]+\.)*webex\.com(?=[/\s\"'<>)\]]|$))/?{_URL_TAIL}",
     re.I,
 )
 # Zoom's "one tap mobile" dial strings: +13125550100,,91234567890#,,,,*424242#
@@ -53,7 +53,7 @@ _DIAL = re.compile(r"(?<!\w)\+?\d{5,}(?=[\d*]*(?:,,|#[,#*]*\d))(?:[,#*]+\d*)+")
 _DIGIT_WORDS = r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)"
 _KEYWORD = re.compile(
     r"(?i:(?<![A-Za-z0-9])(?:pass\s?code|password|(?:access|entry|meeting|security|join|host|conference|participant|attendee|bridge)[\s-]+code)(?![A-Za-z0-9]))"
-    r"|(?<![A-Za-z])PIN(?![A-Za-z])|(?i:(?<![A-Za-z])pin(?=\s*[:=#]))"
+    r"|(?<![A-Za-z])PIN(?![A-Za-z])|(?i:(?<![A-Za-z])pin(?=\s*[:=#\u2013\u2014-]))"
 )
 # ". Agenda" ends the sentence. "a.m. session" does not, and neither does "10:30 a.m. Journal Club".
 _SENTENCE_BREAK = re.compile(r"(?<![aApP]\.[mM])(?<![eEiI]\.[gGeE])(?<!\b[DM]r)(?<!\bMs)(?<!Prof)(?<!\bvs)(?<!\.[A-Z])(?<!\n\d)(?<!\n\d\d)(?<!^\d)[.!?][\"')\]]?\s+(?=[A-Z\"'(\[*_])")
@@ -313,15 +313,18 @@ _CODE_WORDS = r"(?:access|entry|meeting|security|join|host|conference|participan
 _LOGIN_WORD = re.compile(
     rf"(?i:(?<![A-Za-z])(?:pass[\s-]?codes?|pass[\s-]?words?|pwd|{_CODE_WORDS}"
     r"|codes?\s+(?:to|for)\s+(?:get(?:ting)?\s+in|join(?:ing)?|enter(?:ing)?|log(?:ging)?\s?in|sign(?:ing)?\s+in))(?![A-Za-z]))"
-    r"|(?<![A-Za-z])PINs?(?![A-Za-z])|(?i:(?<![A-Za-z])pins?(?=\s*(?:[:=#]|is\b|number\b|code\b|for\b)))"
+    r"|(?<![A-Za-z])PINs?(?![A-Za-z])|(?i:(?<![A-Za-z])pins?(?=\s*(?:[:=#\u2013\u2014-]|is\b|number\b|code\b|for\b)))"
 )
 _POINTS_BACK = re.compile(r"(?i)^\W*(?:that|this|which|it|those)(?:'s|\u2019s|\s+is|\s+was|\s+will\s+be|\s+are)?\b")  # "It's 8054. That's the passcode."
 # A sentence that hands over a value: "Please enter 2836 if asked", "For those on the phone it is 5612".
 _GIVES_VALUE = re.compile(r"(?i)\b(?:enter|use|type|try|input|put in|dial|it'?s|it\u2019s|it is|is)\b")
+# "Please type cedar finch when asked", "Enter four zero two six": the value of the login sentence before it.
+_ENTERS = re.compile(r"(?i)\b(?:type|enter|input|put in|key in|dial|paste|use)\b")
+_SPELLED_DIGITS = re.compile(r"(?i)\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)(?:[\s,-]+(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b){2,}")
 _SPEAKER_PREFIX = re.compile(r"^(\s*(?:<v[^>]*>)?\s*(?:\[[^\]\n]{1,60}\]\s*(?:\d{1,2}:\d{2}(?::\d{2})?\s*)?|[A-Z][\w .'\u2019-]{0,40}:\s+(?=\S))?)")
 _LABEL_AT_END = re.compile(r"[:=][\s*_`~]*$")
 _FINISHED = re.compile(r"[.!?][\"')\]\u201d\u2019*_]*\s*$")
-_LONG = 80  # words. In a longer sentence (speech to text without stops), only the part around the word goes.
+_LONG = 200  # words. In a longer sentence (speech to text without stops), only the parts around the words go.
 
 
 def _sentences_of(text: str) -> list[tuple[int, int]]:
@@ -336,7 +339,14 @@ def _sentences_of(text: str) -> list[tuple[int, int]]:
 
 def _has_value(sentence: str) -> bool:
     """A number of 4 or more digits, or a token shaped like a credential."""
-    return bool(re.search(r"\d{4,}|\d(?:[\s-]\d){3,}", sentence)) or any(_looks_like_a_secret(t.group(0)) for t in _TOKEN.finditer(sentence))
+    if re.search(r"\d{4,}|\d(?:[\s-]\d){3,}", sentence) or _SPELLED_DIGITS.search(sentence):
+        return True
+    return any(_looks_like_a_secret(t.group(0)) for t in _TOKEN.finditer(sentence))
+
+
+def _hands_over(sentence: str) -> bool:
+    """True for the sentence that usually carries the value after a login sentence."""
+    return bool(_ENTERS.search(sentence)) or _has_value(sentence) and bool(_GIVES_VALUE.search(sentence))
 
 
 def _continues(line: str) -> bool:
@@ -349,10 +359,20 @@ def _drop_login_sentence(sentence: str) -> str:
     words = list(re.finditer(r"\S+", sentence))
     if len(words) <= _LONG:
         return REMOVED_SENTENCE
-    found = _LOGIN_WORD.search(sentence)
-    key = sum(1 for w in words if w.start() < found.start()) if found else 0
-    first, last = max(0, key - 20), min(len(words) - 1, key + 40)
-    return sentence[: words[first].start()] + REMOVED_SENTENCE + sentence[words[last].end() :]
+    keep = [True] * len(words)
+    for found in _LOGIN_WORD.finditer(sentence):  # a window around every one of them
+        key = sum(1 for w in words if w.start() < found.start())
+        for position in range(max(0, key - 20), min(len(words), key + 41)):
+            keep[position] = False
+    parts, gap = [], False
+    for word, kept in zip(words, keep, strict=True):
+        if kept:
+            parts.append(word.group(0))
+            gap = False
+        elif not gap:
+            parts.append(REMOVED_SENTENCE)
+            gap = True
+    return " ".join(parts)
 
 
 def _replace(text: str, spans: list[tuple[int, int]], drop: set[int], marker: str = "[removed]") -> str:
@@ -378,6 +398,9 @@ def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
     def together(a: int, b: int) -> bool:
         return 0 <= a < len(rows) and 0 <= b < len(rows) and rows[a][0] is not None and rows[a][0] == rows[b][0]
 
+    for i, (speaker, _) in enumerate(rows):
+        if speaker and _LOGIN_WORD.search(speaker):  # "Join Code: fern wren" read as a speaker and words
+            texts[i] = out[i] = REMOVED_SENTENCE
     for i, text in enumerate(texts):
         if not _LOGIN_WORD.search(text):
             continue
@@ -391,8 +414,8 @@ def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
             if k + 1 < len(spans):
                 following = text[spans[k + 1][0] : spans[k + 1][1]]
                 alone = len(following.split()) == 1 or len(following.split()) <= 3 and _has_value(following)  # "... the passcode. Bluebird."
-                if _has_value(following) and _GIVES_VALUE.search(following) or alone:
-                    drop.add(k + 1)  # "Here's the new passcode. Please enter 2836 if asked."
+                if _hands_over(following) or alone:
+                    drop.add(k + 1)  # "Here's the new passcode. Please type cedar finch when asked."
         out[i] = _replace(text, spans, drop)
         first, last = text[spans[min(hits)][0] : spans[min(hits)][1]], text[spans[max(hits)][0] : spans[max(hits)][1]]
         if min(hits) == 0 and together(i, i - 1):  # the line before, from the same speaker
@@ -401,13 +424,16 @@ def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
             wrapped = not _FINISHED.search(before) and _continues(text)  # "use mahoganydock for the" / "password on the link"
             if prior and (wrapped or _POINTS_BACK.match(first) and len(before[prior[-1][0] : prior[-1][1]].split()) <= 10):
                 out[i - 1] = _replace(before, prior, {len(prior) - 1})  # "use mahoganydock for the" / "password on the link"
-        if max(hits) == len(spans) - 1 and together(i, i + 1):  # the line after, from the same speaker
-            after = texts[i + 1]
+        nxt = next((j for j in range(i + 1, min(i + 3, len(rows))) if rows[j][0] is not None), None)  # the next line, past one blank line
+        if max(hits) == len(spans) - 1 and nxt is not None:
+            after = texts[nxt]
             ahead = _sentences_of(after)
+            same = rows[nxt][0] == rows[i][0]
             short = len(after.split()) <= 3
             wrapped = not _FINISHED.search(text) and _continues(after)  # "the passcode for tomorrow" / "is bluebird."
-            if ahead and (short or _LABEL_AT_END.search(last) or wrapped or _has_value(after[ahead[0][0] : ahead[0][1]]) and _GIVES_VALUE.search(after)):
-                texts[i + 1] = out[i + 1] = "[removed]" if short else _replace(after, ahead, {0})
+            hands = bool(ahead) and _hands_over(after[ahead[0][0] : ahead[0][1]])  # "Please type cedar finch", "Lee: It is 8624 today"
+            if ahead and (hands or same and (short or _LABEL_AT_END.search(last) or wrapped)):
+                texts[nxt] = out[nxt] = "[removed]" if short else _replace(after, ahead, {0})
     return out
 
 
@@ -433,6 +459,24 @@ def scrub(text: str) -> str:
         rows.append((name if line.strip() else None, line[len(prefix) :]))
     bodies = scrub_rows(rows)
     return "\n".join(prefix + body for prefix, body in zip(prefixes, bodies, strict=True))
+
+
+_TITLE_VALUE = re.compile(r"([:=#|\u2013\u2014]|\s-\s)\s*[^)\]|,;]+")
+
+
+def redact_title(title: str) -> str:
+    """redact() for a calendar title: after a login word and its label mark, everything up to the next bracket goes.
+
+    "Journal Club (Passcode: silver heath)" becomes "Journal Club (Passcode: [removed])". A title
+    is short and has to stay readable, so whole sentences are not removed here.
+    """
+    title = redact(title)
+    for found in reversed(list(_KEYWORD.finditer(title))):
+        value = _TITLE_VALUE.search(title, found.end())
+        already = title[value.start() + len(value.group(1)) : value.end()].strip().startswith("[") if value else True
+        if value and value.start() - found.end() <= 30 and not already:
+            title = title[: value.start()] + value.group(1) + " [removed]" + title[value.end() :]
+    return title
 
 
 def redact(text: str) -> str:

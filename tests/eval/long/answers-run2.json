@@ -1,0 +1,864 @@
+[
+ {
+  "lines": [
+   1,
+   92
+  ],
+  "seconds": 88,
+  "answer": {
+   "summary": [
+    "The meeting began with addressing technical issues, including a malfunctioning minus eighty freezer and a laser safety refresher due.",
+    "Jaime presented ripple data from a mouse experiment, detailing the reduction in ripple rate during stim blocks compared to sham blocks, and clarified the units of the data.",
+    "Several logistical items were discussed, including the holiday party poll, the site visit progress report deadline, and the arrival of a new research student, Elif Kaya.",
+    "Attendees addressed labeling issues on the data visualization and confirmed the 15th of January as the deadline for the progress report."
+   ],
+   "decisions": [
+    {
+     "text": "Jaime will change the axis label on the figure to ‘events per second’ to avoid confusion.",
+     "line": 73
+    }
+   ],
+   "action_items": [
+    {
+     "owner": "Jamie Chen",
+     "task": "Complete the laser safety refresher.",
+     "due": "December 31st",
+     "line": 37
+    },
+    {
+     "owner": "Tomasz Wierzbicki",
+     "task": "Complete the laser safety refresher.",
+     "due": "December 31st",
+     "line": 37
+    },
+    {
+     "owner": "Ruth Okonkwo",
+     "task": "Check the notice for the progress report deadline.",
+     "due": "",
+     "line": 56
+    },
+    {
+     "owner": "Lena Fischer",
+     "task": "Clear out the desk for Elif Kaya.",
+     "due": "",
+     "line": 19
+    },
+    {
+     "owner": "unknown",
+     "task": "Present at journal club on the Halloran and Dusek paper.",
+     "due": "December 14th",
+     "line": 62
+    }
+   ],
+   "deadlines": [
+    {
+     "what": "laser safety refresher",
+     "when": "December 31st",
+     "line": 38
+    },
+    {
+     "what": "progress report",
+     "when": "January 15th",
+     "line": 56
+    },
+    {
+     "what": "holiday party poll",
+     "when": "Friday",
+     "line": 43
+    }
+   ],
+   "open_questions": [
+    {
+     "text": "What is the exact definition of ‘sham’ in the experiment?",
+     "line": 70
+    },
+    {
+     "text": "When is the progress report actually due?",
+     "line": 55
+    }
+   ],
+   "feedback": [
+    {
+     "text": "Tomasz should label the axis on the figure as ‘events per second’ to avoid confusion.",
+     "line": 73
+    }
+   ],
+   "ideas": [
+    {
+     "text": "The experiment uses a diode laser, which doesn't click, and uses a threshold of 3 standard deviations above the mean of the envelope.",
+     "line": 77
+    }
+   ],
+   "papers": [
+    {
+     "text": "Halloran and Dusek paper",
+     "line": 61
+    }
+   ]
+  }
+ },
+ {
+  "lines": [
+   93,
+   178
+  ],
+  "seconds": 101,
+  "answer": {
+   "summary": [
+    "The meeting focused on analyzing ripple data from mouse experiments, addressing issues with panel C and the outlier M7. A key concern was the detection latency and its impact on the observed ripple behavior. The group decided to exclude M7 from the ripple analysis and to adjust the threshold for detecting ripples to improve event counts.",
+    "Several technical challenges were identified, including a mislabeled trace in panel C, a discrepancy in the detection latency compared to the Varga and Lindqvist paper, and a potential probe location issue in mouse M7. The team discussed appropriate statistical methods for analyzing the data and considered offline detection strategies.",
+    "The group explored alternative detection methods, including a median filter approach, and debated the appropriate threshold for ripple detection. They also considered the potential for reviewer feedback and planned to address concerns about the mixed model analysis and the conservative threshold.",
+    "Ultimately, the team agreed to re-run the ripple analysis without M7, adjust the detection threshold, and implement a mixed model analysis to account for mouse-specific variability. They also planned to cite the Moreau paper and address potential reviewer concerns regarding the experimental design."
+   ],
+   "decisions": [
+    {
+     "text": "To exclude mouse M7 from the ripple analysis due to its outlier sham ripple rate.",
+     "line": 156
+    },
+    {
+     "text": "To adjust the ripple detection threshold from 3 SD to 2.5 SD to increase event counts.",
+     "line": 170
+    }
+   ],
+   "action_items": [
+    {
+     "owner": "Jaime Ortega",
+     "task": "Redo the ripple analysis without M7.",
+     "due": "Friday",
+     "line": 157
+    },
+    {
+     "owner": "Jaime Ortega",
+     "task": "Switch to a mixed model analysis with mouse as a random effect.",
+     "due": "Friday",
+     "line": 164
+    },
+    {
+     "owner": "unknown",
+     "task": "Re-export panel C with the correct trace labels.",
+     "due": "unknown",
+     "line": 101
+    },
+    {
+     "owner": "Tomasz Wierzbicki",
+     "task": "Investigate the use of channels outside the brain as a reference for ripple detection.",
+     "due": "unknown",
+     "line": 177
+    }
+   ],
+   "deadlines": [
+    {
+     "what": "re-export panel C",
+     "when": "unknown",
+     "line": 101
+    },
+    {
+     "what": "mixed model analysis",
+     "when": "Friday",
+     "line": 164
+    }
+   ],
+   "open_questions": [
+    {
+     "text": "Is the probe in the right place in M7?",
+     "line": 148
+    },
+    {
+     "text": "Are the new events real?",
+     "line": 170
+    }
+   ],
+   "feedback": [
+    {
+     "text": "Reviewer 2 is exactly the kind of person who would catch that.",
+     "line": 165
+    },
+    {
+     "text": "A ripple is maybe 50 to 80 milliseconds total, so at 14 milliseconds you're already a good chunk into the event when the light comes on.",
+     "line": 108
+    },
+    {
+     "text": "If there's a rebound, like a burst of ripples in the 500 milliseconds after stim offset, that tells you the network is compensating.",
+     "line": 135
+    }
+   ],
+   "ideas": [
+    {
+     "text": "Take the median of four channels, run it on the data we already recorded, and see how well its detections agree with ours.",
+     "line": 115
+    },
+    {
+     "text": "Use the channels outside the brain as a reference, though. The top of the shank sticks out above the cortex in most of these, right?",
+     "line": 177
+    }
+   ],
+   "papers": [
+    {
+     "text": "Varga and Lindqvist preprint",
+     "line": 110
+    },
+    {
+     "text": "Moreau paper",
+     "line": 139
+    }
+   ]
+  }
+ },
+ {
+  "lines": [
+   179,
+   262
+  ],
+  "seconds": 126,
+  "answer": {
+   "summary": [
+    "The team discussed a new analysis strategy involving rejecting events outside the brain channels and using a blind labeling experiment to establish a quantitative threshold for detecting events.",
+    "Tomasz Wierzbicki is re-sorting sessions 12-18 with drift correction, aiming to improve unit isolation and address potential issues with the GPU node.",
+    "The group addressed data sharing plans, including the timeline for posting raw data and the curation process for the dataset, while also considering the impact of the new sorting on the ripple-locked firing figure.",
+    "Concerns were raised about the GPU node's stability and data storage capacity, leading to a plan to utilize the university cluster if necessary and to restrict raw data uploads."
+   ],
+   "decisions": [
+    {
+     "text": "Switch the main analysis to 2.5 SD and keep the 3 SD version as a supplementary figure.",
+     "line": 193
+    }
+   ],
+   "action_items": [
+    {
+     "owner": "Jamie Chen",
+     "task": "Perform blind labeling of 200 random events, half detected at 3 SD and half at 2.5, by Monday.",
+     "due": "Monday",
+     "line": 186
+    },
+    {
+     "owner": "Jamie Ortega",
+     "task": "Pull the 200 events and scramble the labels, and send them to Jamie today.",
+     "due": "today",
+     "line": 189
+    },
+    {
+     "owner": "Jamie Ortega",
+     "task": "Rerun the stats at 2.5 SD, with the mixed model, and fix the colors in panel C, by Thursday.",
+     "due": "Thursday",
+     "line": 196
+    },
+    {
+     "owner": "Tomasz Wierzbicki",
+     "task": "Re-sort sessions 12 through 18 with the drift correction turned on, using CPU if GPU node isn't available.",
+     "due": "next Wednesday",
+     "line": 221
+    },
+    {
+     "owner": "Jamie Ortega",
+     "task": "Run the ripple-locked analysis using the new units, including a spike count cutoff of 250 and 1000 spikes.",
+     "due": "unknown",
+     "line": 256
+    }
+   ],
+   "deadlines": [
+    {
+     "what": "Jamie's blind labeling",
+     "when": "Monday",
+     "line": 187
+    },
+    {
+     "what": "Jamie's stats at 2.5 SD",
+     "when": "Thursday",
+     "line": 197
+    },
+    {
+     "what": "Tomasz's drift correction",
+     "when": "next Wednesday",
+     "line": 221
+    }
+   ],
+   "open_questions": [
+    {
+     "text": "Will the new sorting change the ripple-locked firing figure?",
+     "line": 250
+    },
+    {
+     "text": "How are you doing the curation?",
+     "line": 242
+    }
+   ],
+   "feedback": [
+    {
+     "text": "Ruth Okonkwo: Add that too. Reject anything that also shows up on the channels outside the brain.",
+     "line": 180
+    },
+    {
+     "text": "Tomasz Wierzbicki: I'd want that done blind.",
+     "line": 182
+    },
+    {
+     "text": "Ruth Okonkwo: That's a good control.",
+     "line": 185
+    },
+    {
+     "text": "Ruth Okonkwo: If Jamie's labels come back bad, we revisit.",
+     "line": 193
+    },
+    {
+     "text": "Ruth Okonkwo: Let's switch the main analysis to 2.5 SD and keep the 3 SD version as a supplementary figure.",
+     "line": 193
+    },
+    {
+     "text": "Ruth Okonkwo: I'd switch now.",
+     "line": 191
+    },
+    {
+     "text": "Ruth Okonkwo: Okay, thank you, Jamie.",
+     "line": 188
+    },
+    {
+     "text": "Ruth Okonkwo: Can we buy time on the university cluster instead, if the node keeps dying?",
+     "line": 226
+    },
+    {
+     "text": "Ruth Okonkwo: If Jamie's labels come back bad, we revisit.",
+     "line": 193
+    },
+    {
+     "text": "Ruth Okonkwo: I don't want this to block the resubmission.",
+     "line": 231
+    },
+    {
+     "text": "Ruth Okonkwo: And you've checked that the automatic cutoffs don't throw out the interneurons?",
+     "line": 247
+    }
+   ],
+   "ideas": [
+    {
+     "text": "Tomasz Wierzbicki: If the events are really local to CA1, the sink should sit right in the pyramidal layer. If they're volume conducted from somewhere else, it won't.",
+     "line": 200
+    }
+   ],
+   "papers": [
+    {
+     "text": "Halcyon-Sort, version 2.1",
+     "line": 206
+    },
+    {
+     "text": "PhaseLock toolbox",
+     "line": 261
+    }
+   ]
+  }
+ },
+ {
+  "lines": [
+   263,
+   351
+  ],
+  "seconds": 98,
+  "answer": {
+   "summary": [
+    "The meeting addressed issues with headstage failures, specifically two units having died and a third not connecting.",
+    "A plan was established to purchase four new headstages, prioritizing spares, and sending the broken ones for repair, contingent on a quick turnaround.",
+    "Jamie Chen presented probe track reconstructions, highlighting registration challenges with M3 and suggesting using Brainglue for improved accuracy.",
+    "The team discussed the potential for a stereotax problem with the October cohort mice and planned to re-register those tracks with updated settings."
+   ],
+   "decisions": [
+    {
+     "text": "The group decided to buy four new headstages, not two, to ensure spares.",
+     "line": 284
+    }
+   ],
+   "action_items": [
+    {
+     "owner": "Lena Fischer",
+     "task": "Place the order for four new headstages on Thursday once the purchase order clears.",
+     "due": "Thursday",
+     "line": 286
+    },
+    {
+     "owner": "Lena Fischer",
+     "task": "Send the two broken headstages for repair.",
+     "due": "",
+     "line": 284
+    },
+    {
+     "owner": "Jamie Chen",
+     "task": "Redo the reconstruction for M3 and the rest of the October mice with better registration settings.",
+     "due": "next Friday",
+     "line": 332
+    },
+    {
+     "owner": "Jamie Chen",
+     "task": "Show Kofi Brainglue for registration.",
+     "due": "Thursday morning",
+     "line": 321
+    },
+    {
+     "owner": "Kofi Mensah",
+     "task": "Image the remaining four mice (M9-M12) with DiI.",
+     "due": "before the holidays",
+     "line": 342
+    }
+   ],
+   "deadlines": [
+    {
+     "what": "headstage order",
+     "when": "Thursday",
+     "line": 286
+    },
+    {
+     "what": "M3 reconstruction",
+     "when": "next Friday",
+     "line": 332
+    },
+    {
+     "what": "Brainglue demo",
+     "when": "Thursday morning",
+     "line": 321
+    },
+    {
+     "what": "remaining mice imaging",
+     "when": "before the holidays",
+     "line": 342
+    }
+   ],
+   "open_questions": [
+    {
+     "text": "How many mice is the new cohort again?",
+     "line": 275
+    },
+    {
+     "text": "How much is left in the equipment line?",
+     "line": 281
+    }
+   ],
+   "feedback": [
+    {
+     "text": "Ruth Okonkwo commented on the 3D rendering needing coronal sections with atlas outlines.",
+     "line": 324
+    },
+    {
+     "text": "Tomasz Wierzbicki provided feedback on the M3 track appearing lateral.",
+     "line": 316
+    },
+    {
+     "text": "Jamie Chen noted the low ripple rate in M7 was real.",
+     "line": 351
+    }
+   ],
+   "ideas": [
+    {
+     "text": "Kofi Mensah suggested using Brainglue for registration.",
+     "line": 319
+    }
+   ],
+   "papers": [
+    {
+     "text": "MossyMap",
+     "line": 306
+    },
+    {
+     "text": "Zellweger protocol",
+     "line": 307
+    },
+    {
+     "text": "2.0 headstages",
+     "line": 288
+    },
+    {
+     "text": "1.0 headstages",
+     "line": 288
+    }
+   ]
+  }
+ },
+ {
+  "lines": [
+   352,
+   440
+  ],
+  "seconds": 138,
+  "answer": {
+   "summary": [
+    "The meeting focused on finalizing the research report and preparing for a site visit. Key decisions were made regarding the M7 probe inclusion in the data and the high-resolution scan request. Action items included running a dry run, collecting latency data, and implementing a light artifact control. The team is addressing reviewer feedback regarding histology and light artifacts.",
+    "decisions",
+    "M7 probe is back in the data. High-resolution scan for M7 hippocampus. The light artifact control is necessary.",
+    "action_items",
+    "Ruth Okonkwo will send the program officer an email. Jamie Chen will send the high-res version of the scan. Kofi Mensah will do the high-resolution scan. Tomasz Wierzbicki will take over the headstage order. Lena Fischer will forward the quote. Jamie Chen will send the latency distribution. Ruth Okonkwo will lead the dry run.",
+    "deadlines",
+    "December 15th: Progress report due. January 21st: Site visit. Thursday the 10th: Dry run. Next week: Kofi will do the high-resolution scan. Tomorrow: Kofi will send the quote.",
+    "open_questions",
+    "The site visit will be in person or on Zoom. The exact number of mice in the alternation task.",
+    "feedback",
+    "Reviewer 2 requested a light control for the suppression. Reviewer 1 wanted the latency discussed. The team needs to ensure the aims talk to each other.",
+    "ideas",
+    "Kofi Mensah suggested a higher resolution scan of the M7 hippocampus. Tomasz Wierzbicki proposed a control for light artifacts by stim with the laser on but the fiber blocked.",
+    "papers",
+    "None"
+   ],
+   "decisions": [
+    {
+     "text": "M7 stays in.",
+     "line": 352
+    },
+    {
+     "text": "Twelve mice and forty seven sessions.",
+     "line": 354
+    },
+    {
+     "text": "The progress report is due December 15th. And the site visit is January 21st.",
+     "line": 365
+    }
+   ],
+   "action_items": [
+    {
+     "owner": "Ruth Okonkwo",
+     "task": "send the program officer an email and put in the calendar invite",
+     "due": "this week",
+     "line": 397
+    },
+    {
+     "owner": "Ruth Okonkwo",
+     "task": "update your section of the progress report in the shared drive by Monday the 7th",
+     "due": "Monday the 7th",
+     "line": 367
+    },
+    {
+     "owner": "Ruth Okonkwo",
+     "task": "edit the progress report",
+     "due": "Friday",
+     "line": 368
+    },
+    {
+     "owner": "Ruth Okonkwo",
+     "task": "send the latency distribution",
+     "due": "Thursday the 10th",
+     "line": 432
+    },
+    {
+     "owner": "Tomasz Wierzbicki",
+     "task": "take over the headstage order",
+     "due": "today",
+     "line": 421
+    },
+    {
+     "owner": "Lena Fischer",
+     "task": "forward the quote and the part number",
+     "due": "today",
+     "line": 422
+    },
+    {
+     "owner": "Jamie Chen",
+     "task": "set up the rig for the closed-loop config",
+     "due": "soon",
+     "line": 438
+    }
+   ],
+   "deadlines": [
+    {
+     "what": "progress report",
+     "when": "December 15th",
+     "line": 365
+    },
+    {
+     "what": "site visit",
+     "when": "January 21st",
+     "line": 365
+    },
+    {
+     "what": "dry run",
+     "when": "Thursday the 10th",
+     "line": 406
+    },
+    {
+     "what": "Kofi's high-resolution scan",
+     "when": "next week",
+     "line": 357
+    },
+    {
+     "what": "Kofi's quote",
+     "when": "tomorrow",
+     "line": 392
+    }
+   ],
+   "open_questions": [
+    {
+     "text": "The exact number of mice in the alternation task.",
+     "line": 420
+    },
+    {
+     "text": "The site visit will be in person or on Zoom.",
+     "line": 395
+    }
+   ],
+   "feedback": [
+    {
+     "text": "Reviewer 2 wanted two things: proper histology for every mouse, and a control for light artifacts.",
+     "line": 430
+    },
+    {
+     "text": "Reviewer 1 wanted the latency discussed, which Tomasz already brought up.",
+     "line": 431
+    },
+    {
+     "text": "The team needs to ensure the aims talk to each other.",
+     "line": 402
+    }
+   ],
+   "ideas": [
+    {
+     "text": "Kofi Mensah suggested a higher resolution scan of the M7 hippocampus.",
+     "line": 357
+    },
+    {
+     "text": "Tomasz Wierzbicki proposed a control for light artifacts by stim with the laser on but the fiber blocked.",
+     "line": 435
+    }
+   ],
+   "papers": [
+    {
+     "text": "None",
+     "line": 437
+    }
+   ]
+  }
+ },
+ {
+  "lines": [
+   441,
+   533
+  ],
+  "seconds": 123,
+  "answer": {
+   "summary": [
+    "The team discussed revisions to the light control figure and latency paragraph, aiming to address reviewer feedback. They decided to include full range data for latency and prioritize the histology data for resubmission. A plan was established for the January cohort, including coordinate correction and a timeline for resubmission by the 18th.",
+    "Key decisions were made regarding the light control figure's placement and the data presentation for latency. The group agreed to resubmit with the additional histology data and to delay the January cohort to allow for coordinate correction. They also decided to make the repository containing the code public.",
+    "The team outlined specific action items, including re-uploading session 31 data, drafting the histology methods paragraph, and coordinating the surgery coordinates. They addressed concerns about the 20 hertz stimulation protocol and the potential need for an animal care office amendment.",
+    "Jamie Chen took on several tasks, including drafting the histology methods paragraph, re-labeling the October tracks, and re-uploading the session 31 data. Tomasz Wierzbicki was assigned the histogram of units and the light-artifact control, while Kofi Mensah would scan M7."
+   ],
+   "decisions": [
+    {
+     "text": "The light control figure should be a main figure, not supplementary.",
+     "line": 443
+    },
+    {
+     "text": "Report the median and the full range for latency, not the mean.",
+     "line": 447
+    },
+    {
+     "text": "Resubmit with the histology and light-artifact control data, without waiting for the January cohort.",
+     "line": 452
+    },
+    {
+     "text": "No reformatting is needed for the journal submission.",
+     "line": 461
+    }
+   ],
+   "action_items": [
+    {
+     "owner": "Jamie Chen",
+     "task": "Rerun stats at 2.5 SD with M7 back in and fixes panel C by Thursday.",
+     "due": "Thursday",
+     "line": 502
+    },
+    {
+     "owner": "Tomasz Wierzbicki",
+     "task": "Re-sort sessions 12 through 18",
+     "due": "Wednesday",
+     "line": 503
+    },
+    {
+     "owner": "Jamie Chen",
+     "task": "Redo the October tracks",
+     "due": "Friday",
+     "line": 504
+    },
+    {
+     "owner": "Jamie Chen",
+     "task": "Draft reply to histology comments from reviewer 2",
+     "due": "Friday",
+     "line": 526
+    },
+    {
+     "owner": "Kofi Mensah",
+     "task": "Send surgery coordinates spreadsheet to Jamie",
+     "due": "Wednesday",
+     "line": 511
+    },
+    {
+     "owner": "Jamie Chen",
+     "task": "Send invite for Brainglue meeting",
+     "due": "Wednesday",
+     "line": 517
+    },
+    {
+     "owner": "Tomasz Wierzbicki",
+     "task": "Clean up the repository and make it public",
+     "due": "Unknown",
+     "line": 467
+    }
+   ],
+   "deadlines": [
+    {
+     "what": "Histology methods paragraph draft",
+     "when": "December 9th",
+     "line": 462
+    },
+    {
+     "what": "Latency point draft",
+     "when": "Unknown",
+     "line": 465
+    },
+    {
+     "what": "Blind labeling draft",
+     "when": "Monday the 18th",
+     "line": 464
+    },
+    {
+     "what": "Resubmission",
+     "when": "18th",
+     "line": 461
+    },
+    {
+     "what": "Surgery coordinates spreadsheet",
+     "when": "Wednesday",
+     "line": 511
+    }
+   ],
+   "open_questions": [
+    {
+     "text": "Whether 20 hertz stim is covered by the animal protocol.",
+     "line": 476
+    },
+    {
+     "text": "How to credit the core on this one.",
+     "line": 456
+    },
+    {
+     "text": "When the new headstages actually arrive.",
+     "line": 516
+    }
+   ],
+   "feedback": [
+    {
+     "text": "Reviewer 2 wants the detection code to be public.",
+     "line": 466
+    },
+    {
+     "text": "The reviewers want it to exist, they don't need a whole figure about it.",
+     "line": 445
+    },
+    {
+     "text": "The distribution is skewed, you said it goes up to 22.",
+     "line": 448
+    }
+   ],
+   "ideas": [
+    {
+     "text": "Report the median and the full range for latency, not the mean.",
+     "line": 447
+    },
+    {
+     "text": "The median is probably more like 12 or 13.",
+     "line": 449
+    }
+   ],
+   "papers": [
+    {
+     "text": "Moreau paper",
+     "line": 472
+    },
+    {
+     "text": "Brandt open ripple dataset paper",
+     "line": 485
+    }
+   ]
+  }
+ },
+ {
+  "lines": [
+   534,
+   553
+  ],
+  "seconds": 58,
+  "answer": {
+   "summary": [
+    "The team discussed comparing threshold changes and M7 differences side-by-side.",
+    " Tomasz volunteered to be the contact for the freezer alarm until the 18th, coordinating with Facilities.",
+    "There was a reminder to book light-sheet slots before the 21st due to external group bookings.",
+    "The group ended with logistical reminders, including voting in a party poll and sharing pictures from Lisbon."
+   ],
+   "decisions": [
+    {
+     "text": "Twice a week watering for the plant.",
+     "line": 542
+    }
+   ],
+   "action_items": [
+    {
+     "owner": "Tomasz Wierzbicki",
+     "task": "Be the contact for the freezer alarm until the 18th",
+     "due": "December 18",
+     "line": 537
+    },
+    {
+     "owner": "Lena Fischer",
+     "task": "Send facilities contact",
+     "due": "",
+     "line": 540
+    },
+    {
+     "owner": "Kofi Mensah",
+     "task": "Book light-sheet slots before the 21st",
+     "due": "December 21",
+     "line": 543
+    },
+    {
+     "owner": "Jamie Chen",
+     "task": "Vote in the party poll",
+     "due": "Friday",
+     "line": 547
+    },
+    {
+     "owner": "Lena Fischer",
+     "task": "Send pictures from Lisbon",
+     "due": "",
+     "line": 553
+    }
+   ],
+   "deadlines": [
+    {
+     "what": "journal club",
+     "when": "December 14",
+     "line": 545
+    },
+    {
+     "what": "poll",
+     "when": "Friday",
+     "line": 548
+    }
+   ],
+   "open_questions": [
+    {
+     "text": "None",
+     "line": -1
+    }
+   ],
+   "feedback": [
+    {
+     "text": "Jamie to try not to put everyone to sleep during journal club.",
+     "line": 546
+    }
+   ],
+   "ideas": [
+    {
+     "text": "None",
+     "line": -1
+    }
+   ],
+   "papers": [
+    {
+     "text": "Brandt paper",
+     "line": 545
+    }
+   ]
+  }
+ }
+]

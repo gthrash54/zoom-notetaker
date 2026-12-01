@@ -338,3 +338,112 @@ def test_a_caption_after_a_password_line_keeps_its_time_and_words() -> None:
     vtt = "WEBVTT\n\n00:00:02.000 --> 00:00:05.000\n<v Pat>The password changed\n\n00:00:06.000 --> 00:00:09.000\n<v Ana>We collected 1200 trials in the CA1 recordings.\n"
     lines = redacted(parse_transcript(redact(vtt), "t.vtt")).lines
     assert any(line.text == "We collected 1200 trials in the CA1 recordings." and line.seconds == 6.0 for line in lines)
+
+
+# ---- a third set: values handed over in the next sentence, labels read as speakers ----------
+# 52 more lines from a reviewer: "The meeting password changed. Please type cedar finch when
+# asked.", a value spelled out in digits, a value from the next speaker, "Join Code: fern wren"
+# (which a parser can take for a speaker and words), very long sentences, PIN followed by a dash.
+
+from email.message import EmailMessage as _EmailMessage  # noqa: E402
+
+THIRD = [('The new passcode is chalk sparrow for the microscopy room.', 'chalk sparrow', 'plain'),
+ ('The dial-in PIN changed. Please type cedar finch when prompted.', 'cedar finch', 'plain'),
+ ('The meeting password changed. Enter four zero two six if asked.', 'four zero two six', 'plain'),
+ ('The new room password follows below.\n\nPlease type blue iris when the browser asks.', 'blue iris', 'plain'),
+ ('Replacement conference code: 8154, good through Friday.', '8154', 'plain'),
+ ('Emergency join code — 6379 for the virtual room.', '6379', 'plain'),
+ ('The pin is <not HTML> fig meadow for this series.', 'fig meadow', 'plain'),
+ ('PIN # 9534 for anyone calling in.', '9534', 'plain'),
+ ("The host code expired. Use 7364 to start today's room.", '7364', 'plain'),
+ ('Dial-in Pin — 5831 for remote attendees.', '5831', 'plain'),
+ ('Participant code: ‘maple sand’ for the evening session.', 'maple sand', 'plain'),
+ ('Use pebble reed as the recording password if you need to download the file.', 'pebble reed', 'plain'),
+ ("The passcode for today's rehearsal is whiteclay and before I forget the first set of slides is already in the shared folder and we will start with the calibration figures because those came in "
+  'yesterday from the core and then we can move to the recording overview and leave a few minutes at the end for anyone who wants to ask about the new schedule for next month while the afternoon '
+  "group gets set up for their turn in the room and the password for the shared recording is silk lantern for this week's session.",
+  'silk lantern',
+  'plain'),
+ ('The access code you need to use once you switch to the browser from the tablet and bring up the calendar and follow the instructions we went through together yesterday with the help desk is 6894.',
+  '6894',
+  'plain'),
+ ('<table><tr><th>Bridge Code</th><td>3759</td></tr></table>', '3759', 'html'),
+ ('<p>Join PIN</p><p>3185</p>', '3185', 'html'),
+ ('<div>Pin – 7549</div>', '7549', 'html'),
+ ('<p>Use <b>yellow wren</b> for the recording password.</p>', 'yellow wren', 'html'),
+ ('<p>Our new password follows.</p><p>Enter dusky teal to download the recording.</p>', 'dusky teal', 'html'),
+ ('<table><tr><td>Conference ID</td><td>836 451 720#</td></tr></table>', '836 451 720', 'html'),
+ ('<p>Access code: fieldcrest (lowercase)</p>', 'fieldcrest', 'html'),
+ ('<div>The participant PIN goes like this:</div><div>six four five nine</div>', 'six four five nine', 'html'),
+ ('<p>Please find the attendee code here: <strong>3954</strong>.</p>', '3954', 'html'),
+ ('<p>The backup join code is now umbersedge.</p>', 'umbersedge', 'html'),
+ ('<p>Here is the new passcode.</p><p>Type nine three seven five when asked.</p>', 'nine three seven five', 'html'),
+ ('<p>Use https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2Freviewfixture74 to join.</p>', 'reviewfixture74', 'html'),
+ ('Join Code: fern wren for the alternate room.', 'fern wren', 'chat'),
+ ('Host Code: pine quill for the call this afternoon.', 'pine quill', 'chat'),
+ ('Meeting Passcode: slate petal for everyone in the waiting room.', 'slate petal', 'chat'),
+ ('Dana: Conference code # 2794 for this session.', '2794', 'chat'),
+ ('Dana: Our passcode changed.\nDana: Type rust cedar when the box appears.', 'rust cedar', 'chat'),
+ ('Dana: The PIN for the bridge follows.\nDana: Please enter six one seven three when asked.', 'six one seven three', 'chat'),
+ ('Dana: Participant Code: 6328.', '6328', 'chat'),
+ ('Dana: The passcode for next time is orchardgate.', 'orchardgate', 'chat'),
+ ('Dana: Type 7368 into the host code field.', '7368', 'chat'),
+ ('Dana: We changed the password to reed lantern for the recording.', 'reed lantern', 'chat'),
+ ("Dana: The passcode just changed.\nLee: It is 8624 for today's call.", '8624', 'chat'),
+ ('Dana: The pin for the next call is 2847.', '2847', 'chat'),
+ ('The meeting password changed.||Please type lilac finch when asked.', 'lilac finch', 'vtt'),
+ ('The access code changed.||Just enter six two eight four when asked.', 'six two eight four', 'vtt'),
+ ("For the dial-in you'll need the conference||code, 6843, before you can speak.", '6843', 'vtt'),
+ ("I've just updated the password||to red aspen for the downloaded recording.", 'red aspen', 'vtt'),
+ ('The backup PIN is 7041 for our call.', '7041', 'vtt'),
+ ('Three seven two nine.||That is the conference PIN for today.', 'Three seven two nine', 'vtt'),
+ ('I put the guest passcode in Zoom.||Please type 4385 if you rejoin.', '4385', 'vtt'),
+ ("Could you tell us the Zoom passcode?||Lee|It's 4673 for today's room.", '4673', 'vtt'),
+ ('Please use amber owl in the password field.', 'amber owl', 'vtt'),
+ ('The dial-in PIN just changed. Use pine finch when you hear the prompt.', 'pine finch', 'vtt'),
+ ('Our participant code for the second session is 7632.', '7632', 'vtt'),
+ ('The PIN is the last four digits of the extension, which are 8642.', '8642', 'vtt'),
+ ('The passcode is riverdrift and before I forget the first set of slides is already in the shared folder and we will start with the calibration figures because those came in yesterday from the core '
+  'and then we can move to the recording overview and leave a few minutes at the end for anyone who wants to ask about the new schedule for next month while the afternoon group gets set up for their '
+  'turn in the room and for the secure recording the password is silver clover if you download it today.',
+  'silver clover',
+  'vtt'),
+ ('Dana|The meeting password changed.||Dana|Use Tawny-Jay when you open the download.', 'Tawny-Jay', 'vtt')]
+
+
+def _as_read_third(body: str, kind: str, tmp_path: _Path) -> str:
+    after = "We retained the preregistered analysis plan."
+    if kind in ("plain", "html"):
+        message = _EmailMessage()
+        message["From"], message["Subject"] = "host@example.edu", "Host recap"
+        message.set_content(body + (f"<p>{after}</p>" if kind == "html" else f"\n{after}"), subtype=kind)
+        mail = tmp_path / "recap.eml"
+        mail.write_bytes(message.as_bytes())
+        return scrub(read_document(mail))
+    if kind == "chat":
+        text, name = body + f"\nDana: {after}\n", "transcript.txt"
+    else:  # "||" separates captions, "Name|words" gives a caption its speaker (Dana when none is given)
+        blocks = []
+        for i, part in enumerate([*body.split("||"), after]):
+            speaker, mark, words = part.partition("|")
+            speaker, words = (speaker, words) if mark else ("Dana", part)
+            blocks.append(f"00:00:{1 + 6 * i:02d}.000 --> 00:00:{5 + 6 * i:02d}.000\n<v {speaker}>{words}")
+        text, name = "WEBVTT\n\n" + "\n\n".join(blocks) + "\n", "transcript.vtt"
+    transcript = redacted(parse_transcript(redact(text), name))
+    return "\n".join(f"{line.speaker}: {line.text}" for line in transcript.lines)
+
+
+@pytest.mark.parametrize("body, secret, kind", THIRD)
+def test_no_secret_survives_in_the_third_set(body: str, secret: str, kind: str, tmp_path: _Path) -> None:
+    assert secret.lower() not in _as_read_third(body, kind, tmp_path).lower()
+
+
+@pytest.mark.parametrize(
+    "title, secret",
+    [("Journal Club (PIN # 4159)", "4159"), ("Journal Club (Pin \u2013 4276)", "4276"), ("Journal Club (Passcode: silver heath, two words)", "heath"), ("Journal Club (Access Code: evening beach)", "beach")],
+)
+def test_calendar_titles_lose_values_after_hashes_dashes_and_in_two_words(title: str, secret: str) -> None:
+    from znote.text import redact_title
+
+    cleaned = redact_title(title)
+    assert secret not in cleaned and cleaned.startswith("Journal Club (") and "[removed]]" not in cleaned

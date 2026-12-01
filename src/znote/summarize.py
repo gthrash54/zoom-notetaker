@@ -227,6 +227,8 @@ def _stem(word: str) -> str:
     for ending in ("ing", "ed", "es", "s"):
         if len(word) > len(ending) + 3 and word.endswith(ending):
             word = word[: -len(ending)]
+            if ending in ("ing", "ed") and len(word) > 3 and word[-1] == word[-2] and word[-1] in "bdgmnpt":
+                word = word[:-1]  # "dropping" and "drop" meet at "drop", "planned" and "plan" at "plan"
             break
     return word[:-1] if len(word) > 4 and word.endswith("e") else word  # "sample" and "samples" meet at "sampl"
 
@@ -578,7 +580,12 @@ _DOUBT = re.compile(
     r"no one knows|nobody knows|tbd|to be decided|open question)\b"
 )
 _MOVES_ON = re.compile(r"(?i)^\W*(?:anyway|moving on|next|let'?s move|on another note|separately|okay,? next|switching gears|unrelated)\b")
-_EVERYONE = re.compile(r"(?i)\b(?:everyone|everybody|each of you|all of you|you all|y'?all|the whole (?:lab|group|team))\b")
+_ALL = r"(?:everyone|everybody|each of you|all of you|you all|y'?all|the whole (?:lab|group|team))"
+_EVERYONE = re.compile(
+    rf"(?i)^\W*(?:(?:so|okay|ok|and|alright|right|now|also)\W+)*{_ALL}\b"  # "So, everyone, please update ..."
+    rf"|\b(?:can|could|would|will|should|must)\s+{_ALL}\b"  # "Can everyone send ..."
+    rf"|\b{_ALL}\s*,?\s+(?:please|should|needs? to|has to|have to|must|will)\b"  # "Everyone should send ..."
+)
 _REQUEST = re.compile(r"(?i)\b(?:can|could|would|will) you\b|\bplease\b|\bI(?:'d| would) like you to\b|\bI need you to\b")
 
 
@@ -747,15 +754,24 @@ def _mark_later(items: list, later_items: list, transcript: Transcript, needs_cu
         for word in key_words(line.text):
             seen[word] = seen.get(word, 0) + 1
     rare = max(3, len(transcript.lines) // 50)
+
+    def about(entry) -> set[str]:  # type: ignore[no-untyped-def]
+        """What an item is about: its own words and those of the line it stands on ("drop M7" for "exclude M7")."""
+        return key_words(text_of(entry)) | key_words(transcript.lines[entry.line].text)
+
     marked = []
     for item in items:
-        words = key_words(text_of(item))
+        words = about(item)
         best, best_score = None, 0.0
         for other in later_items:
             if other.line <= item.line or other is item:
                 continue
-            shared = words & key_words(text_of(other))
-            if len(shared) < 2 or not any(seen.get(word, 0) <= rare for word in shared):
+            shared = words & about(other)
+            rare_shared = sum(1 for word in shared if seen.get(word, 0) <= rare)
+            # A change needs a cue in the later line, so one rare shared word will do. An answer has
+            # no cue to go by, so it needs more: two rare words, or three shared with one rare.
+            enough = rare_shared >= 1 if needs_cue else rare_shared >= 2 or len(shared) >= 3 and rare_shared >= 1
+            if len(shared) < 2 or not enough:
                 continue
             if needs_cue and not _CHANGES.search(transcript.lines[other.line].text):
                 continue
@@ -791,7 +807,7 @@ def merge(parts: list[dict], model: str, transcript: Transcript | None = None) -
         actions = _mark_later(sorted(actions, key=lambda a: a.line), sorted(actions, key=lambda a: a.line), transcript, True, lambda a: a.task)
     actions.sort(key=lambda a: (not a.mine, not a.likely, a.line))
     return Summary(
-        overview=_spread([part["overview"] for part in parts]),
+        overview=_spread([part["overview"] for part in parts], limit=min(12, max(8, len(parts)))),
         actions=tuple(actions),
         unverified=tuple(text for part in parts for text in part["unverified"]),
         dropped=sum(part["dropped"] for part in parts),
@@ -818,10 +834,12 @@ def chunks(transcript: Transcript, limit: int = CHUNK_CHARS) -> list[tuple[int, 
         size += len(lines[index].text) + len(lines[index].speaker) + 20
         if size > limit and index > start:
             cut = index
-            while cut < min(index + 3, len(lines) - 1) and _leaves_open(lines[cut - 1].text):
+            while cut < min(index + 3, len(lines)) and _leaves_open(lines[cut - 1].text):
                 cut += 1
             ranges.append((start, cut - 1))
             start, size, index = cut, 0, cut
+            if start >= len(lines):
+                return ranges  # the answer was the end of the meeting
             continue
         index += 1
     if lines:
@@ -956,4 +974,4 @@ def summarize(transcript: Transcript, me_names: tuple[str, ...], model: LocalMod
             # The prompt numbers lines from 1. Everything else in this file counts from 0.
             raw[key] = [dict(item, line=item["line"] - 1) for item in raw.get(key, []) if isinstance(item, dict) and isinstance(item.get("line"), int)]
         parts.append(verify(raw, transcript, first, last, me_names))
-    return merge(parts, model.name, transcript)
+    return merge(parts, model.name, transcript)  # merge() gives every part a sentence in the overview

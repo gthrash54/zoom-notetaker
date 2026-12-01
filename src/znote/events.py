@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from .config import Config, Series
-from .text import ZOOM_MEETING, redact, unwrap_links
+from .text import ZOOM_MEETING, redact, redact_title, unwrap_links
 
 UTC = timezone.utc
 _CANCELED_PREFIX = re.compile(r"^\s*cancel+ed\s*:\s*", re.I)
@@ -55,7 +55,7 @@ class Event:
 
 def clean_subject(subject: str) -> str:
     """Subject without Outlook's "Canceled:" prefix, extra spaces, or any link or passcode in it."""
-    return redact(re.sub(r"\s+", " ", _CANCELED_PREFIX.sub("", subject or "")).strip())
+    return redact_title(re.sub(r"\s+", " ", _CANCELED_PREFIX.sub("", subject or "")).strip())
 
 
 def _graph_time(value: dict) -> datetime:
