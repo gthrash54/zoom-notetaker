@@ -32,7 +32,7 @@ from .events import Event, parse_event, title_key
 from .kinds import DEFAULT_KIND, KINDS
 from .state import Busy, State
 from .summarize import Ollama
-from .text import printable, redact, shell_word
+from .text import printable, redact, shell_word, strf
 from .whisper import Unavailable
 
 UNIT_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser() / "systemd" / "user"
@@ -178,11 +178,11 @@ def cmd_series(args: argparse.Namespace) -> int:
             if not twins:
                 raise ConfigError(f"No upcoming occurrence of {series.name!r} was found to pin.")
             if len(twins) > 1:  # never guess between two series that share a title
-                choices = [f"  znote series pin {shell_word(series.name)} {e.short}   ({e.start.astimezone(cfg.tz):%a %b %-d %-I:%M %p})" for e in twins.values()]
+                choices = [f"  znote series pin {shell_word(series.name)} {e.short}   ({strf(e.start.astimezone(cfg.tz), '%a %b %-d %-I:%M %p')})" for e in twins.values()]
                 raise ConfigError(f"{series.organizer} has {len(twins)} recurring series titled like {series.name!r}. Pick one by a meeting ID:\n" + "\n".join(choices))
             event = next(iter(twins.values()))
         config_module.set_series_key(cfg.path, series.name, "series_id", event.series_id)
-        print(f"{series.name}: pinned to the Outlook series of the meeting on {event.start.astimezone(cfg.tz):%a %b %-d %-I:%M %p}. A changed title no longer matters.")
+        print(f"{series.name}: pinned to the Outlook series of the meeting on {strf(event.start.astimezone(cfg.tz), '%a %b %-d %-I:%M %p')}. A changed title no longer matters.")
     else:  # add
         event = _find_event(cfg, _now(args, cfg), args.target)
         if not event.series_id:
@@ -275,11 +275,17 @@ def _command(parts: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(parts, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
 
 
-def render_launch_agent(program: str, config_path: Path, log: Path, path_env: str) -> str:
+def znote_command() -> list[str]:
+    """How a scheduler starts znote: the `znote` program, or `python -m znote` when it is not on the PATH."""
+    found = shutil.which("znote")
+    return [os.path.normpath(found)] if found else [sys.executable, "-m", "znote"]
+
+
+def render_launch_agent(program: list[str], config_path: Path, log: Path, path_env: str) -> str:
     """The launchd job (macOS) that runs `znote run` every 5 minutes, at low priority."""
     job = {
         "Label": "org.znote.run",
-        "ProgramArguments": [program, "--config", str(config_path), "run"],
+        "ProgramArguments": [*program, "--config", str(config_path), "run"],
         "StartInterval": 300,
         "RunAtLoad": True,
         "ProcessType": "Background",
@@ -346,7 +352,7 @@ def cmd_auto(args: argparse.Namespace) -> int:
     program = os.path.normpath(shutil.which("znote") or str(Path(sys.argv[0]).resolve()))
     if kind == "launchd":
         LAUNCH_AGENT.parent.mkdir(parents=True, exist_ok=True)
-        LAUNCH_AGENT.write_text(render_launch_agent(program, cfg.path, cfg.state_dir / "auto-run.log", os.environ.get("PATH", "")), encoding="utf-8")
+        LAUNCH_AGENT.write_text(render_launch_agent(znote_command(), cfg.path, cfg.state_dir / "auto-run.log", os.environ.get("PATH", "")), encoding="utf-8")
         _command(["launchctl", "bootout", f"gui/{os.getuid()}", str(LAUNCH_AGENT)])  # an older copy, if one is loaded
         done = _command(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(LAUNCH_AGENT)])
         print(f"Wrote {LAUNCH_AGENT}")

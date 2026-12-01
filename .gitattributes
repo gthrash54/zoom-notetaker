@@ -1,0 +1,4 @@
+# Keep line endings as they are on every system: the test data compares text exactly.
+* text=auto eol=lf
+*.m4a binary
+*.whl binary

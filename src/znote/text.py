@@ -13,6 +13,7 @@ import hashlib
 import html
 import os
 import re
+from datetime import datetime
 import shlex
 import tempfile
 import urllib.parse
@@ -865,6 +866,17 @@ def shell_word(text: str) -> str:
 
     # A name with a line break or another control character, spelled the way bash and zsh read it back.
     return "$'" + "".join(spell(ch) for ch in text) + "'"
+
+
+_NO_PAD = re.compile(r"%-([a-zA-Z])")
+
+
+def strf(moment: datetime, pattern: str) -> str:
+    """moment.strftime(pattern), where "%-d", "%-I" and the like (no leading zero) work on every system.
+
+    Windows' strftime has no "%-" flag, so those parts are filled in here first.
+    """
+    return moment.strftime(_NO_PAD.sub(lambda m: str(int(moment.strftime(f"%{m.group(1)}"))), pattern))
 
 
 def atomic_write(path: Path, text: str, mode: int | None = None) -> None:

@@ -129,7 +129,7 @@ def test_device_code_sign_in_saves_only_a_private_refresh_token(live: Config, mi
     assert microsoft.device_polls == 3  # pending, slow down, then success
     saved = json.loads(graph.token_path(live).read_text())
     assert saved["refresh_token"] == "rt-1" and saved["scope"] == "Calendars.ReadBasic" and "access_token" not in saved
-    assert os.stat(graph.token_path(live)).st_mode & 0o777 == 0o600
+    assert os.name == "nt" or os.stat(graph.token_path(live)).st_mode & 0o777 == 0o600  # Windows has no such modes
     shown = capsys.readouterr().out
     assert "ABCD-1234" in shown and "rt-1" not in shown and "at-device" not in shown
     assert graph.signed_in_scope(live) == "Calendars.ReadBasic"

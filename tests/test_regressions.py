@@ -422,6 +422,7 @@ def test_a_version_that_comes_back_is_not_offered_twice() -> None:
 # ---- the timer unit ----------------------------------------------------------------------------
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a systemd unit, Linux only")
 def test_the_timer_unit_escapes_percent_signs_and_refuses_quotes(tmp_path: Path) -> None:
     text = render_service("/home/u/.local/bin/znote", Path("/home/u/50% done/config.toml"), alert_on_failure=True)
     assert 'ExecStart="/home/u/.local/bin/znote" --config "/home/u/50%% done/config.toml" run' in text
@@ -919,6 +920,7 @@ def test_wrong_kinds_of_values_in_the_config_are_refused(root: Path, cfg: Config
         config_module.load(root / "config.toml")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links need extra rights on Windows")
 def test_config_edits_work_through_a_symlink_and_with_any_characters(root: Path, cfg: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     real = tmp_path / "dotfiles" / "config.toml"
     real.parent.mkdir()

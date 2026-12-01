@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import shlex
 from pathlib import Path
 
@@ -39,6 +41,7 @@ def _assign(cfg: Config, when: str, *words: str) -> int:
 # ---- commands znote prints for you to copy ---------------------------------------------------
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not allow these characters in file names")
 def test_the_assign_command_in_status_cannot_run_anything_from_a_file_name(root: Path, cfg: Config, model: FakeModel) -> None:
     one_meeting = root / "Inbox" / '2026-12-02 $(touch pwned) `id` "; echo x; ".vtt'
     two_meetings = root / "Inbox" / "2026-11-30 it's $HOME.vtt"
@@ -584,6 +587,7 @@ def test_a_link_that_points_nowhere_does_not_block_a_new_note(tmp_path: Path) ->
     assert note.free_path(tmp_path, "2026-12-02 Journal Club", "6c16370f", "1200").name == "2026-12-02 Journal Club (1200).md"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not allow line breaks in file names, and the check runs bash")
 def test_a_file_name_with_a_line_break_gets_a_command_that_names_that_file() -> None:
     import shutil
     import subprocess
@@ -730,6 +734,7 @@ def test_an_edit_that_would_change_something_else_in_the_config_is_refused(root:
     assert (root / "config.toml").read_text(encoding="utf-8") == odd  # nothing was saved
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a read-only folder works differently on Windows")
 def test_a_notes_folder_that_cannot_be_written_alerts_once(root: Path, cfg: Config, model: FakeModel) -> None:
     import os
 

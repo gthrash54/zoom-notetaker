@@ -283,7 +283,7 @@ def test_a_recording_goes_to_the_meetings_inbox_folder_and_becomes_its_note(cfg:
     assert seen.current is None and not recorder.leftovers(cfg)
     saved = list(demo.journal_club_folder(cfg).glob("znote recording *.ogg"))
     assert [p.name for p in saved] == ["znote recording 12.01.00.ogg"]
-    assert stat.S_IMODE(saved[0].stat().st_mode) == 0o600
+    assert os.name == "nt" or stat.S_IMODE(saved[0].stat().st_mode) == 0o600
     _age(saved[0], "2026-12-02 13:03")
     assert _step(cfg, "2026-12-02 13:04", seen, CALL, windows).startswith("not on now")  # the meeting is over: a new call is not recorded under it
 
@@ -391,6 +391,7 @@ def test_record_settings_are_checked(cfg: Config) -> None:
     assert loaded.recorder_late_minutes == 15 and loaded.recorder_microphone is False
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a systemd unit, Linux only")
 def test_the_recorder_service_runs_the_watch_loop() -> None:
     unit = render_service("/usr/bin/znote", Path("/home/u/.config/znote/config.toml"), False, "znote-recorder.service")
     assert 'ExecStart="/usr/bin/znote" --config "/home/u/.config/znote/config.toml" record watch' in unit
@@ -626,7 +627,7 @@ def test_the_recording_cap_survives_a_restart_of_the_watcher(cfg: Config, notice
     _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=lambda *_: long)
     assert _step(cfg, "2026-12-02 13:01", seen, CALL, windows, check=lambda *_: long).startswith("stopped")
     restarted = Watcher(recorded=recorder.load_recorded(cfg, AT("2026-12-02 13:02")))  # the service restarted
-    assert stat.S_IMODE((recorder.staging(cfg) / "recorded.json").stat().st_mode) == 0o600
+    assert os.name == "nt" or stat.S_IMODE((recorder.staging(cfg) / "recorded.json").stat().st_mode) == 0o600
     assert _step(cfg, "2026-12-02 13:02", restarted, CALL, windows, check=lambda *_: long) == "wait"
     assert recorder.load_recorded(cfg, AT("2026-12-05 09:00")) == {}  # forgotten after two days
 

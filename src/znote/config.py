@@ -11,6 +11,7 @@ import difflib
 import json
 import os
 import re
+import shutil
 import tomllib
 import urllib.parse
 from dataclasses import dataclass, field
@@ -219,7 +220,8 @@ def _whisper_command(whisper: dict, base: Path) -> tuple[str, ...]:
         model = str(_get(whisper, "whisper", "model", str, ""))
         if not model:
             raise ConfigError('[whisper] backend = "whisper.cpp" needs model = "the model file", for example "~/whisper-models/ggml-base.en.bin".')
-        return (str(_get(whisper, "whisper", "program", str, "whisper-cli")), "-m", str(_path(model, base)), "-nt", "-np", "-f", "{wav}")
+        found = "whisper-cpp" if not shutil.which("whisper-cli") and shutil.which("whisper-cpp") else "whisper-cli"  # older Homebrew builds name it whisper-cpp
+        return (str(_get(whisper, "whisper", "program", str, found)), "-m", str(_path(model, base)), "-nt", "-np", "-f", "{wav}")
     if backend != "command":
         return VOXTYPE_COMMAND
     if not command or not any("{wav}" in part for part in command):

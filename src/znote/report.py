@@ -16,7 +16,7 @@ from .events import Event, by_title, calendar_status, match_series, shared_title
 from .pipeline import STATUS_TEXT, is_active, skip_reason
 from .state import from_iso
 from .materials import shown
-from .text import printable, shell_word
+from .text import printable, shell_word, strf
 
 
 def _when(cfg: Config, moment: datetime) -> str:
@@ -99,7 +99,7 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
     events = sorted((e for e in every if e.end >= now), key=lambda e: e.start)
     local_now = now.astimezone(cfg.tz)
     out = [
-        f"Upcoming meetings, {local_now:%a %b %-d} to {local_now + timedelta(days=days):%a %b %-d} ({cfg.tz.key})",
+        f"Upcoming meetings, {strf(local_now, '%a %b %-d')} to {strf(local_now + timedelta(days=days), '%a %b %-d')} ({cfg.tz.key})",
         "Dry run. Nothing is joined or recorded, and no note is written.",
         "",
     ]
@@ -127,7 +127,7 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
             what = "accepted" if event.response != "organizer" else "you are the organizer"
             hidden_links += event.zoom is None
         if event.moved and event.original_start:
-            what += f", moved from {event.original_start.astimezone(cfg.tz):%a %b %-d %-I:%M %p}"
+            what += f", moved from {strf(event.original_start.astimezone(cfg.tz), '%a %b %-d %-I:%M %p')}"
         out.append(f"  {event.short}  {_when(cfg, event.start)}  {series.name:<22} {what}")
         out.append(f"{'':>12}{_link_note(event, shared, series.name)}")
     if not followed:
@@ -168,7 +168,7 @@ def _real_path(item: sqlite3.Row) -> str:
 
 
 def _meeting(cfg: Config, row: sqlite3.Row) -> str:
-    return f"{row['series']} on {from_iso(row['start_utc']).astimezone(cfg.tz):%a %b %-d, %-I:%M %p} ({row['short']})"
+    return f"{row['series']} on {strf(from_iso(row['start_utc']).astimezone(cfg.tz), '%a %b %-d, %-I:%M %p')} ({row['short']})"
 
 
 def status(
@@ -178,7 +178,7 @@ def status(
 ) -> str:
     """The status table: every followed occurrence and what it is waiting for."""
     local_now = now.astimezone(cfg.tz)
-    out = [f"znote status, {local_now:%a %b %-d %-I:%M %p %Z}"]
+    out = [f"znote status, {strf(local_now, '%a %b %-d %-I:%M %p %Z')}"]
     if meta.get("calendar_error"):
         out.append(f"Calendar: NOT READ. {meta['calendar_error']}")
     elif meta.get("calendar_synced_utc"):
@@ -208,7 +208,7 @@ def status(
                 days = (now - from_iso(row["end_utc"])).days
                 detail = f"{days} day(s)" if days else "since today"
         if row["moved_from_utc"]:
-            detail = (detail + ". " if detail else "") + f"Moved from {from_iso(row['moved_from_utc']).astimezone(cfg.tz):%a %b %-d %-I:%M %p}"
+            detail = (detail + ". " if detail else "") + f"Moved from {strf(from_iso(row['moved_from_utc']).astimezone(cfg.tz), '%a %b %-d %-I:%M %p')}"
         out.append(f"  {row['short']}  {when}  {row['series'][:22]:<22} {what}{'. ' + detail if detail else ''}")
         note_problem = problems.get("note:" + row["short"])
         if note_problem:

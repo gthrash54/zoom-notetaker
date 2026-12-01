@@ -31,7 +31,7 @@ from .kinds import DEFAULT_KIND, KINDS, Kind
 from .materials import Found, Slot
 from .state import State, from_iso, iso
 from .summarize import LocalModel, Ollama, Summary, summarize
-from .text import atomic_write, printable, redact, safe_filename, scrub
+from .text import atomic_write, printable, redact, safe_filename, scrub, strf
 from .transcript import Line, Transcript, apply_terms, parse_transcript, read_document, redacted
 from .whisper import Unavailable
 
@@ -186,11 +186,11 @@ def _record(cfg: Config, state: State, now: datetime, report: Report, event: Eve
     changes: dict[str, object] = {}
     if row["start_utc"] != iso(event.start) or row["end_utc"] != iso(event.end):
         changes.update(start_utc=iso(event.start), end_utc=iso(event.end), moved_from_utc=row["moved_from_utc"] or row["start_utc"])
-        report.add(f"{series_name}: moved to {_local(cfg, event.start):%a %b %-d, %-I:%M %p}.")
+        report.add(f"{series_name}: moved to {strf(_local(cfg, event.start), '%a %b %-d, %-I:%M %p')}.")
     if row["cal_status"] != status:
         changes["cal_status"] = status
         wording = {"cancelled": "canceled by the organizer", "declined": "you declined", "accepted": "accepted", "not_accepted": "not accepted"}[status]
-        report.add(f"{series_name} on {_local(cfg, event.start):%a %b %-d}: {wording}.")
+        report.add(f"{series_name} on {strf(_local(cfg, event.start), '%a %b %-d')}: {wording}.")
     for column, value in (("subject", event.subject), ("series", series_name), ("link_field", link.found_in if link else None)):
         if row[column] != value:
             changes[column] = value
@@ -206,7 +206,7 @@ def _local(cfg: Config, moment: datetime) -> datetime:
 
 
 def _day(cfg: Config, row: sqlite3.Row) -> str:
-    return f"{_local(cfg, from_iso(row['start_utc'])):%a %b %-d}"
+    return f"{strf(_local(cfg, from_iso(row['start_utc'])), '%a %b %-d')}"
 
 
 CALLS = "Zoom calls"  # the series of calls the recorder caught that are not followed meetings (every_call)
@@ -239,7 +239,7 @@ def add_calls(cfg: Config, state: State, now: datetime, report: Report) -> None:
                 organizer="", organizer_name="", start_utc=start, end_utc=end, moved_from_utc=None,
                 cal_status="accepted", link_field=None, state="scheduled", updated_utc=iso(now),
             )
-            report.add(f"A Zoom call recorded at {_local(cfg, from_iso(start)):%-I:%M %p} was added. Its note follows.")
+            report.add(f"A Zoom call recorded at {strf(_local(cfg, from_iso(start)), '%-I:%M %p')} was added. Its note follows.")
         elif row["end_utc"] != end and row["state"] != "done":
             state.update_occurrence(key, now, end_utc=end)  # the call went on in a second file
 
@@ -898,9 +898,9 @@ def advance(cfg: Config, state: State, now: datetime, report: Report) -> None:
 def note_data(cfg: Config, row: sqlite3.Row) -> note.NoteData:
     """Collect everything the note shows from the state folder."""
     start, end = _local(cfg, from_iso(row["start_utc"])), _local(cfg, from_iso(row["end_utc"]))
-    when = f"{start:%A, %B %-d, %Y}, {start:%-I:%M %p} to {end:%-I:%M %p %Z}"
+    when = f"{strf(start, '%A, %B %-d, %Y')}, {strf(start, '%-I:%M %p')} to {strf(end, '%-I:%M %p %Z')}"
     if row["moved_from_utc"]:
-        when += f" (moved from {_local(cfg, from_iso(row['moved_from_utc'])):%A, %B %-d, %-I:%M %p})"
+        when += f" (moved from {strf(_local(cfg, from_iso(row['moved_from_utc'])), '%A, %B %-d, %-I:%M %p')})"
     series = next((s for s in cfg.series if s.name == row["series"]), None)
     data = note.NoteData(
         title=row["subject"], date=f"{start:%Y-%m-%d}", when=when,

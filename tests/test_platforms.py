@@ -34,15 +34,17 @@ def test_the_lock_keeps_a_second_holder_out(tmp_path: Path) -> None:
 
 
 def test_the_macos_job_runs_znote_every_five_minutes_with_your_path(tmp_path: Path) -> None:
-    job = plistlib.loads(cli.render_launch_agent("/opt/homebrew/bin/znote", Path("/Users/u/.config/znote/config.toml"), tmp_path / "log", "/opt/homebrew/bin:/usr/bin").encode())
-    assert job["ProgramArguments"] == ["/opt/homebrew/bin/znote", "--config", "/Users/u/.config/znote/config.toml", "run"]
+    job = plistlib.loads(cli.render_launch_agent(["/opt/homebrew/bin/znote"], Path("/Users/u/.config/znote/config.toml"), tmp_path / "log", "/opt/homebrew/bin:/usr/bin").encode())
+    assert job["ProgramArguments"] == ["/opt/homebrew/bin/znote", "--config", str(Path("/Users/u/.config/znote/config.toml")), "run"]
+    module = plistlib.loads(cli.render_launch_agent(["/usr/local/bin/python3", "-m", "znote"], Path("/c.toml"), tmp_path / "log", "").encode())
+    assert module["ProgramArguments"][:3] == ["/usr/local/bin/python3", "-m", "znote"]  # installed from a wheel, not on the PATH
     assert job["StartInterval"] == 300 and job["EnvironmentVariables"]["PATH"].startswith("/opt/homebrew/bin")
 
 
 def test_the_windows_task_runs_without_a_window(tmp_path: Path) -> None:
     python = tmp_path / "python.exe"
     python.write_text("")
-    assert cli.task_command(python, Path("C:/Users/u/.config/znote/config.toml")) == f'"{python}" -m znote --config "C:/Users/u/.config/znote/config.toml" run'
+    assert cli.task_command(python, Path("C:/Users/u/.config/znote/config.toml")) == f'"{python}" -m znote --config "{Path("C:/Users/u/.config/znote/config.toml")}" run'
     (tmp_path / "pythonw.exe").write_text("")
     assert cli.task_command(python, Path("C:/c.toml")).startswith(f'"{tmp_path / "pythonw.exe"}" -m znote')
 

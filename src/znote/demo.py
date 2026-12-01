@@ -23,6 +23,7 @@ from .config import Config, ConfigError
 from .events import parse_event
 from .state import State
 from .summarize import LocalModel
+from .text import strf
 
 CHICAGO = ZoneInfo("America/Chicago")
 MARKER = ".znote-demo"
@@ -310,7 +311,7 @@ def story(root: Path, say: Callable[[str], None], *, use_model: bool = True, mod
     """Run the whole demo. Returns the path of the lab meeting note."""
 
     def step(title: str, now: str, **kwargs: object) -> None:
-        say(f"\n=== {title}  (demo clock: {local(now):%a %b %-d, %-I:%M %p} Central) ===")
+        say(f"\n=== {title}  (demo clock: {strf(local(now), '%a %b %-d, %-I:%M %p')} Central) ===")
         result = pipeline.run(cfg, local(now), use_config_model=use_model, model=model, **kwargs)  # type: ignore[arg-type]
         for line in result.lines or ["Nothing new."]:
             say(f"  {line}")
@@ -320,7 +321,7 @@ def story(root: Path, say: Callable[[str], None], *, use_model: bool = True, mod
     say("It is rebuilt on every run. A folder you changed after an earlier run is kept under another name.")
     cfg = build(root, say)
     now = "2026-11-30 08:00"
-    say(f"\n=== 1. Preview: what would be followed  (demo clock: {local(now):%a %b %-d, %-I:%M %p} Central) ===")
+    say(f"\n=== 1. Preview: what would be followed  (demo clock: {strf(local(now), '%a %b %-d, %-I:%M %p')} Central) ===")
     start, end = local(now) - timedelta(days=cfg.lookback_days), local(now) + timedelta(days=cfg.lookahead_days)
     events = [parse_event(raw, "demo") for raw in pipeline.fetch_calendar(cfg, start, end)]
     say(report.upcoming(cfg, events, local(now), cfg.lookahead_days, show_all=True))
