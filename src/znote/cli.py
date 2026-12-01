@@ -27,7 +27,7 @@ from pathlib import Path
 from . import __version__, demo, graph, pipeline, report, whisper
 from . import config as config_module
 from .config import Config, ConfigError, Series
-from .events import Event, match_series, parse_event
+from .events import Event, parse_event, title_key
 from .kinds import DEFAULT_KIND, KINDS
 from .state import Busy, State
 from .summarize import Ollama
@@ -147,12 +147,32 @@ def cmd_series(args: argparse.Namespace) -> int:
         print(f"{name}: {'following again' if args.action == 'enable' else 'paused. Nothing is followed or written for it'}.")
     elif args.action == "pin":
         series = cfg.find_series(args.target)
-        by_subject = Series(name=series.name, organizer=series.organizer, subject=series.subject or series.name)  # ignore the old pin
-        hits = [e for e in _events(cfg, _now(args, cfg), 35) if match_series(e, (by_subject,)) and e.series_id]
-        if not hits:
-            raise ConfigError(f"No upcoming occurrence of {series.name!r} was found to pin.")
-        config_module.set_series_key(cfg.path, series.name, "series_id", hits[0].series_id)
-        print(f"{series.name}: pinned to its Outlook series. A changed subject no longer matters.")
+        events = sorted(_events(cfg, _now(args, cfg), max(cfg.lookahead_days, 35)), key=lambda e: e.start)
+        others = {s.series_id for s in cfg.series if s.series_id and s.name != series.name}
+        if args.meeting:
+            event = next((e for e in events if e.short == args.meeting.strip().lower()), None)
+            if event is None:
+                raise ConfigError(f"No upcoming meeting has the ID {args.meeting!r}. Run `znote upcoming --all` to see the IDs.")
+            if not event.series_id:
+                raise ConfigError("That meeting is a one-off. Only recurring series can be followed.")
+            if event.organizer_email != series.organizer:
+                raise ConfigError(f"That meeting is organized by {event.organizer_email}, but {series.name!r} follows {series.organizer}.")
+            if event.series_id in others:
+                raise ConfigError("That meeting's series is already followed under another name. See `znote series list`.")
+        else:
+            wanted = title_key(series.organizer, series.subject or series.name)
+            twins: dict[str, Event] = {}
+            for e in events:
+                if e.series_id and e.series_id not in others and wanted in (title_key(e.organizer_email, e.raw_subject), title_key(e.organizer_email, e.subject)):
+                    twins.setdefault(e.series_id, e)
+            if not twins:
+                raise ConfigError(f"No upcoming occurrence of {series.name!r} was found to pin.")
+            if len(twins) > 1:  # never guess between two series that share a title
+                choices = [f"  znote series pin {shell_word(series.name)} {e.short}   ({e.start.astimezone(cfg.tz):%a %b %-d %-I:%M %p})" for e in twins.values()]
+                raise ConfigError(f"{series.organizer} has {len(twins)} recurring series titled like {series.name!r}. Pick one by a meeting ID:\n" + "\n".join(choices))
+            event = next(iter(twins.values()))
+        config_module.set_series_key(cfg.path, series.name, "series_id", event.series_id)
+        print(f"{series.name}: pinned to the Outlook series of the meeting on {event.start.astimezone(cfg.tz):%a %b %-d %-I:%M %p}. A changed title no longer matters.")
     else:  # add
         event = _find_event(cfg, _now(args, cfg), args.target)
         if not event.series_id:
@@ -358,6 +378,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("series", help="list, add, enable or pause a followed series")
     p.add_argument("action", choices=["list", "add", "enable", "pause", "pin"], nargs="?", default="list")
     p.add_argument("target", nargs="?", help="series name, or a meeting ID for `add`")
+    p.add_argument("meeting", nargs="?", help="for `pin`: one meeting's ID from `znote upcoming --all`, to pick its series")
     p.add_argument("--name", help="your own label for an added series")
     p.add_argument("--who", help="<who> part of the note file name")
     p.add_argument("--topic", help="<topic> part of the note file name")

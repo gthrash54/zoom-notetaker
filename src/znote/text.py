@@ -42,7 +42,7 @@ _SPOKEN_ZOOM = re.compile(
 )
 OTHER_JOIN = re.compile(
     rf"(?:https?://|(?<![\w@/.]))(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
-    rf"(?:[a-z0-9-]+\.)*webex\.com(?=[/\s\"'<>)\]]|[.,;:!?](?:\s|$)|$))/?{_URL_TAIL}",
+    rf"(?:[a-z0-9-]+\.)*webex\.com(?=[/\s\"'<>)\]?#]|:\d|[.,;:!](?:[\s)\]\"'>]|$)|$))/?{_URL_TAIL}",
     re.I,
 )
 # Zoom's "one tap mobile" dial strings: +13125550100,,91234567890#,,,,*424242#
@@ -326,10 +326,30 @@ _POINTS_BACK = re.compile(r"(?i)^\W*(?:that|this|which|it|those)(?:'s|\u2019s|\s
 _GIVES_VALUE = re.compile(
     r"(?i)\b(?:enter|use|type|try|input|put in|dial|it'?s|it\u2019s|it is|is|should be|(?:get|log|sign)\s+in\s+with|join\s+with|access\s+(?:it\s+)?with)\b"
 )
-# 5. "enter 581093 when Zoom asks", "Zoom asked me to enter something to join": a login sentence without a login word
+# "enter 581093 when Zoom asks", "When Zoom asks, type 859276", "Zoom asked me to enter something to join":
+# a login sentence without a login word. "Enter the study ID when prompted" is not one (see _enters_a_value).
+_ENTRY_VERB = r"(?:enter|type|key in|input|paste|put in)"
+_ZOOM_ASKS = (
+    r"(?:when\s+(?:zoom|it|the\s+\w+|they|you(?:'re| are)?)\s+(?:asks?|prompts?|requests?|asked)(?:\s+(?:you|for\s+(?:it|one|that)))?"
+    r"|when\s+(?:prompted|asked)|at the prompt|to\s+(?:join|get\s+in|log\s?in|sign\s+in))"
+)
 _ENTERED_VALUE = re.compile(
-    r"(?i)\b(?:enter|type|key in|input|paste|put in)\b[^.!?\n]{0,60}\b(?:when\s+(?:zoom|it|the\s+\w+|they|you(?:'re| are)?)\s+(?:asks?|prompts?|requests?|asked)|"
-    r"when\s+(?:prompted|asked)|at the prompt|to\s+(?:join|get\s+in|log\s?in|sign\s+in))\b"
+    rf"(?i)\b{_ENTRY_VERB}\b(?P<what>[^.!?\n]{{0,60}}?)\b{_ZOOM_ASKS}\b"
+    rf"|\b{_ZOOM_ASKS}\W+(?:just\s+|please\s+|simply\s+)?(?:{_ENTRY_VERB}|use)\b(?P<after>[^.!?\n]{{0,60}})"
+)
+_VAGUE = re.compile(
+    r"(?i)^\W*(?:something|it|this|that|these|those|one|the following|the (?:code|number|digits|word|one|value)"
+    r"(?:\s+(?:below|above|(?:i|we)\s+sent|from\s+the\s+(?:email|invite|chat)))?|what\s+(?:i|we)\s+(?:sent|posted|wrote|said))\W*$"
+)
+_DETERMINER = re.compile(r"(?i)^\W*(?:the|your|a|an|my|our|their|his|her|its|this|that|each|every|any)\b")
+_HEDGED_VALUE = re.compile(r"(?i)\b(?:it'?s|it\u2019s|it is|should be|i think it'?s|try|use)\s+[\"\u201c'\u2018]?[A-Za-z0-9]")
+_GIVE_AT = re.compile(r"(?i)\b(?:enter|use|type|try|input|put in|dial|paste|key in|it'?s|it\u2019s|it is|is|should be|with)\s+")
+# A count, not a value: "1200 new students", "4096 samples".
+_COUNT = re.compile(
+    r"\b\d[\d,]*\s+(?:[a-z]+\s+)?(?:students|attendees|participants|people|subjects|patients|trials|samples|cells|neurons|images|files|"
+    r"rows|users|members|staff|employees|records|recordings|sessions|hours|minutes|seconds|days|weeks|months|years|dollars|bytes|"
+    r"observations|channels|electrodes|contacts|epochs|words|pages)\b",
+    re.I,
 )
 # "Do you have the passcode?" / "It's winter fern.": a question that asks for it, answered next.
 _ASKS_FOR_IT = re.compile(r"\?\W*$")
@@ -361,6 +381,35 @@ def _has_value(sentence: str) -> bool:
     return any(_looks_like_a_secret(t.group(0)) for t in _TOKEN.finditer(sentence))
 
 
+def _enters_a_value(sentence: str) -> bool:
+    """True for an instruction to enter a value or "something" when Zoom asks. Not "Enter the study ID when prompted"."""
+    for found in _ENTERED_VALUE.finditer(sentence):
+        what = found.group("what") if found.group("what") is not None else found.group("after")
+        words = what.split()
+        if _has_value(what) or _VAGUE.match(what) or (words and len(words) <= 2 and not _DETERMINER.match(what) and _could_hold_value(what)):
+            return True  # a value, "something", or a bare uncommon word or two ("enter tidepool when prompted")
+    return False
+
+
+def _offers_value(sentence: str) -> bool:
+    """True when a value follows a giving word closely: "Try four nine six one", "get in with 9816". Not "use the deck for all 1200"."""
+    for found in _GIVE_AT.finditer(sentence):
+        if _has_value(" ".join(sentence[found.end() :].split()[:4]).split(" for ")[0]):
+            return True
+    return False
+
+
+def _answers(reply: str) -> bool:
+    """True for the reply to a question that asks for a login: short, or up to 25 words with a value or "it's ..." in it."""
+    words = len(reply.split())
+    if _short_reply(reply):
+        return True
+    if not 0 < words <= _ANSWER_REACH:
+        return False
+    named = (m.group(1).lower() for m in re.finditer(r"(?i)\b(?:is|was|are|were)\s+[\"'\u201c\u2018]?([A-Za-z][\w'-]*)", reply))
+    return _has_value(reply) or bool(_HEDGED_VALUE.search(reply)) or any(w not in _COMMON and w not in _NOT_A_VALUE for w in named)  # "... was kestrelcairn"
+
+
 def _hands_over(sentence: str) -> bool:
     """True for the sentence that usually carries the value after a login sentence."""
     if _ENTERS.search(sentence) or _has_value(sentence) and _GIVES_VALUE.search(sentence):
@@ -377,10 +426,11 @@ def _continues(line: str) -> bool:
 
 def _drop_login_sentence(sentence: str) -> str:
     words = list(re.finditer(r"\S+", sentence))
-    if len(words) <= _LONG:
+    anchors = [*_LOGIN_WORD.finditer(sentence), *_ENTERED_VALUE.finditer(sentence), *_BARE_PIN.finditer(sentence)]
+    if len(words) <= _LONG or not anchors:
         return REMOVED_SENTENCE
     keep = [True] * len(words)
-    for found in _LOGIN_WORD.finditer(sentence):  # a window around every one of them
+    for found in anchors:  # a window around every one of them
         key = sum(1 for w in words if w.start() < found.start())
         for position in range(max(0, key - 20), min(len(words), key + 41)):
             keep[position] = False
@@ -395,12 +445,14 @@ def _drop_login_sentence(sentence: str) -> str:
     return " ".join(parts)
 
 
-def _replace(text: str, spans: list[tuple[int, int]], drop: set[int], marker: str = "[removed]") -> str:
+def _replace(text: str, spans: list[tuple[int, int]], drop: set[int], logins: frozenset[int] = frozenset(), marker: str = "[removed]") -> str:
+    """Drop the sentences at `drop`. A login sentence gets REMOVED_SENTENCE, a neighbour that may carry its value `marker`."""
     parts, done = [], 0
     for i, (start, end) in enumerate(spans):
         if i in drop:
             sentence = text[start:end]
-            parts += [text[done:start], _drop_login_sentence(sentence) if _LOGIN_WORD.search(sentence) else marker]
+            login = i in logins or _LOGIN_WORD.search(sentence)
+            parts += [text[done:start], _drop_login_sentence(sentence) if login else marker]
             done = end
     parts.append(text[done:])
     return "".join(parts)
@@ -438,13 +490,13 @@ def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
                 drop.add(k - 1)  # "It's 8054. That's the passcode."
             nearby = text[spans[k + 1][0] : spans[k + 1][1]] if k + 1 < len(spans) else ""
             more = bool(_ADDS_ANOTHER.match(nearby))  # "Passcode: x. And y for panelists."
-            long_hand = bool(nearby) and len(nearby.split()) <= 40 and _has_value(nearby) and _hands_over(nearby)  # "... please enter 6248."
-            asked = _ASKS_FOR_IT.search(sentence) and 0 < len(nearby.split()) <= _ANSWER_REACH
+            long_hand = bool(nearby) and len(nearby.split()) <= 40 and _offers_value(nearby)  # "... please enter 6248."
+            asked = _ASKS_FOR_IT.search(sentence) and _answers(nearby)
             if long_hand or asked or nearby and _short_reply(nearby) and (not _has_own_value(sentence) or _hands_over(nearby) or more):
                 drop.add(k + 1)  # "The password changed. The new one is ochre basin."
                 if k + 2 < len(spans) and _second_reply(text[spans[k + 2][0] : spans[k + 2][1]]):
                     drop.add(k + 2)
-        out[i] = _replace(text, spans, drop)
+        out[i] = _replace(text, spans, drop, frozenset(hits))
         first, last = text[spans[min(hits)][0] : spans[min(hits)][1]], text[spans[max(hits)][0] : spans[max(hits)][1]]
         if min(hits) == 0 and together(i, i - 1):  # the line before, from the same speaker
             before = out[i - 1]
@@ -462,8 +514,8 @@ def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
         same = rows[nxt][0] == rows[i][0] or not rows[nxt][0] or not rows[i][0]  # no speaker names: assume the same person
         wrapped = same and not _FINISHED.search(text) and _continues(next_line)  # "the passcode for tomorrow" / "is bluebird."
         asked = bool(_ASKS_FOR_IT.search(last))  # "Do you have the passcode?" / "It's winter fern."
-        offered = _has_value(reply) and _hands_over(reply) and len(reply.split()) <= 40  # "Noor: Try four nine six one when Zoom asks."
-        answer = (asked and 0 < len(reply.split()) <= _ANSWER_REACH) or offered or _short_reply(reply) and (_starts_with_a_value(reply) or bool(_ADDS_ANOTHER.match(reply)))
+        offered = _offers_value(reply) and len(reply.split()) <= 40  # "Noor: Try four nine six one when Zoom asks."
+        answer = (asked and _answers(reply)) or offered or _short_reply(reply) and (_starts_with_a_value(reply) or bool(_ADDS_ANOTHER.match(reply)))
         missing = not _has_own_value(last)  # the login sentence did not say the value itself, so it comes next
         if (same and missing and _short_reply(reply)) or answer or wrapped or same and (_hands_over(reply) or _LABEL_AT_END.search(last)):
             drop_next = {0}
@@ -539,8 +591,11 @@ _COMMON = frozenset(
 # What a connector pin can be: "the ground pin is bent". Not a passcode.
 _CONDITION = frozenset(
     "bent broken loose missing shorted damaged corroded floating grounded connected disconnected high low open closed stuck cracked "
-    "dirty clean worn snapped straight tight seated unseated live dead hot cold soldered unsoldered oxidized flaky intermittent".split()
+    "dirty clean worn snapped straight tight seated unseated live dead hot cold soldered unsoldered oxidized flaky intermittent "
+    "gold plated copper brass steel nickel tin platinum iridium tungsten short long longer shorter thin thick bad fine misaligned "
+    "aligned recessed flush exposed insulated bare positive negative reversed swapped".split()
 )
+_FILLER = frozenset("still now just actually probably really the a an again currently also usually".split())
 
 
 def _could_hold_value(sentence: str) -> bool:
@@ -555,7 +610,7 @@ def _starts_with_a_value(sentence: str) -> bool:
     head = sentence.strip()
     if _IT_IS.match(head) or re.match(r"(?i)^\W*(?:just\s+|please\s+)?(?:type|enter|input|paste|key in|dial)\b", head):
         return True
-    if re.match(r"(?i)^\W*(?:just\s+|please\s+)?(?:use|try)\b", head) and _has_value(head):
+    if re.match(r"(?i)^\W*(?:just\s+|please\s+)?(?:use|try)\b", head) and _offers_value(head):
         return True  # "Try four nine six one", but not "Try the revised alignment script"
     first = re.match(r"\W*(\S+(?:\s+\S+)?)", head)  # the first two words: "8624.", "BlueFox42 for guests", not "We collected 1200"
     return bool(first) and (_has_value(first.group(1)) or bool(_SPELLED_DIGITS.match(head)))
@@ -572,14 +627,18 @@ def _names_a_login(sentence: str, following: str = "") -> bool:
     """
     for found in _LOGIN_WORD.finditer(sentence):
         handed = _has_value(following) and _hands_over(following)  # "The host code expired. Use 7364 to start."
-        valued = _has_value(re.sub(r"\b(?:19|20)\d{2}\b", "", sentence))  # "the migration is scheduled for 2027" holds no value
-        if not _ABOUT_A_TOPIC.match(sentence, found.end()) or valued or _ENTERS.search(sentence) or handed:
+        plain = _COUNT.sub("", re.sub(r"\b(?:19|20)\d{2}\b", "", sentence))  # "scheduled for 2027", "with the 1200 new students"
+        entered = _enters_a_value(sentence) or re.search(r"(?i)\b(?:type|enter|input|put in|key in|dial|paste)\s+(?:it|this|that|one|the\s+(?:code|number|one))\b", sentence)
+        if not _ABOUT_A_TOPIC.match(sentence, found.end()) or _has_value(plain) or entered or handed:
             return True
-    if _ENTERED_VALUE.search(sentence):
+    if _enters_a_value(sentence):
         return True  # "enter 581093 when Zoom asks": no login word, the instruction says it
     stated = re.search(r"(?i)\bpin\s+(?:is|was|will\s+be)\b((?:\W+[\w'-]+){1,4})", sentence)
-    if stated and any(word.lower() not in _COMMON | _NOT_A_VALUE | _CONDITION for word in re.findall(r"[A-Za-z][\w'-]*", stated.group(1))):
-        return True  # "the pin is fig meadow", not "the pin is bent" or "the pin is loose again"
+    if stated:
+        said = re.sub(r"<[^<>]{0,40}>", " ", stated.group(1))  # "The pin is <not HTML> fig meadow"
+        words = [w for w in re.findall(r"[A-Za-z0-9][\w'-]*", said) if w.lower() not in _FILLER]
+        if words and words[0].lower() not in _COMMON | _NOT_A_VALUE | _CONDITION:
+            return True  # "the pin is fig meadow", not "the pin is bent toward the shield" or "the pin is loose again"
     return bool(_BARE_PIN.search(sentence)) and _starts_with_a_value(following) and _has_value(following) and _short_reply(following)
 
 
@@ -610,6 +669,22 @@ def scrub(text: str) -> str:
 _TITLE_VALUE = re.compile(r"([:=#|\u2013\u2014]|\s-\s)\s*[^)\]|]+")
 
 
+_TITLE_BACKUP = re.compile(r"\s*\|\s*(?:backup|alternate|alternative|alt\.?|fallback|second(?:ary)?|or)\b", re.I)
+
+
+def _title_value_end(title: str, start: int) -> int:
+    """Where a value in a title ends: at the next closing bracket or bar. The "]" of a "[removed]" mark does not count."""
+    depth = 0
+    for at in range(start, len(title)):
+        if title[at] == "[":
+            depth += 1
+        elif title[at] == "]" and depth:
+            depth -= 1
+        elif title[at] in ")]|":
+            return at
+    return len(title)
+
+
 def redact_title(title: str) -> str:
     """redact() for a calendar title: after a login word and its label mark, everything up to the next bracket goes.
 
@@ -624,8 +699,9 @@ def redact_title(title: str) -> str:
         if not value or value.start() - found.end() > 30:
             continue
         start = value.start() + len(value.group(1))
-        ends = [title.find(stop, start) for stop in (")", "|")]
-        end = min([e for e in ends if e >= 0], default=len(title))  # to the closing bracket or bar. "]" of a [removed] mark does not count
+        end = _title_value_end(title, start)
+        while backup := _TITLE_BACKUP.match(title, end):  # "Passcode: 2671 | backup: 5329"
+            end = _title_value_end(title, backup.end())
         if title[start:end].strip() != "[removed]":
             title = title[:start] + " [removed]" + title[end:]  # "2671; backup: 5329" all goes
     return title

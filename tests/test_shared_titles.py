@@ -1,0 +1,136 @@
+"""Two recurring series from one organizer with the same title (Codex round 19).
+
+A morning and a noon cohort can both be called "Rivera Lab Meeting". A series followed by its
+title alone cannot tell them apart, so znote follows neither until one is pinned, says so once,
+and `series pin` asks for a meeting ID instead of guessing.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from znote import config as config_module
+from znote import demo, pipeline, report
+from znote.cli import main
+from znote.config import Config
+from znote.events import match_series, parse_event, shared_titles
+from znote.state import State
+
+NOW = "2026-11-30T08:00"
+LAB = "AAMkDEMO-series-rivera-lab-meeting"
+NOON = "AAMkDEMO-series-rivera-noon"
+
+
+def _later(stamp: str, hours: int) -> str:
+    """A Graph time string moved by some hours, in the same format."""
+    moved = datetime.fromisoformat(stamp[:19]) + timedelta(hours=hours)
+    return moved.strftime("%Y-%m-%dT%H:%M:%S") + stamp[19:]
+
+
+def _with_noon_twin(subject: str | None = None, series_id: str = NOON) -> tuple[list[dict], list[dict]]:
+    """The demo calendar, and the same calendar with a second lab meeting series three hours later."""
+    raw = demo.calendar(1)["value"]
+    if subject:
+        raw = [dict(e, subject=subject) if e.get("seriesMasterId") == LAB else e for e in raw]
+    twins = []
+    for event in (e for e in raw if e.get("seriesMasterId") == LAB):
+        twin = json.loads(json.dumps(event))
+        twin["id"], twin["seriesMasterId"] = event["id"] + "-noon", series_id
+        for key in ("start", "end"):
+            twin[key] = dict(event[key], dateTime=_later(event[key]["dateTime"], 3))
+        if event.get("originalStart"):
+            twin["originalStart"] = _later(event["originalStart"], 3)
+        twins.append(twin)
+    return raw, raw + twins
+
+
+def _follow_by_title(cfg: Config, subject: str = "Rivera Lab Meeting") -> Config:
+    """The lab meeting entry written by hand: matched by its title, no pinned series ID."""
+    text = cfg.path.read_text().replace(f'series_id = "{LAB}"', f'subject = "{subject}"')
+    cfg.path.write_text(text)
+    return config_module.load(cfg.path)
+
+
+def _sync(cfg: Config, raw: list[dict]) -> pipeline.Report:
+    out = pipeline.Report()
+    with State(cfg.state_dir) as state:
+        pipeline.sync_calendar(cfg, state, demo.local("2026-11-30 08:00"), out, lambda *_: raw, force=True)
+    return out
+
+
+def _keys(cfg: Config) -> dict[str, str]:
+    with State(cfg.state_dir) as state:
+        return {row["key"]: row["cal_status"] for row in state.occurrences("series = ?", ("Rivera Lab Meeting",))}
+
+
+def test_two_series_with_one_title_are_both_held_back(cfg: Config) -> None:
+    cfg = _follow_by_title(cfg)
+    _, both = _with_noon_twin()
+    events = [parse_event(e, "s") for e in both]
+    assert shared_titles(events, cfg.series)
+    assert all(match_series(e, cfg.series, shared_titles(events, cfg.series)) is None for e in events if e.series_id in (LAB, NOON))
+
+    shown = report.upcoming(cfg, events, demo.local("2026-11-30 08:00"), 15, True)
+    followed = shown[: shown.index("NOT FOLLOWED")]
+    assert "Rivera Lab Meeting     accepted" not in followed  # neither is followed
+    assert "has 2 recurring series with this title. Neither is followed until you pick one" in followed
+    assert followed.count("znote series pin 'Rivera Lab Meeting' ") == 2  # one command per series, with a meeting ID
+    assert shown[shown.index("NOT FOLLOWED") :].count("Rivera Lab Meeting") == 2  # both listed once, with their IDs
+
+    told = _sync(cfg, both)
+    assert _keys(cfg) == {}
+    assert any("follows a series by its title" in line for line in told.lines) and told.failures == 1
+    again = _sync(cfg, both)
+    assert not again.lines and again.failures == 0  # said once
+
+
+def test_meetings_followed_before_the_twin_appeared_stay_and_none_are_added(cfg: Config) -> None:
+    cfg = _follow_by_title(cfg)
+    one, both = _with_noon_twin()
+    _sync(cfg, one)
+    before = _keys(cfg)
+    assert before and all(LAB in key for key in before)
+    _sync(cfg, both)
+    after = _keys(cfg)
+    assert after.keys() == before.keys()  # the noon series added nothing
+    assert "removed" not in after.values()  # and the morning meetings were not called deleted
+
+
+def test_series_pin_asks_which_one_and_pins_the_meeting_you_name(cfg: Config, capsys: pytest.CaptureFixture) -> None:
+    cfg = _follow_by_title(cfg)
+    _, both = _with_noon_twin()
+    (Path(cfg.path).parent / "calendar.json").write_text(json.dumps({"value": both}))
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 2
+    said = capsys.readouterr().err
+    assert "has 2 recurring series titled like 'Rivera Lab Meeting'. Pick one by a meeting ID" in said
+    assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == ""  # nothing guessed
+
+    noon = next(parse_event(e, "preview") for e in both if e.get("seriesMasterId") == NOON and e["start"]["dateTime"] >= "2026-11-30T19")
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting", noon.short]) == 0
+    pinned = config_module.load(cfg.path)
+    assert pinned.find_series("Rivera Lab Meeting").series_id == NOON
+    events = [parse_event(e, "s") for e in both]
+    shared = shared_titles(events, pinned.series)
+    assert {e.series_id for e in events if match_series(e, pinned.series, shared)} >= {NOON}
+    assert not any(match_series(e, pinned.series, shared) for e in events if e.series_id == LAB)  # the morning series stays unfollowed
+
+    other = next(parse_event(e, "preview") for e in both if e.get("organizer", {}).get("emailAddress", {}).get("address") != "dana.rivera@example.edu" and e.get("seriesMasterId"))
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting", other.short]) == 2  # another organizer's meeting
+
+
+def test_a_recreated_series_whose_title_held_a_pin_can_be_pinned_again(cfg: Config, capsys: pytest.CaptureFixture) -> None:
+    """`series add` saves the cleaned title. `series pin` must still find the new series by it."""
+    raw, _ = _with_noon_twin(subject="Rivera Lab Meeting (PIN # 4821)")
+    moved = [dict(e, seriesMasterId="AAMkDEMO-series-rivera-v2") if e.get("seriesMasterId") == LAB else e for e in raw]
+    text = cfg.path.read_text().replace(f'series_id = "{LAB}"', f'series_id = "{LAB}"\nsubject = "Rivera Lab Meeting (PIN # [removed])"')
+    cfg.path.write_text(text)
+    cfg = config_module.load(cfg.path)
+    shown = report.upcoming(cfg, [parse_event(e, "s") for e in moved], demo.local("2026-11-30 08:00"), 15, False)
+    assert "If it replaced the old one: znote series pin 'Rivera Lab Meeting' " in shown
+    (Path(cfg.path).parent / "calendar.json").write_text(json.dumps({"value": moved}))
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 0
+    assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == "AAMkDEMO-series-rivera-v2"

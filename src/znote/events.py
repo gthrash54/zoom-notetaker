@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import html
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -136,26 +137,52 @@ def parse_event(raw: dict, salt: str) -> Event:
     )
 
 
-def match_series(event: Event, series: tuple[Series, ...]) -> Series | None:
+def title_key(organizer: str, subject: str) -> tuple[str, str]:
+    """How titles are compared: the same organizer and the same words, case and spacing aside."""
+    return organizer.strip().lower(), re.sub(r"\s+", " ", subject).strip().casefold()
+
+
+def shared_titles(events: Iterable[Event], series: tuple[Series, ...]) -> frozenset[tuple[str, str]]:
+    """(organizer, title) pairs that two or more recurring series use. Series pinned by an entry do not count.
+
+    A morning and a noon cohort can both be called "Weekly Lab Sync". An entry that follows a
+    series by its title alone cannot tell them apart, so znote follows neither until one is pinned.
+    """
+    pinned = {entry.series_id for entry in series if entry.series_id}
+    ids: dict[tuple[str, str], set[str]] = {}
+    for event in events:
+        if event.series_id and event.series_id not in pinned:
+            ids.setdefault(title_key(event.organizer_email, event.raw_subject), set()).add(event.series_id)
+    return frozenset(key for key, found in ids.items() if len(found) > 1)
+
+
+def by_title(event: Event, series: tuple[Series, ...]) -> Series | None:
+    """The entry without a pinned ID whose title is this event's title as Outlook has it.
+
+    Never the cleaned title: "Orientation (PIN # 4821, new students)" and "Orientation (PIN #
+    7614, returning students)" clean to the same text.
+    """
+    if not event.series_id:
+        return None
+    key = title_key(event.organizer_email, event.raw_subject)
+    return next((entry for entry in series if not entry.series_id and title_key(entry.organizer, entry.subject) == key), None)
+
+
+def match_series(event: Event, series: tuple[Series, ...], shared: frozenset[tuple[str, str]] = frozenset()) -> Series | None:
     """The allowlist entry this event belongs to, if any.
 
     The organizer must match. Then the pinned series ID decides (`znote series add` always pins
-    one). Without a pinned ID, the subject must match the title exactly as Outlook has it, and
-    the event must be part of a recurring series.
+    one). Without a pinned ID, the title must match as Outlook has it, the event must be part of
+    a recurring series, and no other series of that organizer may use the same title (`shared`,
+    from shared_titles over the same calendar window).
     """
-    mine = [entry for entry in series if entry.organizer == event.organizer_email]
-    for entry in mine:  # a pinned series ID decides first
-        if entry.series_id and entry.series_id == event.series_id:
+    for entry in series:  # a pinned series ID decides first
+        if entry.series_id and entry.series_id == event.series_id and entry.organizer == event.organizer_email:
             return entry
-    if not event.series_id:
-        return None
-    # Then the title exactly as Outlook has it, never the cleaned one: "Orientation (PIN # 4821, new
-    # students)" and "Orientation (PIN # 7614, returning students)" clean to the same text.
-    title = event.raw_subject.casefold()
-    for entry in mine:
-        if not entry.series_id and re.sub(r"\s+", " ", entry.subject).strip().casefold() == title:
-            return entry
-    return None
+    entry = by_title(event, series)
+    if entry is not None and title_key(event.organizer_email, event.raw_subject) in shared:
+        return None  # two series share this title: neither is followed until one is pinned
+    return entry
 
 
 def calendar_status(event: Event, cfg: Config) -> str:

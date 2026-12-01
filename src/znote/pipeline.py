@@ -25,7 +25,7 @@ from typing import Callable
 
 from . import graph, materials, note, whisper
 from .config import Config, ConfigError
-from .events import Event, calendar_status, match_series, parse_event
+from .events import Event, by_title, calendar_status, match_series, parse_event, shared_titles
 from .kinds import DEFAULT_KIND, KINDS, Kind
 from .materials import Found, Slot
 from .state import State, from_iso, iso
@@ -107,14 +107,31 @@ def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetc
         return _calendar_failed(state, report, str(err))
     except (KeyError, TypeError, ValueError, AttributeError) as err:
         return _calendar_failed(state, report, f"The calendar sent an event znote could not read ({type(err).__name__}: {err}). Nothing was changed.")
+    shared = shared_titles(events, cfg.series)
     seen: set[str] = set()
+    held: set[str] = set()
     for event in events:
-        series = match_series(event, cfg.series)
+        series = match_series(event, cfg.series, shared)
         if series is None:
+            waiting = by_title(event, cfg.series)  # its title is one that two series share
+            if waiting is None:
+                continue
+            seen.add(event.key)  # still on the calendar, so not "removed"
+            held.add(waiting.name)
+            if waiting.enabled and state.occurrence(event.key) is not None:
+                _record(cfg, state, now, report, event, waiting.name)  # followed before the second series appeared: kept current
             continue
         seen.add(event.key)
         if series.enabled:
             _record(cfg, state, now, report, event, series.name)
+    for entry in cfg.series:
+        if entry.name in held and entry.enabled:
+            problem(state, report, f"shared-title:{entry.name}", (
+                f'"{entry.name}" follows a series by its title, and {entry.organizer} has more than one recurring series with that title. '
+                f"No new meeting of either is followed until you pick one. `znote upcoming` lists them with the command for each."
+            ))
+        else:
+            resolved(state, f"shared-title:{entry.name}")
     # A followed occurrence inside the window that the calendar no longer returns was deleted
     # by the organizer or removed from your calendar. `fetch` returns the whole window or raises,
     # so a meeting cannot look deleted because of a half-read calendar.

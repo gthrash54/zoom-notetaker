@@ -12,7 +12,7 @@ from pathlib import Path
 from datetime import datetime, timedelta
 
 from .config import Config
-from .events import Event, calendar_status, match_series
+from .events import Event, by_title, calendar_status, match_series, shared_titles, title_key
 from .pipeline import STATUS_TEXT, is_active, skip_reason
 from .state import from_iso
 from .materials import shown
@@ -46,18 +46,42 @@ def fields_seen(raw_events: list[dict]) -> str:
 
 
 def repin_hints(cfg: Config, events: list[Event]) -> list[str]:
-    """A pinned series with no meetings, while the same organizer has a series with the same subject.
+    """A pinned series with no meetings, while the same organizer has a series with the same title.
 
     That happens when the organizer recreates or edits the whole series. znote does not follow
-    the new one by itself. It tells you how to.
+    the new one by itself. It tells you how to, with the meeting ID, so that `series pin` cannot
+    pick the wrong one of two series that share a title.
     """
     hints = []
+    pinned = {s.series_id for s in cfg.series if s.series_id}
     for series in cfg.series:
-        if not series.series_id or not series.enabled or any(e.series_id == series.series_id for e in events):
+        if not series.series_id or not series.enabled or not series.subject or any(e.series_id == series.series_id for e in events):
             continue
-        twin = next((e for e in events if e.series_id and e.organizer_email == series.organizer and series.subject and e.subject.casefold() == series.subject.casefold()), None)
-        if twin:
-            hints.append(f'  "{series.name}" has no meetings in this window, but {series.organizer} has a series with the same subject. If it replaced the old one: znote series pin {shell_word(series.name)}')
+        wanted = title_key(series.organizer, series.subject)
+        twins: dict[str, Event] = {}
+        for event in sorted(events, key=lambda e: e.start):
+            if event.series_id and event.series_id not in pinned and wanted in (title_key(event.organizer_email, event.subject), title_key(event.organizer_email, event.raw_subject)):
+                twins.setdefault(event.series_id, event)
+        if len(twins) == 1:
+            event = next(iter(twins.values()))
+            hints.append(f'  "{series.name}" has no meetings in this window, but {series.organizer} has a series with the same title. If it replaced the old one: znote series pin {shell_word(series.name)} {event.short}')
+        elif twins:
+            hints.append(f'  "{series.name}" has no meetings in this window, but {series.organizer} has {len(twins)} series with the same title. If one replaced the old one, pin that one:')
+            hints += [f"    znote series pin {shell_word(series.name)} {e.short}   ({_when(cfg, e.start)})" for e in twins.values()]
+    return hints
+
+
+def shared_title_hints(cfg: Config, events: list[Event], shared: frozenset[tuple[str, str]]) -> list[str]:
+    """Entries that follow a series by title while two series of the organizer share that title."""
+    hints = []
+    for series in cfg.series:
+        twins: dict[str, Event] = {}
+        for event in events:
+            if by_title(event, cfg.series) is series and match_series(event, cfg.series, shared) is None:
+                twins.setdefault(event.series_id, event)
+        if twins:
+            hints.append(f'  "{series.name}": {series.organizer} has {len(twins)} recurring series with this title. Neither is followed until you pick one:')
+            hints += [f"    znote series pin {shell_word(series.name)} {e.short}   ({_when(cfg, e.start)})" for e in twins.values()]
     return hints
 
 
@@ -70,7 +94,8 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
         "Dry run. Nothing is joined or recorded, and no note is written.",
         "",
     ]
-    followed = [(e, match_series(e, cfg.series)) for e in events]
+    same_title = shared_titles(events, cfg.series)
+    followed = [(e, match_series(e, cfg.series, same_title)) for e in events]
     followed = [(e, s) for e, s in followed if s is not None]
     shared: dict[str, set[str]] = {}
     for event, series in followed:
@@ -99,6 +124,7 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
     if not followed:
         out.append("  (none of your allowlisted series has a meeting in this window)")
     out += repin_hints(cfg, events)
+    out += shared_title_hints(cfg, events, same_title)
     if hidden_links:
         out += [
             "",
@@ -111,7 +137,7 @@ def upcoming(cfg: Config, events: list[Event], now: datetime, days: int, show_al
         out += ["", "NOT FOLLOWED (recurring meetings you accepted. Follow one with: znote series add ID)"]
         seen: set[str] = set()
         for event in events:
-            if match_series(event, cfg.series) or not event.series_id or event.series_id in seen:
+            if match_series(event, cfg.series, same_title) or not event.series_id or event.series_id in seen:
                 continue
             if calendar_status(event, cfg) != "accepted":
                 continue
