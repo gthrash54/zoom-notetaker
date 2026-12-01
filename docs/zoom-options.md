@@ -19,7 +19,7 @@ Support articles are cited by number. `KB0085675` means
 
 ## Recording this computer's audio
 
-This is not a Zoom integration. While your own Zoom app has a call open during a followed meeting you marked, znote records what this computer plays and the microphone Zoom uses, with ffmpeg through PipeWire or PulseAudio. Nothing joins the meeting and Zoom's recording permission does not apply, so nobody sees a recording notice. You tell the group. It cannot record a meeting you are not in. See "When you attend, without Zoom's recording" in the README.
+This is not a Zoom integration. While your own Zoom app has a call open during a followed meeting you marked, znote records what this computer plays and the microphone Zoom uses, with ffmpeg through PipeWire or PulseAudio. Nothing joins the meeting and Zoom's recording permission does not apply, so nobody sees a recording notice. You tell the group. It records only while your own Zoom app both plays and records call audio, and it cannot tell which meeting that call is. See "When you attend, without Zoom's recording" in the README.
 
 ## Routes znote does not use
 

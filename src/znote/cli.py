@@ -322,6 +322,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         config_module.set_series_key(cfg.path, series.name, "record", args.action == "add")
         if args.action == "add":
             print(f"{series.name}: recorded on this computer while you attend, once the recorder is on (znote record on).")
+            print(recorder.SCOPE if cfg.recorder_microphone else "Every sound this computer plays is recorded, not only Zoom's. Your microphone is not ([recorder] microphone = false).")
             print(f'No one in the meeting sees a notice. Tell the group, for example in the chat: "{recorder.TELL_THE_GROUP}"')
         else:
             print(f"{series.name}: no longer recorded.")
@@ -359,6 +360,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     call = recorder.find_call()
     print(f"Zoom call audio on this computer: {'found (speaker ' + call.speaker + ', microphone ' + call.microphone + ')' if call else 'none right now'}")
     if args.action == "on" or recordable:
+        print(recorder.SCOPE if cfg.recorder_microphone else "Every sound this computer plays is recorded, not only Zoom's. Your microphone is not ([recorder] microphone = false).")
         print(f'No one in the meeting sees a notice. Tell the group, for example in the chat: "{recorder.TELL_THE_GROUP}"')
     return 0
 

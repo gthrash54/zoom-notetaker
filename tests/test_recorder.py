@@ -1,13 +1,15 @@
 """The recorder: this computer's audio during followed Zoom meetings you attend (series with record = true).
 
 No real audio device, ffmpeg run or desktop notice is used here. PipeWire answers come from
-fixed JSON, ffmpeg is a stand-in that writes a file, and notices are collected in a list.
+fixed JSON, ffmpeg is a stand-in that writes a file, the calendar is the demo's fixture file,
+and notices are collected in a list.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import stat
 from datetime import timedelta
 from pathlib import Path
 
@@ -15,22 +17,21 @@ import pytest
 
 from conftest import FakeModel, fake_transcribe
 from znote import config as config_module
-from znote import demo, pipeline, recorder
+from znote import demo, graph, pipeline, recorder
 from znote.cli import main, render_service
 from znote.config import Config, ConfigError
 from znote.recorder import Call, Recording, Watcher, Window, decide, due, find_call
 from znote.state import State, from_iso
 
 CALL = Call(speaker="alsa_output.headset.monitor", microphone="alsa_input.headset")
+AT = demo.local
 
 
 class FakeFfmpeg:
     """Stands in for ffmpeg: writes a small Ogg file at once and finishes when asked."""
 
-    started: list[list[str]] = []
-
     def __init__(self, args: list[str], **_: object) -> None:
-        FakeFfmpeg.started.append(args)
+        self.args = args
         Path(args[-1]).write_bytes(b"OggS" + b"\0" * 4096)
         self.returncode: int | None = None
 
@@ -63,7 +64,7 @@ def _recording_journal_club(cfg: Config) -> Config:
     """Mark Journal Club (Wednesdays at noon) as recorded, and read the calendar once."""
     config_module.set_series_key(cfg.path, "Journal Club", "record", True)
     cfg = config_module.load(cfg.path)
-    pipeline.run(cfg, demo.local("2026-12-02 08:00"), use_config_model=False, transcribe=fake_transcribe)
+    pipeline.run(cfg, AT("2026-12-02 08:00"), use_config_model=False, transcribe=fake_transcribe)
     return cfg
 
 
@@ -73,66 +74,92 @@ def _rows(cfg: Config) -> list:
 
 
 def _window(minutes_long: int = 60, short: str = "aaaa1111", start: str = "2026-12-02 12:00") -> Window:
-    begin = demo.local(start)
+    begin = AT(start)
     return Window(f"key-{short}", short, "Journal Club", "Journal Club", begin, begin + timedelta(minutes=minutes_long))
+
+
+def _step(cfg: Config, when: str, seen: Watcher, call: Call | None, windows: list[Window], **kw: object) -> str:
+    """One check with the stand-in ffmpeg and the demo calendar, read just now."""
+    return recorder.step(cfg, AT(when), seen, call, windows, AT(when), popen=FakeFfmpeg, **kw)  # type: ignore[arg-type]
+
+
+def _age(path: Path, when: str) -> None:
+    stamp = AT(when).timestamp()
+    os.utime(path, (stamp, stamp))
 
 
 # ---- the rules -------------------------------------------------------------------------------
 
 
 def test_only_series_marked_record_and_accepted_are_due(cfg: Config) -> None:
-    pipeline.run(cfg, demo.local("2026-12-02 08:00"), use_config_model=False, transcribe=fake_transcribe)
-    assert due(cfg, _rows(cfg), demo.local("2026-12-02 12:05")) == []  # nothing is recorded unless you say so
+    pipeline.run(cfg, AT("2026-12-02 08:00"), use_config_model=False, transcribe=fake_transcribe)
+    assert due(cfg, _rows(cfg), AT("2026-12-02 12:05")) == []  # nothing is recorded unless you say so
     cfg = _recording_journal_club(cfg)
-    found = due(cfg, _rows(cfg), demo.local("2026-12-02 12:05"))
-    assert [(w.series, w.start) for w in found] == [("Journal Club", demo.local("2026-12-02 12:00"))]
-    assert due(cfg, _rows(cfg), demo.local("2026-12-02 11:49")) == []  # more than 10 minutes early
-    assert due(cfg, _rows(cfg), demo.local("2026-12-02 11:51"))
-    assert due(cfg, _rows(cfg), demo.local("2026-12-02 13:29"))  # up to 30 minutes after the end
-    assert due(cfg, _rows(cfg), demo.local("2026-12-02 13:31")) == []
+    found = due(cfg, _rows(cfg), AT("2026-12-02 12:05"))
+    assert [(w.series, w.start) for w in found] == [("Journal Club", AT("2026-12-02 12:00"))]
+    assert due(cfg, _rows(cfg), AT("2026-12-02 11:49")) == []  # more than 10 minutes early
+    assert due(cfg, _rows(cfg), AT("2026-12-02 11:51"))
+    assert due(cfg, _rows(cfg), AT("2026-12-02 13:29"))  # up to 30 minutes after the end
+    assert due(cfg, _rows(cfg), AT("2026-12-02 13:31")) == []
     config_module.set_series_key(cfg.path, "Journal Club", "enabled", False)
-    assert due(config_module.load(cfg.path), _rows(cfg), demo.local("2026-12-02 12:05")) == []  # paused
+    assert due(config_module.load(cfg.path), _rows(cfg), AT("2026-12-02 12:05")) == []  # paused
 
 
-def test_declined_meetings_are_not_recorded(cfg: Config) -> None:
+def test_declined_meetings_are_never_recorded_also_with_notes_for_declined(cfg: Config) -> None:
     cfg = _recording_journal_club(cfg)
-    declined = demo.local("2026-12-09 12:05")  # the demo declines the Dec 9 Journal Club in its second calendar
-    pipeline.run(cfg, demo.local("2026-12-03 08:00"), use_config_model=False, transcribe=fake_transcribe, fetch=lambda *_: demo.calendar(2)["value"], force_calendar=True)
-    rows = [r for r in _rows(cfg) if r["series"] == "Journal Club" and from_iso(r["start_utc"]) == demo.local("2026-12-09 12:00")]
-    assert rows and rows[0]["cal_status"] == "declined"
-    assert due(cfg, rows, declined) == []
+    pipeline.run(cfg, AT("2026-12-03 08:00"), use_config_model=False, transcribe=fake_transcribe, fetch=lambda *_: demo.calendar(2)["value"], force_calendar=True)
+    rows = [r for r in _rows(cfg) if r["series"] == "Journal Club" and from_iso(r["start_utc"]) == AT("2026-12-09 12:00")]
+    assert rows and rows[0]["cal_status"] == "declined"  # the demo declines the Dec 9 Journal Club in its second calendar
+    assert due(cfg, rows, AT("2026-12-09 12:05")) == []
+    cfg.path.write_text(cfg.path.read_text().replace("[calendar]\n", "[calendar]\nnotes_for_declined = true\n", 1))
+    with_notes = config_module.load(cfg.path)
+    assert with_notes.notes_for_declined and not pipeline.skip_reason(with_notes, rows[0])  # it gets a note
+    assert due(with_notes, rows, AT("2026-12-09 12:05")) == []  # but it is not recorded
 
 
 def test_decide_starts_only_in_a_call_and_never_twice_for_a_stopped_meeting(cfg: Config) -> None:
-    now, window = demo.local("2026-12-02 12:01"), _window()
+    now, window = AT("2026-12-02 12:01"), _window()
     assert decide(cfg, now, [window], None, None, set()) == ("wait", None)  # Zoom has no call open
     assert decide(cfg, now, [], CALL, None, set()) == ("wait", None)  # a call, but no followed meeting
     assert decide(cfg, now, [window], CALL, None, set()) == ("start", window)
     assert decide(cfg, now, [window], CALL, None, {"aaaa1111"}) == ("wait", None)  # you stopped it
-    assert decide(cfg, demo.local("2026-12-02 13:05"), [window], CALL, None, set()) == ("wait", None)  # after the end: another call, perhaps
+    assert decide(cfg, AT("2026-12-02 13:05"), [window], CALL, None, set()) == ("wait", None)  # after the end: another call, perhaps
 
 
 def test_decide_stops_when_the_call_has_been_gone_a_while_and_at_the_limits(cfg: Config) -> None:
     window = _window()
-    rec = Recording(window=window, started=demo.local("2026-12-02 12:00"), part=Path("x"))
-    at = demo.local
-    assert decide(cfg, at("2026-12-02 12:30"), [window], CALL, rec, set())[0] == "keep"
-    rec.quiet_since = at("2026-12-02 12:30")
-    assert decide(cfg, at("2026-12-02 12:30") + timedelta(seconds=20), [window], None, rec, set())[0] == "keep"  # a short drop
-    assert decide(cfg, at("2026-12-02 12:30") + timedelta(seconds=30), [window], None, rec, set())[0] == "stop"
+    rec = Recording(window=window, started=AT("2026-12-02 12:00"), part=Path("x"))
+    assert decide(cfg, AT("2026-12-02 12:30"), [window], CALL, rec, set())[0] == "keep"
+    rec.quiet_since = AT("2026-12-02 12:30")
+    assert decide(cfg, AT("2026-12-02 12:30") + timedelta(seconds=20), [window], None, rec, set())[0] == "keep"  # a short drop
+    assert decide(cfg, AT("2026-12-02 12:30") + timedelta(seconds=30), [window], None, rec, set())[0] == "stop"
     rec.quiet_since = None
-    assert decide(cfg, at("2026-12-02 13:30"), [window], CALL, rec, set())[0] == "stop"  # 30 minutes after the end
-    assert decide(cfg, at("2026-12-02 12:30"), [window], CALL, rec, {"aaaa1111"})[0] == "stop"  # `znote record stop`
-    long = Recording(window=_window(600), started=at("2026-12-02 12:00"), part=Path("x"))
-    assert decide(cfg, at("2026-12-02 16:00"), [long.window], CALL, long, set())[0] == "stop"  # four hours at most
+    assert decide(cfg, AT("2026-12-02 12:30"), [window], CALL, rec, {"aaaa1111"})[0] == "stop"  # `znote record stop`
+    long = Recording(window=_window(600), started=AT("2026-12-02 12:00"), part=Path("x"))
+    assert decide(cfg, AT("2026-12-02 16:00"), [long.window], CALL, long, set())[0] == "stop"  # four hours at most
+
+
+def test_a_recording_stops_at_once_when_its_meeting_is_no_longer_due(cfg: Config, notices: list) -> None:
+    """Paused, unmarked, canceled, declined or removed: due() leaves it out, and the recording stops."""
+    window = _window()
+    rec = Recording(window=window, started=AT("2026-12-02 12:00"), part=Path("x"))
+    assert decide(cfg, AT("2026-12-02 12:30"), [], CALL, rec, set())[0] == "stop"
+    assert decide(cfg, AT("2026-12-02 13:31"), [], CALL, rec, set())[0] == "stop"  # 30 minutes after the end
+
+    cfg = _recording_journal_club(cfg)  # the same through the real rules: the series is paused mid-meeting
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    config_module.set_series_key(cfg.path, "Journal Club", "enabled", False)
+    paused = config_module.load(cfg.path)
+    assert _step(paused, "2026-12-02 12:20", seen, CALL, due(paused, _rows(paused), AT("2026-12-02 12:20"))).startswith("stopped")
 
 
 def test_back_to_back_meetings_get_one_file_each(cfg: Config) -> None:
     first, second = _window(60, "aaaa1111", "2026-12-02 12:00"), _window(60, "bbbb2222", "2026-12-02 13:00")
-    rec = Recording(window=first, started=demo.local("2026-12-02 12:00"), part=Path("x"))
-    assert decide(cfg, demo.local("2026-12-02 12:59"), [first, second], CALL, rec, set())[0] == "keep"
-    assert decide(cfg, demo.local("2026-12-02 13:00"), [first, second], CALL, rec, set())[0] == "stop"  # Zoom never closed
-    assert decide(cfg, demo.local("2026-12-02 13:00"), [first, second], CALL, None, {"aaaa1111"}) == ("start", second)
+    rec = Recording(window=first, started=AT("2026-12-02 12:00"), part=Path("x"))
+    assert decide(cfg, AT("2026-12-02 12:59"), [first, second], CALL, rec, set())[0] == "keep"
+    assert decide(cfg, AT("2026-12-02 13:00"), [first, second], CALL, rec, set())[0] == "stop"  # Zoom never closed
+    assert decide(cfg, AT("2026-12-02 13:00"), [first, second], CALL, None, {"aaaa1111"}) == ("start", second)
 
 
 # ---- PipeWire --------------------------------------------------------------------------------
@@ -152,18 +179,23 @@ DEVICES = {
     "sinks": [{"index": 49, "name": "alsa_output.headset", "monitor_source": "alsa_output.headset.monitor"}],
     "sources": [{"index": 51, "name": "alsa_input.headset"}, {"index": 52, "name": "alsa_output.headset.monitor"}],
 }
+PLAYING = [{"index": 60, "sink": 49, "properties": {"application.process.binary": "firefox"}}, {"index": 57, "sink": 49, "properties": ZOOM}]
+HEARING = [{"index": 70, "source": 51, "properties": ZOOM}]
 
 
 def test_find_call_records_the_devices_zoom_uses() -> None:
-    answers = {**DEVICES, "sink-inputs": [{"index": 60, "sink": 49, "properties": {"application.process.binary": "firefox"}}, {"index": 57, "sink": 49, "properties": ZOOM}],
-               "source-outputs": [{"index": 70, "source": 51, "properties": ZOOM}]}  # fmt: skip
-    assert find_call(_pactl(answers)) == Call("alsa_output.headset.monitor", "alsa_input.headset")
+    assert find_call(_pactl({**DEVICES, "sink-inputs": PLAYING, "source-outputs": HEARING})) == Call("alsa_output.headset.monitor", "alsa_input.headset")
 
 
-def test_find_call_without_zoom_or_with_broken_answers_is_none_and_falls_back_to_the_defaults() -> None:
-    assert find_call(_pactl({**DEVICES, "sink-inputs": [{"index": 60, "sink": 49, "properties": {"application.process.binary": "firefox"}}]})) is None
+def test_a_microphone_test_or_zoom_without_a_call_is_not_a_call() -> None:
+    assert find_call(_pactl({**DEVICES, "source-outputs": HEARING})) is None  # Zoom records, plays nothing: a mic test
+    assert find_call(_pactl({**DEVICES, "sink-inputs": PLAYING})) is None  # Zoom plays a sound, records nothing
+    assert find_call(_pactl({**DEVICES, "sink-inputs": PLAYING[:1], "source-outputs": HEARING})) is None  # only firefox plays
     assert find_call(_pactl({"sink-inputs": "not json", "source-outputs": "{}"})) is None
-    shared_sound = {**DEVICES, "source-outputs": [{"index": 71, "source": 52, "properties": ZOOM}]}  # Zoom capturing the speaker to share sound
+
+
+def test_find_call_falls_back_to_the_default_devices() -> None:
+    shared_sound = {"sink-inputs": [{"index": 57, "sink": 99, "properties": ZOOM}], "source-outputs": [{"index": 71, "source": 52, "properties": ZOOM}], **DEVICES}
     assert find_call(_pactl(shared_sound)) == Call(recorder.DEFAULT_SPEAKER, recorder.DEFAULT_MICROPHONE)
 
 
@@ -172,6 +204,59 @@ def test_the_ffmpeg_command_puts_you_left_and_everyone_else_right(tmp_path: Path
     assert command[command.index("-i") + 1] == CALL.microphone and command[len(command) - command[::-1].index("-i")] == CALL.speaker
     assert "[you][others]amerge=inputs=2[both]" in command[command.index("-filter_complex") + 1]
     assert command[-3:] == ["-f", "ogg", str(tmp_path / "x.ogg.part")]
+    alone = recorder.record_command(tmp_path / "x.ogg.part", CALL, microphone=False)  # [recorder] microphone = false
+    assert alone.count("-i") == 1 and alone[alone.index("-i") + 1] == CALL.speaker and CALL.microphone not in alone
+
+
+# ---- the calendar, asked again ---------------------------------------------------------------
+
+
+def test_the_calendar_is_asked_again_right_before_a_start(cfg: Config, notices: list, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    assert recorder.still_on(cfg, windows[0]) is True  # the demo calendar has it as accepted
+    gone = Window("not-on-the-calendar", "cccc3333", "Journal Club", "Journal Club", windows[0].start, windows[0].end)
+    assert recorder.still_on(cfg, gone) is False
+
+    seen = Watcher()
+    assert _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=lambda *_: False).startswith("not on the calendar")
+    assert seen.current is None
+    assert _step(cfg, "2026-12-02 12:03", seen, CALL, windows, check=lambda *_: True) == "wait"  # not asked again for 5 minutes
+    assert _step(cfg, "2026-12-02 12:06", seen, CALL, windows, check=lambda *_: True).startswith("started")
+
+    def unreachable(*_: object) -> list:
+        raise graph.GraphError("offline")
+
+    monkeypatch.setattr(recorder, "fetch_calendar", unreachable)
+    assert recorder.still_on(cfg, windows[0]) is None
+
+
+def test_without_the_calendar_an_old_reading_does_not_start_a_recording(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen, unknown = Watcher(), (lambda *_: None)
+    old = recorder.step(cfg, AT("2026-12-02 12:01"), seen, CALL, windows, AT("2026-12-02 10:30"), popen=FakeFfmpeg, check=unknown)
+    assert old.startswith("calendar unknown") and seen.current is None and "did not record" in notices[-1][0]
+    fresh = recorder.step(cfg, AT("2026-12-02 12:07"), seen, CALL, windows, AT("2026-12-02 11:55"), popen=FakeFfmpeg, check=unknown)
+    assert fresh.startswith("started")  # a reading from 12 minutes ago still counts
+
+
+def test_the_calendar_is_read_on_every_pass_near_a_recorded_meeting(cfg: Config) -> None:
+    cfg.path.write_text(cfg.path.read_text().replace("[calendar]\n", "[calendar]\nrefresh_minutes = 30\n", 1))
+    cfg = config_module.load(cfg.path)
+    reads: list[str] = []
+
+    def fetch(*args: object) -> list:
+        reads.append("read")
+        return demo.calendar(1)["value"]
+
+    for when in ("2026-12-02 11:30", "2026-12-02 11:45"):
+        pipeline.run(cfg, AT(when), fetch=fetch, use_config_model=False, transcribe=fake_transcribe)
+    assert len(reads) == 1  # within refresh_minutes, nothing is recorded: read once
+    config_module.set_series_key(cfg.path, "Journal Club", "record", True)
+    cfg = config_module.load(cfg.path)
+    pipeline.run(cfg, AT("2026-12-02 11:50"), fetch=fetch, use_config_model=False, transcribe=fake_transcribe)
+    assert len(reads) == 2  # a recorded meeting starts within 20 minutes: read again
 
 
 # ---- start, stop, hand over ------------------------------------------------------------------
@@ -179,41 +264,51 @@ def test_the_ffmpeg_command_puts_you_left_and_everyone_else_right(tmp_path: Path
 
 def test_a_recording_goes_to_the_meetings_inbox_folder_and_becomes_its_note(cfg: Config, notices: list, model: FakeModel) -> None:
     cfg = _recording_journal_club(cfg)
-    seen, at = Watcher(), demo.local
-    windows = due(cfg, _rows(cfg), at("2026-12-02 12:01"))
-    assert recorder.step(cfg, at("2026-12-02 12:01"), seen, CALL, windows, FakeFfmpeg) == f"started {windows[0].short}"
+    seen = Watcher()
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    assert _step(cfg, "2026-12-02 12:01", seen, CALL, windows) == f"started {windows[0].short}"
     assert seen.current is not None and seen.current.part.exists()
-    assert "tell the group" in notices[-1][1] and recorder.TELL_THE_GROUP in notices[-1][1]
-    assert recorder.step(cfg, at("2026-12-02 13:02"), seen, None, windows, FakeFfmpeg) == "keep"  # the call just ended
-    assert recorder.step(cfg, at("2026-12-02 13:03"), seen, None, windows, FakeFfmpeg).startswith("stopped")
+    title, body = notices[-1]
+    assert "Tell the group" in body and recorder.TELL_THE_GROUP in body and recorder.SCOPE in body
+    assert _step(cfg, "2026-12-02 13:02", seen, None, windows) == "keep"  # the call just ended
+    assert _step(cfg, "2026-12-02 13:03", seen, None, windows).startswith("stopped")
     assert seen.current is None and not recorder.leftovers(cfg)
-    folder = demo.journal_club_folder(cfg)
-    saved = list(folder.glob("znote recording *.ogg"))
+    saved = list(demo.journal_club_folder(cfg).glob("znote recording *.ogg"))
     assert [p.name for p in saved] == ["znote recording 12.01.00.ogg"]
-    stamp = at("2026-12-02 13:03").timestamp()
-    os.utime(saved[0], (stamp, stamp))
-    assert recorder.step(cfg, at("2026-12-02 13:04"), seen, CALL, windows, FakeFfmpeg) == "wait"  # the meeting is over: a new call is not recorded under it
+    assert stat.S_IMODE(saved[0].stat().st_mode) == 0o600
+    _age(saved[0], "2026-12-02 13:03")
+    assert _step(cfg, "2026-12-02 13:04", seen, CALL, windows) == "wait"  # the meeting is over: a new call is not recorded under it
 
-    pipeline.run(cfg, at("2026-12-02 13:30"), model=model, use_config_model=False, transcribe=fake_transcribe)
-    with State(cfg.state_dir, lock=False) as state:
-        row = next(r for r in state.occurrences() if r["series"] == "Journal Club" and r["start_utc"].startswith("2026-12-02"))
-    note = Path(row["note_path"]).read_text()
-    assert row["state"] == "done" and "**Status:** Notes ready" in note
+    pipeline.run(cfg, AT("2026-12-02 13:30"), model=model, use_config_model=False, transcribe=fake_transcribe)
+    row = next(r for r in _rows(cfg) if r["series"] == "Journal Club" and r["start_utc"].startswith("2026-12-02"))
+    assert row["state"] == "done" and "**Status:** Notes ready" in Path(row["note_path"]).read_text()
     assert "znote's recording of this computer's audio while you attended" in row["source"]
+
+
+def test_less_than_a_minute_is_not_kept(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    seen, start = Watcher(), AT("2026-12-02 11:55")
+    windows = due(cfg, _rows(cfg), start)
+    assert recorder.step(cfg, start, seen, CALL, windows, start, popen=FakeFfmpeg).startswith("started")  # it was a check, not the meeting
+    seen.current.quiet_since = start + timedelta(seconds=15)  # type: ignore[union-attr]
+    stopped = recorder.step(cfg, start + timedelta(seconds=50), seen, None, windows, start, popen=FakeFfmpeg)
+    assert stopped.startswith("stopped") and "nothing was kept" in notices[-1][1]
+    assert not list(demo.journal_club_folder(cfg).glob("*.ogg")) and not recorder.leftovers(cfg)
 
 
 def test_a_stop_request_ends_the_recording_and_it_is_not_started_again(cfg: Config, notices: list) -> None:
     cfg = _recording_journal_club(cfg)
-    seen, at = Watcher(), demo.local
-    windows = due(cfg, _rows(cfg), at("2026-12-02 12:01"))
-    recorder.step(cfg, at("2026-12-02 12:01"), seen, CALL, windows, FakeFfmpeg)
-    assert recorder.request_stop(cfg, at("2026-12-02 12:01")) == "Journal Club"
-    assert recorder.step(cfg, at("2026-12-02 12:02"), seen, CALL, windows, FakeFfmpeg).startswith("stopped")
-    assert recorder.step(cfg, at("2026-12-02 12:03"), seen, CALL, windows, FakeFfmpeg) == "wait"
-    assert recorder.request_stop(cfg, at("2026-12-02 12:03")) is None  # nothing is recording now
+    seen = Watcher()
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    assert recorder.request_stop(cfg, AT("2026-12-02 12:20")) == "Journal Club"
+    assert _step(cfg, "2026-12-02 12:21", seen, CALL, windows).startswith("stopped")
+    assert _step(cfg, "2026-12-02 12:22", seen, CALL, windows) == "wait"
+    assert recorder.request_stop(cfg, AT("2026-12-02 12:23")) is None  # nothing is recording now
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]  # the 20 minutes are kept
 
 
-def test_ffmpeg_that_fails_at_once_is_tried_three_times_then_left_alone(cfg: Config, notices: list) -> None:
+def test_ffmpeg_that_keeps_failing_is_left_alone_after_three_tries(cfg: Config, notices: list) -> None:
     class Broken(FakeFfmpeg):
         def __init__(self, args: list[str], **kw: object) -> None:
             super().__init__(args, **kw)
@@ -221,22 +316,31 @@ def test_ffmpeg_that_fails_at_once_is_tried_three_times_then_left_alone(cfg: Con
             self.returncode = 1
 
     cfg = _recording_journal_club(cfg)
-    seen, now = Watcher(), demo.local("2026-12-02 12:01")
+    seen, now = Watcher(), AT("2026-12-02 12:01")
     windows = due(cfg, _rows(cfg), now)
+    result = ""
     for i in range(3):
-        assert recorder.step(cfg, now + timedelta(seconds=2 * i), seen, CALL, windows, Broken).startswith("started")
-        result = recorder.step(cfg, now + timedelta(seconds=2 * i + 1), seen, CALL, windows, Broken)
+        later = now + timedelta(seconds=30 * i)  # found only at the next check, 10 seconds or more later
+        assert recorder.step(cfg, later, seen, CALL, windows, now, popen=Broken).startswith("started")
+        result = recorder.step(cfg, later + timedelta(seconds=12), seen, CALL, windows, now, popen=Broken)
+        assert not (recorder.staging(cfg) / "current.json").exists()  # no stale "Recording now"
     assert result.startswith("gave up") and "could not record" in notices[-1][0]
-    assert recorder.step(cfg, now + timedelta(seconds=10), seen, CALL, windows, Broken) == "wait"
+    assert recorder.step(cfg, now + timedelta(seconds=120), seen, CALL, windows, now, popen=Broken) == "wait"
     assert not list(demo.journal_club_folder(cfg).glob("*.ogg"))  # empty files are not handed over
 
 
 def test_a_recording_left_by_a_crash_is_handed_over_when_the_watcher_starts(cfg: Config, notices: list) -> None:
     cfg = _recording_journal_club(cfg)
-    windows = due(cfg, _rows(cfg), demo.local("2026-12-02 12:01"))
-    rec = recorder.begin(cfg, windows[0], CALL, demo.local("2026-12-02 12:01"), FakeFfmpeg)  # then the computer went down
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    rec = recorder.begin(cfg, windows[0], CALL, AT("2026-12-02 12:01"), FakeFfmpeg)  # then the computer went down
+    _age(rec.part, "2026-12-02 12:40")
     assert recorder.leftovers(cfg) == [rec.part]
-    recorder.watch(cfg.path, clock=lambda: demo.local("2026-12-03 09:00"), run=_pactl({}), rounds=1)
+    mask = os.umask(0o022)
+    try:
+        recorder.watch(cfg.path, clock=lambda: AT("2026-12-03 09:00"), run=_pactl({}), rounds=1)
+        assert os.umask(0o022) == 0o022  # the watcher put the old mask back
+    finally:
+        os.umask(mask)
     assert not recorder.leftovers(cfg)
     assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
 
@@ -244,7 +348,7 @@ def test_a_recording_left_by_a_crash_is_handed_over_when_the_watcher_starts(cfg:
 # ---- commands and settings -------------------------------------------------------------------
 
 
-def test_record_commands_mark_series_and_never_touch_the_system_in_tests(cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+def test_record_commands_mark_series_and_say_what_is_recorded(cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
     from znote import cli
 
     class Done:
@@ -256,7 +360,7 @@ def test_record_commands_mark_series_and_never_touch_the_system_in_tests(cfg: Co
     assert main([*args, "add", "journal club"]) == 0
     assert config_module.load(cfg.path).find_series("Journal Club").record is True
     out = capsys.readouterr().out
-    assert recorder.TELL_THE_GROUP in out
+    assert recorder.TELL_THE_GROUP in out and recorder.SCOPE in out  # said before it is turned on
     assert main(args) == 0
     out = capsys.readouterr().out
     assert "Series recorded: Journal Club" in out and "Zoom call audio on this computer: none right now" in out
@@ -274,11 +378,12 @@ def test_record_settings_are_checked(cfg: Config) -> None:
     cfg.path.write_text(text + "\n[recorder]\nmax_hours = 20\n")
     with pytest.raises(ConfigError, match=r"\[recorder\] max_hours must be between 1 and 12"):
         config_module.load(cfg.path)
-    cfg.path.write_text(text + "\n[recorder]\nlate_minutes = 15\n")
-    assert config_module.load(cfg.path).recorder_late_minutes == 15
+    cfg.path.write_text(text + "\n[recorder]\nlate_minutes = 15\nmicrophone = false\n")
+    loaded = config_module.load(cfg.path)
+    assert loaded.recorder_late_minutes == 15 and loaded.recorder_microphone is False
 
 
 def test_the_recorder_service_runs_the_watch_loop() -> None:
     unit = render_service("/usr/bin/znote", Path("/home/u/.config/znote/config.toml"), False, "znote-recorder.service")
     assert 'ExecStart="/usr/bin/znote" --config "/home/u/.config/znote/config.toml" record watch' in unit
-    assert "Restart=on-failure" in unit and "@" not in unit.split("[Service]")[1].split("\n")[1]
+    assert "Restart=on-failure" in unit and "@PROGRAM@" not in unit and "@CONFIG@" not in unit

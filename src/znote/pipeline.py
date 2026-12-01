@@ -98,7 +98,8 @@ def fetch_calendar(cfg: Config, start: datetime, end: datetime) -> list[dict]:
 def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetch: Fetch, force: bool = False) -> None:
     """Bring the occurrence table in line with the calendar."""
     last = state.get("calendar_synced_utc")
-    if not force and last and now - from_iso(last) < timedelta(minutes=cfg.refresh_minutes) and now >= from_iso(last):
+    fresh = last and now - from_iso(last) < timedelta(minutes=cfg.refresh_minutes) and now >= from_iso(last)
+    if not force and fresh and not _recorded_soon(cfg, state, now):
         return
     start, end = now - timedelta(days=cfg.lookback_days), now + timedelta(days=cfg.lookahead_days)
     try:
@@ -145,6 +146,19 @@ def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetc
     state.put("calendar_error", "")
     state.put("calendar_synced_utc", iso(now))
     resolved(state, "calendar")
+
+
+def _recorded_soon(cfg: Config, state: State, now: datetime) -> bool:
+    """True when a meeting the recorder may record starts within 20 minutes or is on now.
+
+    Then the calendar is read on every pass, so that a meeting declined or canceled at the last
+    minute is not recorded.
+    """
+    names = {s.name for s in cfg.series if s.record and s.enabled}
+    if not names:
+        return False
+    rows = state.occurrences("start_utc <= ? AND end_utc >= ?", (iso(now + timedelta(minutes=20)), iso(now)))
+    return any(row["series"] in names for row in rows)
 
 
 def _calendar_failed(state: State, report: Report, why: str) -> None:

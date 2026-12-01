@@ -3,22 +3,35 @@
 Nothing joins the meeting. While Zoom has a call open on this computer and the calendar says a
 followed meeting you accepted is on, znote records with ffmpeg two things: the speaker or headset
 Zoom plays to (everyone else, right channel) and the microphone Zoom uses (you, left channel),
-in one Ogg Opus file. When the call ends, the file moves to that meeting's inbox folder, and the
-next `znote run` transcribes it with Whisper and writes the note as usual.
+in one Ogg Opus file. When the call ends, the file moves to that meeting's inbox folder, and a
+later `znote run` transcribes it with Whisper and writes the note as usual.
 
-Only series with `record = true` are recorded. Nobody in the meeting sees a recording notice,
-so you tell the group yourself. The desktop notice at the start says so.
+What it records, said before you turn it on: your microphone as it is, also while Zoom mutes
+you, and every sound this computer plays, not only Zoom's. Nobody in the meeting sees a
+recording notice, so you tell the group yourself. The desktop notice at the start says so.
 
-znote cannot see which Zoom meeting you are in. It records any Zoom call that is open during
-the time of a followed meeting you accepted.
+When it starts:
+- only for series with `record = true`, and only for an occurrence you accepted or organize
+  (not a tentative or declined one, whatever the note settings say)
+- only while Zoom both plays and records call audio on this computer (a microphone test alone
+  does not count), from a little before the scheduled start until the scheduled end
+- only after the calendar, asked again right then, still has the meeting as accepted. When the
+  calendar cannot be reached, the last reading decides, if it is less than an hour old.
+When it stops: when the call audio has been gone for a while, when the meeting is paused,
+unmarked, canceled or declined, at the limits in [recorder], or on `znote record stop`. A
+capture shorter than a minute is deleted, not filed.
+
+znote cannot see which Zoom meeting you are in. It records any Zoom call that is open during the
+time of a followed meeting you accepted.
 
 decide() and due() hold the rules and touch nothing. The rest is the thin layer that asks
-PipeWire for Zoom's streams, runs ffmpeg and moves files.
+PipeWire for Zoom's streams, runs ffmpeg, asks the calendar and moves files.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import signal
 import sqlite3
@@ -30,18 +43,24 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import config as config_module
-from .config import Config
-from .pipeline import drop_folder, is_active, skip_reason
+from . import graph
+from .config import Config, ConfigError
+from .events import parse_event
+from .pipeline import drop_folder, fetch_calendar, is_active, skip_reason
 from .state import State, from_iso, iso
 
 DEFAULT_SPEAKER = "@DEFAULT_MONITOR@"  # what this computer plays, when Zoom's own output cannot be found
 DEFAULT_MICROPHONE = "@DEFAULT_SOURCE@"
-QUICK_FAILURE_SECONDS = 5  # ffmpeg that dies this soon after starting failed to start
-QUICK_FAILURES_ALLOWED = 3  # then znote stops trying for that meeting and says why
-SMALLEST_RECORDING = 2048  # bytes. Anything smaller holds no speech and is deleted.
+MIN_SECONDS = 60  # a capture shorter than this is deleted: a microphone test, a call that never really started
+FAILURES_ALLOWED = 3  # ffmpeg that ends by itself this often for one meeting is not started again for it
+RECHECK = timedelta(minutes=5)  # a meeting the calendar says is off is asked about again after this long
+CALENDAR_FALLBACK_AGE = timedelta(hours=1)  # when the calendar cannot be reached, a reading this recent still counts
+SMALLEST_RECORDING = 2048  # bytes. Anything smaller holds no speech.
 TELL_THE_GROUP = "I'm recording the audio on my computer for my notes. Tell me if you'd rather I didn't."
+SCOPE = "Your microphone is recorded as it is, also while Zoom mutes you, and so is every sound this computer plays, not only Zoom's."
 
 Run = Callable[[list[str]], str]  # runs a command and returns what it printed
+Check = Callable[[Config, "Window"], "bool | None"]  # asks the calendar whether a meeting is still on
 
 
 @dataclass(frozen=True)
@@ -73,7 +92,6 @@ class Recording:
     part: Path  # the file ffmpeg writes. It gets its final name only when it is handed over.
     process: subprocess.Popen | None = None
     quiet_since: datetime | None = None  # when Zoom's call audio disappeared, if it has
-    failures: int = 0
 
 
 @dataclass
@@ -81,8 +99,10 @@ class Watcher:
     """What the watch loop remembers between checks."""
 
     current: Recording | None = None
-    failures: dict[str, int] = field(default_factory=dict)  # quick ffmpeg failures per meeting
+    failures: dict[str, int] = field(default_factory=dict)  # ffmpeg ending by itself, per meeting
     given_up: set[str] = field(default_factory=set)  # meetings znote stopped trying to record
+    refused: dict[str, datetime] = field(default_factory=dict)  # meetings the calendar said were off, and when
+    told: set[str] = field(default_factory=set)  # meetings a "not recorded" notice was already shown for
 
 
 # ---- the rules -------------------------------------------------------------------------------
@@ -94,11 +114,17 @@ def holds(cfg: Config, window: Window, now: datetime) -> bool:
 
 
 def due(cfg: Config, rows: Iterable[Mapping], now: datetime) -> list[Window]:
-    """Followed meetings with `record = true`, accepted, whose recording time holds `now`. Earliest first."""
+    """Followed meetings with `record = true`, accepted, whose recording time holds `now`. Earliest first.
+
+    Accepted means the calendar said accepted (or organizer). A declined meeting is never
+    recorded, also when `notes_for_declined` gives it a note.
+    """
     recordable = {s.name for s in cfg.series if s.record and s.enabled}
     found = []
     for row in rows:
-        if row["series"] not in recordable or not is_active(cfg, row) or skip_reason(cfg, row):  # type: ignore[arg-type]
+        if row["series"] not in recordable or row["cal_status"] != "accepted":
+            continue
+        if not is_active(cfg, row) or skip_reason(cfg, row):  # type: ignore[arg-type]
             continue
         window = Window(row["key"], row["short"], row["series"], row["subject"], from_iso(row["start_utc"]), from_iso(row["end_utc"]))
         if holds(cfg, window, now):
@@ -109,23 +135,24 @@ def due(cfg: Config, rows: Iterable[Mapping], now: datetime) -> list[Window]:
 def decide(cfg: Config, now: datetime, windows: list[Window], call: Call | None, current: Recording | None, stopped: set[str]) -> tuple[str, Window | None]:
     """("start", window), ("stop", None), ("keep", None) or ("wait", None).
 
-    `stopped` holds the short IDs of meetings you stopped by hand or znote gave up on. They are
-    not started again. A recording starts from a little before the scheduled start until the
-    scheduled end, and keeps going while the call lasts, up to `late_minutes` after the end.
+    `windows` are the meetings due now (see due). `stopped` holds the short IDs of meetings that
+    must not be started: stopped by hand, given up on, or refused by the calendar a moment ago.
+    A recording starts from a little before the scheduled start until the scheduled end, and
+    keeps going while the call lasts, up to `late_minutes` after the end. It stops at once when
+    its meeting is no longer due: paused, unmarked, canceled, declined or removed.
     """
     if current is None:
-        # A new recording starts only before the scheduled end. After it, a call is kept going
-        # but not started: you may have moved on to another Zoom call.
+        # After the scheduled end a call is kept going but not started: you may be in another call.
         ready = [w for w in windows if w.short not in stopped and now < w.end]
         if call is not None and ready:
             return "start", ready[0]
         return "wait", None
-    late = current.window.end + timedelta(minutes=cfg.recorder_late_minutes)
+    still_due = any(w.key == current.window.key for w in windows)
     quiet = current.quiet_since is not None and now - current.quiet_since >= timedelta(seconds=cfg.recorder_stop_after_seconds)
     too_long = now - current.started >= timedelta(hours=cfg.recorder_max_hours)
     # back to back: the next followed meeting has started and this one is over, even if Zoom never closed
     next_one = now >= current.window.end and any(w.key != current.window.key and w.start <= now for w in windows)
-    if current.window.short in stopped or now >= late or quiet or too_long or next_one:
+    if current.window.short in stopped or not still_due or quiet or too_long or next_one:
         return "stop", None
     return "keep", None
 
@@ -157,14 +184,15 @@ def _is_zoom(item: dict) -> bool:
 
 
 def find_call(run: Run = _run) -> Call | None:
-    """Zoom's call audio on this computer, or None when Zoom plays nothing and records nothing.
+    """Zoom's call audio on this computer, or None when Zoom is not both playing and recording.
 
-    Zoom opens a playback and a recording stream for the length of a call. The recording uses
-    the devices those streams use, so a headset Zoom was set to is the one recorded.
+    A call has both: Zoom plays the others and records you. A microphone test, or Zoom open
+    without a call, does not. The recording uses the devices those streams use, so a headset
+    Zoom was set to is the one recorded. When they cannot be told, the defaults are used.
     """
     playing = [item for item in _listed(run, "sink-inputs") if _is_zoom(item)]
     hearing = [item for item in _listed(run, "source-outputs") if _is_zoom(item)]
-    if not playing and not hearing:
+    if not playing or not hearing:
         return None
     sinks = {item.get("index"): item for item in _listed(run, "sinks")}
     sources = {item.get("index"): item for item in _listed(run, "sources")}
@@ -175,18 +203,43 @@ def find_call(run: Run = _run) -> Call | None:
     return Call(speaker=speaker, microphone=str(microphones[0]) if microphones else DEFAULT_MICROPHONE)
 
 
+# ---- the calendar, asked again right before a start ---------------------------------------------
+
+
+def still_on(cfg: Config, window: Window) -> bool | None:
+    """True when the calendar, read now, has this meeting as accepted (or yours) and not canceled.
+
+    False when it is declined, tentative, canceled or gone. None when the calendar cannot be read now.
+    """
+    try:
+        raw = fetch_calendar(cfg, window.start - timedelta(minutes=1), window.end + timedelta(minutes=1))
+        events = [parse_event(item, "") for item in raw]
+    except (graph.GraphError, graph.SignInNeeded, ConfigError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    for event in events:
+        if event.key == window.key:
+            return not event.cancelled and event.response in ("accepted", "organizer")
+    return False
+
+
 # ---- ffmpeg and files ------------------------------------------------------------------------
 
 
-def record_command(part: Path, call: Call) -> list[str]:
-    """ffmpeg arguments: you on the left channel, everyone else on the right, Ogg Opus at 48 kb/s."""
-    graph = "[0:a]aformat=channel_layouts=mono[you];[1:a]aformat=channel_layouts=mono[others];[you][others]amerge=inputs=2[both]"
+def record_command(part: Path, call: Call, microphone: bool = True) -> list[str]:
+    """ffmpeg arguments: you on the left channel, everyone else on the right, Ogg Opus at 48 kb/s.
+
+    With `microphone = false` only what this computer plays is recorded, on one channel.
+    """
+    head = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    tail = ["-c:a", "libopus", "-b:a", "48k", "-f", "ogg", str(part)]
+    if not microphone:
+        return [*head, "-f", "pulse", "-name", "znote", "-i", call.speaker, "-ac", "1", *tail]
+    graph_text = "[0:a]aformat=channel_layouts=mono[you];[1:a]aformat=channel_layouts=mono[others];[you][others]amerge=inputs=2[both]"
     return [
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        *head,
         "-f", "pulse", "-name", "znote", "-i", call.microphone,
         "-f", "pulse", "-name", "znote", "-i", call.speaker,
-        "-filter_complex", graph, "-map", "[both]",
-        "-c:a", "libopus", "-b:a", "48k", "-f", "ogg", str(part),
+        "-filter_complex", graph_text, "-map", "[both]", *tail,
     ]  # fmt: skip
 
 
@@ -199,6 +252,11 @@ def _sidecar(part: Path) -> Path:
     return part.with_name(part.name.removesuffix(".ogg.part") + ".json")
 
 
+def _private(path: Path, text: str) -> None:
+    path.write_text(text)
+    path.chmod(0o600)
+
+
 def begin(cfg: Config, window: Window, call: Call, now: datetime, popen: Callable[..., subprocess.Popen] = subprocess.Popen) -> Recording:
     """Start ffmpeg for this meeting. What it is for is written next to the file, so a crash loses nothing."""
     folder = staging(cfg)
@@ -208,10 +266,10 @@ def begin(cfg: Config, window: Window, call: Call, now: datetime, popen: Callabl
     part = folder / f"{window.short} {stamp}.ogg.part"
     about = {"key": window.key, "short": window.short, "series": window.series, "subject": window.subject,
              "start_utc": iso(window.start), "end_utc": iso(window.end), "started_utc": iso(now)}  # fmt: skip
-    _sidecar(part).write_text(json.dumps(about))
+    _private(_sidecar(part), json.dumps(about))
     with open(folder / "ffmpeg.log", "a", encoding="utf-8") as log:
-        process = popen(record_command(part, call), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log)
-    (folder / "current.json").write_text(json.dumps(about))
+        process = popen(record_command(part, call, cfg.recorder_microphone), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log)
+    _private(folder / "current.json", json.dumps(about))
     return Recording(window=window, started=now, part=part, process=process)
 
 
@@ -230,25 +288,36 @@ def finish(process: subprocess.Popen | None) -> None:
             process.wait()
 
 
-def hand_over(cfg: Config, part: Path) -> Path | None:
+def discard(part: Path) -> None:
+    part.unlink(missing_ok=True)
+    _sidecar(part).unlink(missing_ok=True)
+
+
+def hand_over(cfg: Config, part: Path, ended: datetime | None = None) -> Path | None:
     """Move a finished recording into its meeting's inbox folder, where `znote run` picks it up.
 
-    Returns the new path, or None when there was nothing worth keeping.
+    A capture shorter than MIN_SECONDS, or nearly empty, is deleted instead. `ended` is when
+    it stopped. Without it (a crash), the file's last change stands in. Returns the new path,
+    or None when nothing was kept.
     """
     about_path = _sidecar(part)
     try:
         about = json.loads(about_path.read_text())
-    except (OSError, ValueError):
+        started = from_iso(about["started_utc"])
+    except (OSError, ValueError, KeyError):
         return None  # not ours, or already handed over
-    if not part.exists() or part.stat().st_size < SMALLEST_RECORDING:
-        part.unlink(missing_ok=True)
+    if not part.exists():
         about_path.unlink(missing_ok=True)
+        return None
+    stopped = ended or datetime.fromtimestamp(part.stat().st_mtime, timezone.utc)
+    if part.stat().st_size < SMALLEST_RECORDING or stopped - started < timedelta(seconds=MIN_SECONDS):
+        discard(part)
         return None
     folder = drop_folder(cfg, about)
     folder.mkdir(parents=True, exist_ok=True)
-    started = from_iso(about["started_utc"]).astimezone(cfg.tz)
-    target = folder / f"znote recording {started:%H.%M.%S}.ogg"
+    target = folder / f"znote recording {started.astimezone(cfg.tz):%H.%M.%S}.ogg"
     shutil.move(str(part), str(target))
+    target.chmod(0o600)
     about_path.unlink(missing_ok=True)
     return target
 
@@ -282,7 +351,7 @@ def request_stop(cfg: Config, now: datetime) -> str | None:
         about = json.loads(current.read_text())
     except (OSError, ValueError):
         return None
-    (staging(cfg) / f"stop-{about['short']}").write_text(iso(now))
+    _private(staging(cfg) / f"stop-{about['short']}", iso(now))
     return str(about["series"])
 
 
@@ -295,73 +364,105 @@ def notify(title: str, body: str) -> None:
 # ---- the watch loop --------------------------------------------------------------------------
 
 
-def _windows(cfg: Config, now: datetime) -> list[Window] | None:
-    """Recordable meetings now, read without the run lock. None when the state cannot be read right now."""
+def _windows(cfg: Config, now: datetime) -> tuple[list[Window], datetime | None] | None:
+    """Recordable meetings now, and when the calendar was last read. None when the state cannot be read right now."""
     try:
         with State(cfg.state_dir, lock=False) as state:
             near = state.occurrences("start_utc <= ? AND end_utc >= ?", (iso(now + timedelta(hours=3)), iso(now - timedelta(hours=6))))
-            return due(cfg, near, now)
+            synced = state.get("calendar_synced_utc")
+            return due(cfg, near, now), from_iso(synced) if synced else None
     except sqlite3.Error:
         return None
 
 
-def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: list[Window], popen: Callable[..., subprocess.Popen] = subprocess.Popen) -> str:
+def _clear(cfg: Config) -> None:
+    (staging(cfg) / "current.json").unlink(missing_ok=True)
+
+
+def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recording) -> str:
+    """ffmpeg stopped without being asked: a device went away, or it never got going."""
+    kept = hand_over(cfg, current.part, now)
+    seen.current = None
+    _clear(cfg)
+    short = current.window.short
+    if kept is None or (current.process is not None and current.process.returncode not in (0, None)):
+        seen.failures[short] = seen.failures.get(short, 0) + 1
+        if seen.failures[short] >= FAILURES_ALLOWED:
+            seen.given_up.add(short)
+            notify(f"znote could not record {current.window.series}", f"ffmpeg stopped {FAILURES_ALLOWED} times. See {staging(cfg) / 'ffmpeg.log'}.")
+            return f"gave up on {short}"
+    return f"ffmpeg ended for {short}"
+
+
+def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: list[Window], synced: datetime | None = None,
+         popen: Callable[..., subprocess.Popen] = subprocess.Popen, check: Check = still_on) -> str:  # fmt: skip
     """One check: start, keep or stop. Returns what happened, for the log."""
     current = seen.current
+    if current is not None and current.process is not None and current.process.poll() is not None:
+        return _ended_by_itself(cfg, now, seen, current)
     if current is not None:
-        if current.process is not None and current.process.poll() is not None:  # ffmpeg ended by itself
-            quick = (now - current.started).total_seconds() < QUICK_FAILURE_SECONDS
-            hand_over(cfg, current.part)
-            seen.current = None
-            if quick:
-                seen.failures[current.window.short] = seen.failures.get(current.window.short, 0) + 1
-                if seen.failures[current.window.short] >= QUICK_FAILURES_ALLOWED:
-                    seen.given_up.add(current.window.short)
-                    notify(f"znote could not record {current.window.series}", f"ffmpeg stopped right away {QUICK_FAILURES_ALLOWED} times. See {staging(cfg) / 'ffmpeg.log'}.")
-                    return f"gave up on {current.window.short}"
-            return f"ffmpeg ended for {current.window.short}"
         current.quiet_since = None if call is not None else (current.quiet_since or now)
-    stopped = stop_requests(cfg, now) | seen.given_up
-    action, window = decide(cfg, now, windows, call, current, stopped)
+    refused = {short for short, when in seen.refused.items() if now - when < RECHECK}
+    action, window = decide(cfg, now, windows, call, current, stop_requests(cfg, now) | seen.given_up | refused)
     if action == "start" and window is not None and call is not None:
+        verdict = check(cfg, window)
+        if verdict is None and (synced is None or now - synced > CALENDAR_FALLBACK_AGE):
+            seen.refused[window.short] = now
+            if window.short not in seen.told:
+                seen.told.add(window.short)
+                notify(f"znote did not record {window.series}", "The calendar could not be read just now, and the last reading is too old to be sure the meeting is on.")
+            return f"calendar unknown for {window.short}"
+        if verdict is False:
+            seen.refused[window.short] = now
+            return f"not on the calendar as accepted: {window.short}"
         seen.current = begin(cfg, window, call, now, popen)
-        notify(f"znote is recording {window.series}", f"Only on this computer. No one in the meeting sees a notice, so tell the group, for example in the chat: \"{TELL_THE_GROUP}\" To stop: znote record stop")
+        notify(f"znote is recording {window.series}", f"{SCOPE} No one in the meeting sees a notice. Tell the group, for example: \"{TELL_THE_GROUP}\" To stop: znote record stop")
         return f"started {window.short}"
     if action == "stop" and current is not None:
         finish(current.process)
-        moved = hand_over(cfg, current.part)
+        kept = hand_over(cfg, current.part, now)
         seen.current = None
-        (staging(cfg) / "current.json").unlink(missing_ok=True)
-        notify(f"znote stopped recording {current.window.series}", "The note follows after the meeting." if moved else "Nothing was recorded.")
+        _clear(cfg)
+        notify(f"znote stopped recording {current.window.series}", "The note follows after the meeting." if kept else "Less than a minute was recorded, so nothing was kept.")
         return f"stopped {current.window.short}"
     return action
 
 
-def watch(config_path: Path, *, check_seconds: float = 10, clock: Callable[[], datetime] | None = None, run: Run = _run, rounds: int | None = None) -> None:
+def watch(config_path: Path, *, check_seconds: float = 10, clock: Callable[[], datetime] | None = None, run: Run = _run,
+          rounds: int | None = None, check: Check = still_on) -> None:  # fmt: skip
     """Check every few seconds until stopped. A shutdown or `znote record off` finishes the file first."""
-    stopping = []
+    old_mask = os.umask(0o077)  # every file the recorder or ffmpeg makes is readable by you alone
+    try:
+        _watch(config_path, check_seconds, clock, run, rounds, check)
+    finally:
+        os.umask(old_mask)
+
+
+def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime] | None, run: Run, rounds: int | None, check: Check) -> None:
+    stopping: list[bool] = []
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
     signal.signal(signal.SIGINT, lambda *_: stopping.append(True))
     now = clock or (lambda: datetime.now(timezone.utc))
     cfg = config_module.load(config_path)
     for part in leftovers(cfg):
         hand_over(cfg, part)
-    (staging(cfg) / "current.json").unlink(missing_ok=True)
+    _clear(cfg)
     seen = Watcher()
     done = 0
     while not stopping and (rounds is None or done < rounds):
         try:
-            cfg = config_module.load(config_path)  # `znote record add` takes effect without a restart
-        except config_module.ConfigError as err:
+            cfg = config_module.load(config_path)  # `znote record add` and `remove` take effect without a restart
+        except ConfigError as err:
             print(f"Config not read, kept the last one: {err}", flush=True)
-        windows = _windows(cfg, now())
-        if windows is not None:
-            what = step(cfg, now(), seen, find_call(run), windows)
+        read = _windows(cfg, now())
+        if read is not None:
+            windows, synced = read
+            what = step(cfg, now(), seen, find_call(run), windows, synced, check=check)
             if what not in ("wait", "keep"):
                 print(what, flush=True)
         done += 1
         time.sleep(check_seconds if rounds is None else 0)
     if seen.current is not None:
         finish(seen.current.process)
-        hand_over(cfg, seen.current.part)
-        (staging(cfg) / "current.json").unlink(missing_ok=True)
+        hand_over(cfg, seen.current.part, now())
+        _clear(cfg)

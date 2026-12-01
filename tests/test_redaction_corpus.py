@@ -1194,3 +1194,341 @@ def test_a_backup_value_in_a_title_goes_too(title: str) -> None:
     from znote.text import redact_title
 
     assert "5329" not in redact_title(title) and redact_title(title) == "Journal Club (Passcode: [removed])"
+
+
+# ---- a sixth set (round 20) ------------------------------------------------------------------
+# 40 more lines the way hosts and attendees write them, five more research meetings. One line is
+# a known miss: "I pinned the login earlier. It's orcawindow." ("login" is too common in research
+# talk, cluster logins, to count as a login word).
+
+SIXTH = [('Morning all, the access code for the rehearsal is 373862.\nI moved the microphone check to nine.', '373862', 'I moved the microphone check to nine.', 'plain'),
+ ('In case the invite got buried, our webinar password is OrchardMaple.\nPlease send your slides to the faculty coordinator.',
+  'OrchardMaple',
+  'Please send your slides to the faculty coordinator.',
+  'plain'),
+ ("The old passcode in my first email won't work. The one for today is 758034.\nWe will stick to the published order.", '758034', 'We will stick to the published order.', 'plain'),
+ ('Type willow ember if Zoom asks you.\nParking behind the library is free after five.', 'willow ember', 'Parking behind the library is free after five.', 'plain'),
+ ("The recording is locked. You'll need nutmegstation to open it.\nThe Q and A starts about halfway through.", 'nutmegstation', 'The Q and A starts about halfway through.', 'plain'),
+ ('Use 384739 at the prompt.\nThe clinical team will be on about ten minutes late.', '384739', 'The clinical team will be on about ten minutes late.', 'plain'),
+ ('I reset the password after lunch.\nYou can get in with 257836 from now on.\nThere is a new slide on eligibility.', '257836', 'There is a new slide on eligibility.', 'plain'),
+ ('For anyone who saved the first flyer, the join code is 869572. Or use 259175 from the panelist account.\nThe pilot link is in the agenda.',
+  '869572|259175',
+  'The pilot link is in the agenda.',
+  'plain'),
+ ("When you're prompted, just paste CobaltParcel.\nThere will be time for questions after the demo.", 'CobaltParcel', 'There will be time for questions after the demo.', 'plain'),
+ ("An access code is required for the video. The slides don't need one. The code is StillwaterOak.\nI can send a high resolution version tomorrow.",
+  'StillwaterOak',
+  'I can send a high resolution version tomorrow.',
+  'plain'),
+ ('Please use PASS CODE 671839 for the make-up.\nWe can discuss the Friday schedule at the end.', '671839', 'We can discuss the Friday schedule at the end.', 'html'),
+ ('Pin for dial-in attendees: 96387#.\nThe study coordinator is covering intake this week.', '96387', 'The study coordinator is covering intake this week.', 'html'),
+ ("We'll be asked for a password to open the replay.\nI put <strong>gauzebasin</strong> on the replay page.\nThe slides are already in the shared drive.",
+  'gauzebasin',
+  'The slides are already in the shared drive.',
+  'html'),
+ ("Can someone send me the host code?\nLena: I have 68127 on the printed agenda if that's what you mean.\nStaff can claim their passes at the desk.",
+  '68127',
+  'Staff can claim their passes at the desk.',
+  'html'),
+ ('Password for the panel: <b>GraniteBox</b>.\nAnd shoalroad for the breakout.\nThe room is booked for the whole afternoon.',
+  'GraniteBox|shoalroad',
+  'The room is booked for the whole afternoon.',
+  'html'),
+ ('The password on the worksheet was wrong.\nThe corrected worksheet is attached.\nEnter daisy quarry when asked.\nThe lab tour is optional.', 'daisy quarry', 'The lab tour is optional.', 'html'),
+ ('If the prompt comes up, try 84756.\nPlease use the revised slide with the new legend.', '84756', 'Please use the revised slide with the new legend.', 'html'),
+ ("You'll need the PIN for anyone joining by telephone.\nNorthjet, all one word.\nI left room for introductions.", 'Northjet', 'I left room for introductions.', 'html'),
+ ("If you're coming from the public link, use the meeting code <em>canyonlime</em>. The internal link is on our calendar.\nWe are reviewing the first draft only.",
+  'canyonlime',
+  'We are reviewing the first draft only.',
+  'html'),
+ ('I set a new replay password because the link got forwarded. Please type <strong>RookIsland</strong> to get in.\nLet me know about any dead links in the references.',
+  'RookIsland',
+  'Let me know about any dead links in the references.',
+  'html'),
+ ('Marta: passcode for this week is 286174\nAsh: The first slide is still loading on my side.', '286174', 'The first slide is still loading on my side.', 'chat'),
+ ('Dev: what did they use for the password on the recording?\n'
+  'Marta: I copied the one off the handout, which was aldercove, but it might only work for the first link.\n'
+  "Dev: I'll note which figure is missing.",
+  'aldercove',
+  "I'll note which figure is missing.",
+  'chat'),
+ ("Iris: Enter 39287 when it prompts you.\nAsh: I'll give it a second to reconnect.", '39287', "I'll give it a second to reconnect.", 'chat'),
+ ('Dev: the meeting code is mistgarden\nDev: The abstracts are in the second tab.', 'mistgarden', 'The abstracts are in the second tab.', 'chat'),
+ ("Iris: Is there a PIN we should have?\nMarta: Should be 742689 or 317529 if you're on the alternate number.\nAsh: The external mic is much clearer.",
+  '742689|317529',
+  'The external mic is much clearer.',
+  'chat'),
+ ('Marta: try spring basin to join\nDev: I can take notes for the first half.', 'spring basin', 'I can take notes for the first half.', 'chat'),
+ ("Ash: Did they set a password for the backup room?\nDev: I'm still waiting for the render to finish.\nMarta: It's grottojune, according to Helen.\nIris: The counter shows eleven people.",
+  'grottojune',
+  "I'm still waiting for the render to finish.",
+  'chat'),
+ ("Iris: I pinned the login earlier. It's orcawindow.\nMarta: The sound works now.", 'orcawindow', 'The sound works now.', 'chat'),
+ ('Marta: if your phone asks, key in six seven two three nine\nAsh: The residents have a hard stop at noon.', 'six seven two three nine', 'The residents have a hard stop at noon.', 'chat'),
+ ('Dev: Entry code for the Zoom room is flanktower.\nIris: Use the deck I sent to all 1600 students.\nAsh: We can pause after figure six.',
+  'flanktower',
+  'Use the deck I sent to all 1600 students.',
+  'chat'),
+ ("Yara|Anyone who's dialing in, the conference code is six nine two eight.\nHugo|We're missing the slide with the wash traces.",
+  'six nine two eight',
+  "We're missing the slide with the wash traces.",
+  'vtt'),
+ ("Nell|It's probably chalk harbor.\nNell|That's the passcode on the revised invite.\nYara|The histogram labels are still backwards.",
+  'chalk harbor',
+  'The histogram labels are still backwards.',
+  'vtt'),
+ ("Hugo|Hang on, what's the access code?\nNell|Mine says pineboard, but hang on while I check whether the email was for the right session.\nYara|The poster team can go first.",
+  'pineboard',
+  'The poster team can go first.',
+  'vtt'),
+ ('Yara|When the dialog asks, paste\nYara|583917.\nEvan|The interns are still choosing a speaker.', '583917', 'The interns are still choosing a speaker.', 'vtt'),
+ ("Evan|If you enter salt cedar at the prompt it should open.\nNell|The article was in last month's newsletter.", 'salt cedar', "The article was in last month's newsletter.", 'vtt'),
+ ('Nell|The pin is honey loam today.\nYara|Shall we take the measurement in the dark?', 'honey loam', 'Shall we take the measurement in the dark?', 'vtt'),
+ ('Evan|Did anyone write down the passcode?\n'
+  'Hugo|The new standing agenda has the calibration section and the list of who brings the replacement sensor on Friday afternoon.\n'
+  'Yara|The one that worked for me was rocksedge.\n'
+  'Nell|The analysis will finish in the morning.',
+  'rocksedge',
+  'The new standing agenda has the calibration section and the list of who brings the replacement sensor on Friday afternoon.',
+  'vtt'),
+ ("Hugo|Use 614653 for the replay password.\nHugo|If that doesn't take, back out and enter 761842.\nEvan|I owe you the recruitment numbers.",
+  '614653|761842',
+  'I owe you the recruitment numbers.',
+  'vtt'),
+ ('Evan|Joining from a phone is possible.\nEvan|Put in 93581 if it asks for one.\nNell|We only have the projector until four.', '93581', 'We only have the projector until four.', 'vtt'),
+ ('Yara|I was able to join with 342876 last night.\nEvan|The committee might go a little over today.', '342876', 'The committee might go a little over today.', 'vtt')]
+KNOWN_MISS = {"orcawindow"}
+
+
+def _as_read_sixth(body: str, kind: str, tmp_path: _Path) -> str:
+    if kind == "vtt":
+        blocks = []
+        for i, part in enumerate(body.split("\n")):
+            speaker, _, words = part.partition("|")
+            blocks.append(f"00:00:{1 + 6 * i:02d}.000 --> 00:00:{5 + 6 * i:02d}.000\n<v {speaker}>{words}")
+        vtt = "WEBVTT\n\n" + "\n\n".join(blocks) + "\n"
+        return "\n".join(f"{line.speaker}: {line.text}" for line in redacted(parse_transcript(redact(vtt), "t.vtt")).lines)
+    return _as_read_realistic(body, kind, tmp_path)
+
+
+@pytest.mark.parametrize("body, secret, neighbor, kind", SIXTH)
+def test_sixth_set_loses_the_value_and_keeps_the_next_sentence(body: str, secret: str, neighbor: str, kind: str, tmp_path: _Path) -> None:
+    kept = _as_read_sixth(body, kind, tmp_path)
+    for value in secret.split("|"):
+        if value not in KNOWN_MISS:
+            assert value.lower() not in kept.lower()
+    assert neighbor in kept
+
+
+FIVE_MORE_MEETINGS = [('Retinal motion assay',
+  'The saline is at room temperature.\n'
+  'We gave the tissue five minutes to settle.\n'
+  'I lowered the lamp before turning the stage.\n'
+  'The first file is from the left eye.\n'
+  'Can we show the raw spikes first?\n'
+  'There is a big artifact at the shutter edge.\n'
+  'The second trial looks cleaner.\n'
+  'I think that one was taken with the short objective.\n'
+  'The background is brighter in the center of the image.\n'
+  "Let's use the same field for the direction sweep.\n"
+  'The animal log already has the sample identifier.\n'
+  'Each sweep has the same blank interval.\n'
+  'The photodiode leads are on the spare cart.\n'
+  'Could you pass me the timing sheet?\n'
+  'The microscope clock was a minute ahead.\n'
+  'We can align everything with the shutter pulses.\n'
+  'Mark the trials where the animal moved.\n'
+  'The exclusion list is in the manifest.\n'
+  'I will redraw the left panel tonight.\n'
+  'Do we want the arrows in degrees?\n'
+  'Use the units from the protocol.\n'
+  'We should decide how to show repeated directions.\n'
+  'Twelve sweeps fit cleanly on one page.\n'
+  'This cell starts responding before its neighbor.\n'
+  'I see a weak response in the null direction.\n'
+  'The noise band is wider in the late sweep.\n'
+  "Let's hold the intensity fixed next time.\n"
+  'Who is using the scope on Monday?\n'
+  'I can ask the imaging core.\n'
+  'We have two clean preparations in reserve.\n'
+  'Keep the control trace beside the moving bar.\n'
+  'The contour does not cross the axis.\n'
+  'That could be a difference in background.\n'
+  "Let's check the blank runs before we speculate.\n"
+  'I will label the file as preliminary.\n'
+  'Leave room to add the late recovery trial.\n'
+  'We decided to repeat the vertical sweep.\n'
+  'The cage card needs the new date.\n'
+  "I'll put the timing sheet in the binder.\n"
+  'The next assay starts after lunch.'),
+ ('Software access and imaging archive',
+  'The handoff went smoothly yesterday.\n'
+  'Rosa has editing access to the archive.\n'
+  'We can make the storage report monthly.\n'
+  'No identifying fields came through in the export.\n'
+  'The server audit is due in February.\n'
+  'Ask the core office for the revised form.\n'
+  'We moved the orientation session to Thursday.\n'
+  'Our password training is for 1600 students.\n'
+  'The next topic is the microscopy archive.\n'
+  'Exposure times are already in the manifest.\n'
+  "Don't copy the temporary storage paths.\n"
+  'We decided to keep each dataset in its own folder.\n'
+  'Where should we put the calibration frames?\n'
+  'Keep them beside the flatfield reference.\n'
+  'I can send the template after lunch.\n'
+  'The old spreadsheet had a duplication problem.\n'
+  'We checked both candidate copies.\n'
+  'The copy with the later stamp has the matched labels.\n'
+  'Alex will send the checksum log.\n'
+  'The external drive is still in the cabinet.\n'
+  'We should leave enough storage for repeat scans.\n'
+  'The radiology group will take the spare room.\n'
+  'Can someone get an estimate from facilities?\n'
+  "We'll need the width of the cart.\n"
+  'The printer has the old building name.\n'
+  'The labels should use the short project title.\n'
+  'Store the frozen aliquots on the bottom shelf.\n'
+  'The lower drawer was empty on Tuesday.\n'
+  'No one has booked the incubator for Friday.\n'
+  'The mouse imaging notes are in the second folder.\n'
+  "We'll handle access requests after the seminar.\n"
+  'The test accounts can be deleted this month.\n'
+  'Michelle can review the retention dates.\n'
+  'The approval email reached the whole group.\n'
+  "I haven't heard back about the backup schedule.\n"
+  'The reduced images are plenty for the workshop.\n'
+  'Could you send a single representative series?\n'
+  "Let's review the manifest with the trainees.\n"
+  'The dashboard will exclude the test subjects.\n'
+  "I'll write up both changes."),
+ ('Headstage fabrication standup',
+  'The ribbon cable is longer than specified.\n'
+  'A revised drawing came from the shop.\n'
+  'The connector body clears the enclosure.\n'
+  'We can shorten the standoffs after the fit check.\n'
+  'The top screw still rubs the bracket.\n'
+  'The epoxy can cure on the lower shelf.\n'
+  'Is the strain relief part of this revision?\n'
+  'We should treat it as a separate fixture.\n'
+  'The connector pin is bronze under the plating.\n'
+  'The contact resistance looks stable across repeats.\n'
+  'The second meter is in the other room.\n'
+  'A clean rag is enough for the board edge.\n'
+  'The old jig had an uneven base.\n'
+  "Let's use the thicker spacer this time.\n"
+  'The profile came in under the height limit.\n'
+  'I will label the parts before we order more.\n'
+  'Can we test both cable positions?\n'
+  'The load cell is due next week.\n'
+  'We can still do the pull test by hand.\n'
+  'Keep the load graphs together.\n'
+  'Four specimens survived all the cycles.\n'
+  'The set with a longer lead is harder to mount.\n'
+  'Leave slack near the bend.\n'
+  'We decided to keep the narrower tube.\n'
+  'The thin sheet warped after curing.\n'
+  'That corner will need one more support.\n'
+  'The adhesive is the same lot as last month.\n'
+  'I can bring the tensile coupon in tomorrow.\n'
+  'Where did we leave the small Allen key?\n'
+  'Search the red tray by the vise.\n'
+  'The serial plate is on the outside.\n'
+  'No power was attached during the test.\n'
+  'The weight is close to the drawing.\n'
+  'Please also save the uncut photo.\n'
+  'We can compare the fills after lunch.\n'
+  'The shop closed early yesterday.\n'
+  "I'll add the bending test to the work order.\n"
+  'We still need a photo of the assembled tip.\n'
+  'Use the white mat under the fixture.\n'
+  'The next order can wait until Friday.'),
+ ('Movement study screening',
+  'We are still recruiting morning volunteers.\n'
+  'The entry form is different for returning participants.\n'
+  'Start with the range of motion screen.\n'
+  'The therapist wants a shorter warmup.\n'
+  'Try the slow movement block first.\n'
+  'Neither respondent could complete the survey.\n'
+  'The new survey has a larger typeface.\n'
+  'Can we move the stop cue earlier?\n'
+  'We should run it once with the technician.\n'
+  'The tapping task takes four minutes.\n'
+  'The waiting area is on the same floor.\n'
+  'I will add the bus directions to the invitation.\n'
+  'The first participant cancelled yesterday.\n'
+  'We can use the time for practice.\n'
+  'The gait mat is already marked.\n'
+  'Keep the chair on the same side.\n'
+  'The short blocks look more stable.\n'
+  'Two subjects missed the middle cue.\n'
+  "We don't know if they heard the tone.\n"
+  'Put the tone check in the script.\n'
+  'Ask whether the headphones feel comfortable.\n'
+  'The study flyer does not list parking.\n'
+  'That information can go in the reminder.\n'
+  'We should avoid testing in the hallway.\n'
+  'Elena can reserve the quiet room.\n'
+  'Give the practice trial a visible heading.\n'
+  'Can we get a printed copy by Thursday?\n'
+  'The data collection form has a free text field.\n'
+  'Remove that field from the export view.\n'
+  'The screener can enter comments in the secure folder.\n'
+  'The staff agreed to extend the lunch break.\n'
+  'The extension leaves room for setup.\n'
+  'I will move the third visit to Monday.\n'
+  "Let's make sure the coordinator can attend.\n"
+  'The visual cue is too small on the tablet.\n'
+  'Bump up the contrast for the next run.\n'
+  'The morning group takes the later bus.\n'
+  'The battery charger is under the desk.\n'
+  'Save the change to the training checklist.\n'
+  'We are ready for the next practice visit.'),
+ ('Poster uncertainty panels',
+  'The error bars overlap for the long condition.\n'
+  'The grey curve has the highest variance.\n'
+  'Can you show the models on separate axes?\n'
+  'The legend covers the final measurement.\n'
+  'Move it to the empty corner of the panel.\n'
+  'The dashed trace is the shuffled control.\n'
+  'The same seed was used for both runs.\n'
+  'We should rerun that test with more seeds.\n'
+  'I saved the figure before changing the font.\n'
+  'There is an extra tick at the left edge.\n'
+  'The point estimates are in the table.\n'
+  'We can include the interval around each estimate.\n'
+  'Where did the normalization step change?\n'
+  'The updated script starts after the filtering block.\n'
+  'Check the first run with the newer baseline.\n'
+  'We decided to use paired plots for repeats.\n'
+  'Keep the grouping the same as the table.\n'
+  'The confidence band is hard to see there.\n'
+  'Add an outline when you export it.\n'
+  'The blue curve includes the practice session.\n'
+  'That session should be removed.\n'
+  "I'll regenerate the plot from the new manifest.\n"
+  'The caption can mention that choice.\n'
+  'We will present the raw measurements first.\n'
+  'There is still room for a small methods panel.\n'
+  'The poster needs a brief limitations paragraph.\n'
+  'We did not sample at the highest exposure.\n'
+  'Could that explain the plateau?\n'
+  "We can say the experiment didn't reach that range.\n"
+  'The conference allows a single page supplement.\n'
+  'The figure numbers have shifted since last week.\n'
+  'Match the main captions to the current panels.\n'
+  'Use one footnote for the two control groups.\n'
+  'I will label the missing trial in the table.\n'
+  'I think the abstract mentions the old time point.\n'
+  'Reread the final sentence before we submit.\n'
+  'Antonia can proof the figure references tomorrow.\n'
+  'Leave the images in the original format.\n'
+  'The lab printer has enough paper.\n'
+  "We'll do the last check on Friday.")]
+
+
+@pytest.mark.parametrize("name, text", FIVE_MORE_MEETINGS)
+def test_five_more_research_meetings_keep_every_line(name: str, text: str) -> None:
+    said = [row.split(": ", 1)[-1] for row in text.strip().splitlines()]
+    kept = [line.text for line in redacted(parse_transcript(redact(text), "meeting.txt")).lines]
+    assert [(a, b) for a, b in zip(said, kept, strict=True) if a != b] == []

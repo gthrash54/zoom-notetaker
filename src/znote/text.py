@@ -328,14 +328,20 @@ _GIVES_VALUE = re.compile(
 )
 # "enter 581093 when Zoom asks", "When Zoom asks, type 859276", "Zoom asked me to enter something to join":
 # a login sentence without a login word. "Enter the study ID when prompted" is not one (see _enters_a_value).
-_ENTRY_VERB = r"(?:enter|type|key in|input|paste|put in)"
+_ENTRY_VERB = r"(?:enter|type|key in|input|paste|put in|use|try|dial)"
+_ASKER = r"(?:zoom|it|the\s+\w+|they|your\s+\w+|you(?:'re| are)?)"
+_ASK_VERB = r"(?:asks?|asked|prompts?|prompted|requests?|requested|comes\s+up|appears|pops\s+up|shows\s+up)"
 _ZOOM_ASKS = (
-    r"(?:when\s+(?:zoom|it|the\s+\w+|they|you(?:'re| are)?)\s+(?:asks?|prompts?|requests?|asked)(?:\s+(?:you|for\s+(?:it|one|that)))?"
-    r"|when\s+(?:prompted|asked)|at the prompt|to\s+(?:join|get\s+in|log\s?in|sign\s+in))"
+    rf"(?:(?:when|if|once|whenever)\s+{_ASKER}\s+{_ASK_VERB}(?:\s+(?:you|for\s+(?:it|one|that|a\s+\w+)))?"
+    r"|(?:when|if|once)\s+(?:prompted|asked)|at the prompt|to\s+(?:join|get\s+in|log\s?in|sign\s+in))"
 )
 _ENTERED_VALUE = re.compile(
     rf"(?i)\b{_ENTRY_VERB}\b(?P<what>[^.!?\n]{{0,60}}?)\b{_ZOOM_ASKS}\b"
-    rf"|\b{_ZOOM_ASKS}\W+(?:just\s+|please\s+|simply\s+)?(?:{_ENTRY_VERB}|use)\b(?P<after>[^.!?\n]{{0,60}})"
+    rf"|\b{_ZOOM_ASKS}\W+(?:just\s+|please\s+|simply\s+)?{_ENTRY_VERB}\b(?P<after>[^.!?\n]{{0,60}})"
+    # "You'll need nutmegstation to open it", "I was able to join with 342876 last night"
+    r"|\bneed(?:s|ed)?\s+(?P<need>\S+(?:\s+\S+)?)\s+to\s+(?:open|join|get\s+in|unlock|access|watch|view|play|log\s?in|sign\s+in)\b"
+    r"|\b(?:join(?:ed|ing)?|get(?:ting)?\s+in|got\s+in|log(?:ged|ging)?\s+in|sign(?:ed|ing)?\s+in|open(?:ed)?\s+it|unlock(?:ed)?\s+it)"
+    r"\s+with\s+(?P<with>\S+(?:\s+\S+)?)"
 )
 _VAGUE = re.compile(
     r"(?i)^\W*(?:something|it|this|that|these|those|one|the following|the (?:code|number|digits|word|one|value)"
@@ -381,13 +387,30 @@ def _has_value(sentence: str) -> bool:
     return any(_looks_like_a_secret(t.group(0)) for t in _TOKEN.finditer(sentence))
 
 
-def _enters_a_value(sentence: str) -> bool:
-    """True for an instruction to enter a value or "something" when Zoom asks. Not "Enter the study ID when prompted"."""
+def _password_like(words: str) -> bool:
+    """One or two bare words that could be a passcode: lowercase, camel case or with digits. Not "Python" or "the study ID"."""
+    tokens = re.findall(r"[^\s.,;:!?\"']+", words)
+    if not 0 < len(tokens) <= 2 or _DETERMINER.match(words) or not _could_hold_value(words):
+        return False
+    return all(t.islower() or re.search(r"[a-z][A-Z]|\d", t) for t in tokens)
+
+
+def _enters_a_value(sentence: str, own: bool = False) -> bool:
+    """True for an instruction to enter a value or "something" when Zoom asks, or a value needed to get in.
+
+    "enter 581093 when Zoom asks", "When you're prompted, just paste CobaltParcel", "You'll need
+    nutmegstation to open it", "I joined with 342876". Not "Enter the study ID when prompted",
+    "You need Python to open it" or "We joined with 12 people". With `own`, only when the value
+    itself is in the sentence ("enter something to join" does not count).
+    """
     for found in _ENTERED_VALUE.finditer(sentence):
-        what = found.group("what") if found.group("what") is not None else found.group("after")
-        words = what.split()
-        if _has_value(what) or _VAGUE.match(what) or (words and len(words) <= 2 and not _DETERMINER.match(what) and _could_hold_value(what)):
-            return True  # a value, "something", or a bare uncommon word or two ("enter tidepool when prompted")
+        if found.group("with") is not None:
+            if _has_value(_COUNT.sub("", found.group("with"))):
+                return True
+            continue
+        what = next(g for g in (found.group("what"), found.group("after"), found.group("need")) if g is not None)
+        if _has_value(what) or _password_like(what) or (not own and _VAGUE.match(what)):
+            return True
     return False
 
 
@@ -399,6 +422,14 @@ def _offers_value(sentence: str) -> bool:
     return False
 
 
+def _looks_like_an_answer(reply: str) -> bool:
+    """A value, "it's ...", "says ...", or a bare word or two: what an answer to "what's the passcode?" looks like."""
+    named = (m.group(1).lower() for m in re.finditer(r"(?i)\b(?:is|was|are|were|says|said|reads)\s+[\"'\u201c\u2018]?([A-Za-z][\w'-]*)", reply))
+    return _has_value(reply) or _starts_with_a_value(reply) or bool(_HEDGED_VALUE.search(reply)) or _password_like(reply) or any(
+        w not in _COMMON and w not in _NOT_A_VALUE for w in named
+    )
+
+
 def _answers(reply: str) -> bool:
     """True for the reply to a question that asks for a login: short, or up to 25 words with a value or "it's ..." in it."""
     words = len(reply.split())
@@ -406,7 +437,7 @@ def _answers(reply: str) -> bool:
         return True
     if not 0 < words <= _ANSWER_REACH:
         return False
-    named = (m.group(1).lower() for m in re.finditer(r"(?i)\b(?:is|was|are|were)\s+[\"'\u201c\u2018]?([A-Za-z][\w'-]*)", reply))
+    named = (m.group(1).lower() for m in re.finditer(r"(?i)\b(?:is|was|are|were|says|said|reads)\s+[\"'\u201c\u2018]?([A-Za-z][\w'-]*)", reply))
     return _has_value(reply) or bool(_HEDGED_VALUE.search(reply)) or any(w not in _COMMON and w not in _NOT_A_VALUE for w in named)  # "... was kestrelcairn"
 
 
@@ -515,9 +546,15 @@ def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
         wrapped = same and not _FINISHED.search(text) and _continues(next_line)  # "the passcode for tomorrow" / "is bluebird."
         asked = bool(_ASKS_FOR_IT.search(last))  # "Do you have the passcode?" / "It's winter fern."
         offered = _offers_value(reply) and len(reply.split()) <= 40  # "Noor: Try four nine six one when Zoom asks."
-        answer = (asked and _answers(reply)) or offered or _short_reply(reply) and (_starts_with_a_value(reply) or bool(_ADDS_ANOTHER.match(reply)))
+        later = next((j for j in range(nxt + 1, min(nxt + 3, len(rows))) if rows[j][0] is not None), None)
+        later_spans = _sentences_of(texts[later]) if later is not None else []
+        later_first = texts[later][later_spans[0][0] : later_spans[0][1]] if later_spans else ""
+        # "Ash: Did they set a password?" / "Dev: I'm still waiting for the render." / "Marta: It's grottojune."
+        skip_next = asked and not same and not _looks_like_an_answer(reply) and rows[later][0] != rows[i][0] and _looks_like_an_answer(later_first) if later is not None else False
+        answer = (asked and not skip_next and _answers(reply)) or offered or _short_reply(reply) and (_starts_with_a_value(reply) or bool(_ADDS_ANOTHER.match(reply)))
         missing = not _has_own_value(last)  # the login sentence did not say the value itself, so it comes next
-        if (same and missing and _short_reply(reply)) or answer or wrapped or same and (_hands_over(reply) or _LABEL_AT_END.search(last)):
+        took_next = bool((same and missing and _short_reply(reply)) or answer or wrapped or same and (_hands_over(reply) or _LABEL_AT_END.search(last)))
+        if took_next:
             drop_next = {0}
             if len(ahead) > 1 and _second_reply(next_line[ahead[1][0] : ahead[1][1]]):
                 drop_next.add(1)
@@ -525,7 +562,10 @@ def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
         # "Maya: The session needs a new pin." / "Noor: I'll send it here." / "Noor: It's 7539 for attendees."
         for later in [j for j in range(nxt + 1, min(nxt + 3, len(rows))) if rows[j][0] is not None][:1]:
             then = _sentences_of(texts[later])
-            if then and _starts_with_a_value(texts[later][then[0][0] : then[0][1]]) and _short_reply(texts[later][then[0][0] : then[0][1]]):
+            first = texts[later][then[0][0] : then[0][1]] if then else ""
+            # "Evan: Did anyone write down the passcode?" / "Hugo: (about something else)" / "Yara: The one that worked for me was rocksedge."
+            late_answer = asked and not took_next and rows[later][0] != rows[i][0] and _answers(first)
+            if then and (_starts_with_a_value(first) and _short_reply(first) or late_answer):
                 texts[later] = out[later] = _replace(texts[later], then, {0})
     return out
 
@@ -552,6 +592,8 @@ def _has_own_value(sentence: str) -> bool:
     """
     if "[removed]" in sentence or _has_value(sentence) or re.search(r"[\"\u201c'\u2018][^\"\u201d'\u2019]{2,40}[\"\u201d'\u2019]", sentence):
         return True
+    if _enters_a_value(sentence, own=True):
+        return True  # "You'll need nutmegstation to open it."
     used = re.search(r"(?i)\b(?:use|type|enter|input|paste|key in|try)\s+([A-Za-z][\w'-]*)", sentence)
     if used and used.group(1).lower() not in _COMMON and used.group(1).lower() not in _NOT_A_VALUE:
         return True  # "use blue heron", "Use oak lane as the password"
@@ -593,7 +635,10 @@ _CONDITION = frozenset(
     "bent broken loose missing shorted damaged corroded floating grounded connected disconnected high low open closed stuck cracked "
     "dirty clean worn snapped straight tight seated unseated live dead hot cold soldered unsoldered oxidized flaky intermittent "
     "gold plated copper brass steel nickel tin platinum iridium tungsten short long longer shorter thin thick bad fine misaligned "
-    "aligned recessed flush exposed insulated bare positive negative reversed swapped".split()
+    "aligned recessed flush exposed insulated bare positive negative reversed swapped bronze aluminum aluminium titanium stainless "
+    "carbon plastic ceramic rubber glass epoxy nylon teflon kapton polyimide oxide coated uncoated painted covered hidden visible "
+    "attached detached glued crimped welded mounted unmounted inside outside under over above below behind beside between near "
+    "next against toward towards into onto underneath beneath within without".split()
 )
 _FILLER = frozenset("still now just actually probably really the a an again currently also usually".split())
 

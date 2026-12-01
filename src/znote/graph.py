@@ -17,6 +17,7 @@ Docs used (read 2026-11-30):
 from __future__ import annotations
 
 import base64
+import fcntl
 import hashlib
 import http.client
 import json
@@ -27,10 +28,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from .config import Config
 from .text import atomic_write, printable, redact
@@ -277,8 +279,22 @@ def _finish_login(cfg: Config, status: int, parsed: dict) -> None:
     _save_token(cfg, parsed)
 
 
+@contextmanager
+def _token_lock(cfg: Config) -> Iterator[None]:
+    """One refresh at a time, also across processes (the 5-minute run and the recorder)."""
+    cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    with open(cfg.state_dir / "graph_token.lock", "w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 def access_token(cfg: Config) -> str:
     """Trade the saved refresh token for a short-lived access token. Saves the replacement refresh token."""
+    with _token_lock(cfg):
+        return _access_token(cfg)
+
+
+def _access_token(cfg: Config) -> str:
     record = _load_token(cfg)
     if record is None:
         raise SignInNeeded("Not signed in to Microsoft with this config. Run `znote auth login`.")
