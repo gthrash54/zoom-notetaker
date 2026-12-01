@@ -278,8 +278,7 @@ def test_a_recording_goes_to_the_meetings_inbox_folder_and_becomes_its_note(cfg:
     assert seen.current is not None and seen.current.part.exists()
     title, body = notices[-1]
     assert "Tell the group" in body and recorder.TELL_THE_GROUP in body and recorder.SCOPE in body
-    assert _step(cfg, "2026-12-02 13:02", seen, None, windows) == "keep"  # the call just ended
-    assert _step(cfg, "2026-12-02 13:03", seen, None, windows).startswith("stopped")
+    assert _step(cfg, "2026-12-02 13:02", seen, None, windows).startswith("stopped")  # the call ended after the scheduled end
     assert seen.current is None and not recorder.leftovers(cfg)
     saved = list(demo.journal_club_folder(cfg).glob("znote recording *.ogg"))
     assert [p.name for p in saved] == ["znote recording 12.01.00.ogg"]
@@ -504,7 +503,9 @@ def test_turning_the_microphone_off_while_recording_stops_recording_it(cfg: Conf
 
     assert recorder.step(off, AT("2026-12-02 12:20:10"), seen, CALL, windows, AT("2026-12-02 12:20"), popen=Watched).startswith("started")
     assert CALL.microphone not in started[-1] and started[-1].count("-i") == 1  # the new file has no microphone
-    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]  # the first 19 minutes are kept
+    assert not list(demo.journal_club_folder(cfg).glob("*.ogg"))  # parts are filed when the recording ends
+    assert recorder.step(off, AT("2026-12-02 13:05"), seen, None, windows, AT("2026-12-02 13:05"), popen=Watched).startswith("stopped")
+    assert sorted(p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")) == ["znote recording 12.01.00.ogg", "znote recording 12.20.10.ogg"]
 
 
 def test_record_stop_also_works_when_the_config_has_a_bad_address(cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
@@ -671,8 +672,7 @@ def test_every_call_records_a_call_that_is_no_meeting_and_gives_it_a_note(cfg: C
     assert _step(cfg, "2026-12-02 15:00", seen, CALL, free).startswith("started call")
     title, body = notices[-1]
     assert title == "znote is recording this Zoom call" and "record discard" in body and recorder.TELL_THE_GROUP in body
-    assert _step(cfg, "2026-12-02 15:40", seen, None, free) == "keep"
-    assert _step(cfg, "2026-12-02 15:40:40", seen, None, free).startswith("stopped")
+    assert _step(cfg, "2026-12-02 15:40", seen, None, free).startswith("stopped")  # a call that is no meeting ends with its first gap
     folder = _call_folder(cfg)
     assert folder.name.startswith("2026-12-02 Zoom call 15.00 (")
     assert sorted(p.name for p in folder.iterdir()) == [".znote-call.json", "znote recording 15.00.00.ogg"]
@@ -807,4 +807,53 @@ def test_a_headset_switch_starts_a_new_file_on_the_new_devices(cfg: Config, noti
 
     assert recorder.step(cfg, AT("2026-12-02 12:20:10"), seen, headset, windows, AT("2026-12-02 12:20"), popen=Watched).startswith("started")
     assert headset.microphone in started[-1] and headset.speaker in started[-1]
-    assert sorted(p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")) == ["znote recording 12.01.00.ogg"]  # the first part is filed
+    assert not list(demo.journal_club_folder(cfg).glob("*.ogg"))  # the first part waits for the end of the recording
+    recorder.step(cfg, AT("2026-12-02 13:02"), seen, None, windows, AT("2026-12-02 13:02"), popen=Watched)
+    assert sorted(p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")) == ["znote recording 12.01.00.ogg", "znote recording 12.20.10.ogg"]
+
+
+# ---- round 26 --------------------------------------------------------------------------------
+
+
+def test_discard_deletes_every_part_also_after_a_headset_switch(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen, free, headset = Watcher(), [], Call(speaker="bluez_output.headset.monitor", microphone="bluez_input.headset")
+    _step(cfg, "2026-12-02 15:00", seen, CALL, free)
+    assert _step(cfg, "2026-12-02 15:10", seen, headset, free).startswith("devices changed")
+    assert _step(cfg, "2026-12-02 15:10:10", seen, headset, free).startswith("started call")
+    recorder.request_stop(cfg, AT("2026-12-02 15:20"), discard_it=True)
+    assert _step(cfg, "2026-12-02 15:20:05", seen, headset, free).startswith("discarded")
+    assert not [p for p in cfg.inbox.iterdir() if "Zoom call" in p.name] and not recorder.leftovers(cfg)  # neither part is anywhere
+
+
+def test_a_stop_holds_until_the_call_ends_also_into_a_followed_meeting(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 11:40", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 11:40")))
+    recorder.request_stop(cfg, AT("2026-12-02 11:45"))
+    assert _step(cfg, "2026-12-02 11:45:05", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 11:45:05"))).startswith("stopped")
+    assert _step(cfg, "2026-12-02 12:01", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01"))) == "wait"  # Journal Club began, same call: not recorded
+    assert _step(cfg, "2026-12-02 13:35", seen, CALL, []) == "wait"  # nor after its grace time, while the call goes on
+    assert _step(cfg, "2026-12-02 13:40", seen, None, []) == "wait"  # the call ended
+    assert _step(cfg, "2026-12-02 14:00", seen, CALL, []).startswith("started call")  # a new call is recorded again
+
+
+def test_after_an_overrun_a_gap_ends_the_recording_and_the_next_call_is_not_added(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    late = due(cfg, _rows(cfg), AT("2026-12-02 13:10"))
+    assert _step(cfg, "2026-12-02 13:10", seen, CALL, late) == "keep"  # the meeting runs over
+    assert _step(cfg, "2026-12-02 13:10:10", seen, None, late).startswith("stopped")  # you left: after the end, the first gap ends it
+    assert _step(cfg, "2026-12-02 13:10:30", seen, CALL, late).startswith("not on now")  # another call, 20 seconds later: not added
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
+
+
+def test_turning_every_call_off_stops_a_call_recording(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen, free = Watcher(), []
+    _step(cfg, "2026-12-02 15:00", seen, CALL, free)
+    cfg.path.write_text(cfg.path.read_text().replace("every_call = true", "every_call = false"))
+    off = config_module.load(cfg.path)
+    assert _step(off, "2026-12-02 15:10", seen, CALL, free).startswith("stopped")
+    assert _step(off, "2026-12-02 15:10:10", seen, CALL, free) == "wait"
