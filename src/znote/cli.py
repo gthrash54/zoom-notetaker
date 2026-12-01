@@ -78,7 +78,11 @@ def cmd_demo(args: argparse.Namespace) -> int:
         print("Summaries use the local model and take about a minute each on this computer.")
     sample = demo.story(root, print, use_model=not args.no_model)
     print(f"\nSample note: {sample}")
-    print("Look around with: znote --demo status   |   znote --demo upcoming --all")
+    if args.dir:  # --demo looks in the default place, so name this one
+        where = shell_word(str(root.absolute() / "config.toml"))
+        print(f"Look around with: znote --config {where} status   |   znote --config {where} upcoming --all")
+    else:
+        print("Look around with: znote --demo status   |   znote --demo upcoming --all")
     return 0
 
 
@@ -206,7 +210,8 @@ def cmd_summarize(args: argparse.Namespace) -> int:
             row = state.by_short(args.id)
             if row is None:
                 raise ConfigError(f"No followed meeting has the ID {args.id!r}.")
-            if row["state"] not in ("done", "pending_summary"):
+            saved = pipeline._cached_for(pipeline._work(cfg, row)) == row["used_set"] != ""
+            if row["state"] not in ("done", "pending_summary") and not (row["state"] == "failed" and saved):
                 raise ConfigError(f"{row['series']} has no transcript to summarize yet ({pipeline.STATUS_TEXT[row['state']].lower()}).")
             for old in (cfg.state_dir / "work" / row["short"]).glob("summary-*.json"):
                 old.unlink()
@@ -289,7 +294,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         check("Vault", False, f"folder not found: {cfg.vault}. Set [notes] vault to your Obsidian vault")
     found = cfg.recordings_dir.is_dir()
     check("Zoom recording folder", True, str(cfg.recordings_dir) if found else f"{cfg.recordings_dir} is not there yet. Zoom makes it with your first recording")
-    check("Inbox", True, f"{cfg.inbox} (made when first needed)" if not cfg.inbox.exists() else str(cfg.inbox))
+    if cfg.inbox.exists() and not cfg.inbox.is_dir():
+        check("Inbox", False, f"{cfg.inbox} is a file, not a folder. Set [inbox] path to a folder")
+    else:
+        check("Inbox", True, f"{cfg.inbox} (made when first needed)" if not cfg.inbox.exists() else str(cfg.inbox))
     if cfg.calendar_source == "fixture":
         check("Calendar", bool(cfg.calendar_fixture and cfg.calendar_fixture.exists()), f"fixture file {cfg.calendar_fixture}")
     else:  # in the order you do them

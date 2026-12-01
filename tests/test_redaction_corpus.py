@@ -25,6 +25,9 @@ KEEP = [
  "Password requirements: at least 12 characters.", "Password manager: Bitwarden", "docs at https://example.org/help/zoom.us/meeting", "This file is password-protected.",
  "The portal is password-free now.", "Use a password manager, e.g. Bitwarden. It is free.",
  "The passcode is the same, etc. Room: Rm204.", "Password reset: contact the help desk.", "Use password-based login for now.",
+ "The password went to the U.S. office.", "This app is password-optional.", "In 2024 the password changed twice.", "My PubMed password expired.",
+ "The password for the 2FA portal changed at 10:30 a.m.", "We use H1N1 data, no password needed.", "The REDCap password expired. Use project R01NS1234 for the budget.",
+ "Password requirements: at least 12 characters, one digit.",
 ]
 
 GONE = [
@@ -48,7 +51,11 @@ GONE = [
  ("Passcode (case sensitive): BlueFox42", "BlueFox42"), ("The passcode has changed: BlueFox42", "BlueFox42"), ("Passcode for the 10:30 a.m. Journal Club: BlueFox42", "BlueFox42"),
  ("Passcode-BlueFox", "BlueFox"), ("Password: ‘O’Brien42’", "Brien42"), ("https://example.com/r?u=https%3A%2F%2Fzoom.us%3A443%2Fj%2F91234567890", "91234567890"),
  ("The passcode has changed: bluebird", "bluebird"), ("Passcode (new): tiger", "tiger"),
- ("Passcode for the U.S. Team: BlueFox42", "BlueFox42"), ("Passcode reset to: BlueFox42", "BlueFox42"), ("Passcode-bluefox", "bluefox"), ("Passcode-BLUEFOX", "BLUEFOX"),
+ ("Passcode for the U.S. Team: BlueFox42", "BlueFox42"),
+ ("Passcode only for today: BlueFox42", "BlueFox42"), ("Passcode update: BlueFox42", "BlueFox42"), ("**Passcode for the 10:30 a.m. meeting:**\nBlueFox42", "BlueFox42"),
+ ("Passcode for the follow-up session with the external collaborators:\nBlueFox42", "BlueFox42"), ("Passcode:\n- BlueFox42", "BlueFox42"),
+ ("Use BlueFox42 as the passcode tomorrow.", "BlueFox42"), ("Password: \u2018O\u2019Neil-Smith42\u2019", "Smith42"), ("424242 is the passcode", "424242"),
+ ("The passcode is BlueFox, all one word.", "BlueFox"), ("Passcode update for the lab: Xy_9*@-z", "Xy_9"), ("Passcode reset to: BlueFox42", "BlueFox42"), ("Passcode-bluefox", "bluefox"), ("Passcode-BLUEFOX", "BLUEFOX"),
  ("Passcode-Blue_Fox", "Blue_Fox"), ("Passcode (case sensitive):\nBlueFox42", "BlueFox42"), ("> Passcode:\n> BlueFox42", "BlueFox42"), ("**Passcode (case sensitive):**\nBlueFox42", "BlueFox42"),
 ]
 

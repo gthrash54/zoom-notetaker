@@ -1449,3 +1449,43 @@ def test_a_summary_that_fails_is_tried_again_from_the_same_saved_transcript(root
     run_at(cfg, "2026-11-30 13:15", model)  # an hour later: the summary is made, from the same transcript
     after = rows(cfg)[LAB]
     assert after["state"] == "done" and after["source"] == lab["source"] and "journal club to Wednesdays" in note_text(after)
+
+
+# ---- twelfth review --------------------------------------------------------------------------
+
+
+def test_doctor_says_when_the_inbox_is_a_file(root: Path, cfg: Config, capsys: pytest.CaptureFixture) -> None:
+    import shutil
+
+    if cfg.inbox.is_dir():
+        shutil.rmtree(cfg.inbox)
+    cfg.inbox.write_text("not a folder", encoding="utf-8")
+    main(["--config", str(cfg.path), "doctor"])
+    line = next(row for row in capsys.readouterr().out.splitlines() if "Inbox" in row)
+    assert "FIX" in line and "is a file, not a folder" in line
+
+
+def test_a_demo_in_another_folder_prints_commands_for_that_folder(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    target = tmp_path / "my demo"
+    assert main(["demo", "--no-model", "--dir", str(target)]) == 0
+    hint = next(row for row in capsys.readouterr().out.splitlines() if row.startswith("Look around with:"))
+    command = hint.split(": ", 1)[1].split("   |   ")[0]
+    assert shlex.split(command)[:3] == ["znote", "--config", str((target / "config.toml").absolute())]
+
+
+def test_a_new_summary_can_be_asked_for_while_a_failed_one_waits(root: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    from znote import pipeline
+
+    demo.add_monday_recordings(root)
+
+    class Broken(FakeModel):
+        def ask(self, system: str, user: str) -> dict:
+            raise RuntimeError("HTTP 500 from the model")
+
+    run_at(cfg, "2026-11-30 11:55", Broken())
+    lab = rows(cfg)[LAB]
+    assert lab["state"] == "failed"
+    fake = FakeModel()
+    monkeypatch.setattr(pipeline, "make_model", lambda cfg: fake)
+    assert main(["--config", str(cfg.path), "--now", "2026-11-30T12:00", "summarize", lab["short"]]) == 0
+    assert rows(cfg)[LAB]["state"] == "done" and "journal club to Wednesdays" in note_text(rows(cfg)[LAB])

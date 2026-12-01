@@ -55,12 +55,13 @@ _OTHER_NAME = re.compile(
     r"(?i)[*_`~]{0,3}[\s-](?:polic(?:y|ies)|managers?|resets?(?!\s+to\b)|protect(?:ion|ed)|requirements?|rules?|fields?|prompts?|hints?|changes?|expir(?:y|ation)|rotation|"
     r"strength|length|complexity|recovery|vault|files?|database|sharing|hygiene|security|standards?|generator|checker|attempts?|box|page|screen|form|dialog|"
     r"problems?|issues?|fatigue|spraying|cracking|hash(?:es|ing)?|lists?|storage|sync|store|safe|book|sheet|spreadsheet|training|audit|updates?|"
-    r"authentication|logins?|entry|less|free|etiquette|habits?|reuse|leak|leaks|breach|breaches|based|only|related|enabled|locked|style|type|types)\b"
+    r"authentication|logins?|entry|less|free|etiquette|habits?|reuse|leak|leaks|breach|breaches|based|related|enabled|locked|style|type|types)\b"
 )
 _QUOTES = {'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"}
 _SAYS = re.compile(r"(?i)\b(?:is|was|are|will be)\b\s*:?")
 _NEXT_WORD = re.compile(r"[*_`~]{0,3}(?:\s+|-)[*_`~]{0,3}")  # "passcode 424242", "Passcode-RedPine42"
-_BEFORE_VALUE = re.compile(r"[\s*_`~|>]*")  # spaces, Markdown emphasis marks, the bar of a table cell, the ">" of a quoted reply
+# spaces, Markdown emphasis marks, the bar of a table cell, the ">" of a quoted reply, a list bullet at the start of a line
+_BEFORE_VALUE = re.compile(r"(?:[\s*_`~|>]|(?<=\n)\s*(?:[-+\u2022]|\d{1,2}[.)])(?=\s))*")
 _DIGIT_GROUPS = re.compile(r"\d{1,5}(?:[ -]\d{1,5}){1,7}(?!\w)")  # "424 242", "4 2 4 2 4 2"
 _DIGIT_WORD_RUN = re.compile(rf"(?i){_DIGIT_WORDS}(?:[ ,-]+{_DIGIT_WORDS}){{2,}}(?![a-z])")  # "four two four, two four two"
 _ONE_WORD = re.compile(r"[^\s\"|]*[^\s.,;:!?\"')\]|]")  # to the next space. Dots and apostrophes inside stay, the sentence's last mark does not.
@@ -68,6 +69,31 @@ _ENDS_HERE = r"[\"'*_`~]*\s*(?:$|[.,;:!?)\](\u2014\u2013-]|\b(?:and|but|or|so|th
 _AFTER_A_MARK = re.compile(_ENDS_HERE + r"|for|to|as)\b)", re.I)  # "...: bluebird, if you need it", "...: bluebird (all lowercase)"
 _AFTER_A_REMARK = re.compile(_ENDS_HERE + r")\b)", re.I)  # "the passcode is tiger.", "is tiger and ..."
 _DONE = frozenset({"removed", "number removed", "join link removed", "dial-in removed"})
+_TOKEN = re.compile(r"[^\s\"'()\[\]|,;:!?]+")
+_CLOCK = re.compile(r"\d{1,2}[:.]\d{2}(?:[ap]\.?m\.?)?|\d{1,2}[ap]\.?m\.?", re.I)
+
+
+def _looks_like_a_secret(token: str, before: bool = False) -> bool:
+    """True for a token shaped like a passcode: letters mixed with digits, BlueFox-style capitals, symbols, or 6+ digits.
+
+    Plain words, short numbers, years, times and prices are not. Before the word "passcode" the
+    bar is higher (`before`): a value usually follows its label, and names such as "PubMed" or
+    "H1N1" often come first ("my PubMed password").
+    """
+    token = token.strip(".*_`~-")
+    if len(token) < 4 or _CLOCK.fullmatch(token) or token.lower() in _DONE:
+        return False
+    letters = sum(ch.isalpha() for ch in token)
+    digits = sum(ch.isdigit() for ch in token)
+    if digits and not letters:
+        return digits >= 6 and token.isdigit()  # 424242, not 2024 or 30
+    if digits and letters:
+        return len(token) >= (6 if before else 5)  # BlueFox42, ab12cd, but not "2FA" or "H1N1"
+    if before:
+        return False
+    if any(not ch.isalnum() for ch in token):
+        return bool(re.search(r"[A-Za-z][^A-Za-z0-9\s.'-][A-Za-z0-9]", token))  # Xy_z*@q, but not "e-mail" or "O'Brien"
+    return bool(re.search(r"[a-z][A-Z]", token)) and len(token) >= 6  # BlueFox, but not "iOS"
 # After "the passcode is": words that say something about the passcode and are not the passcode.
 _NOT_A_VALUE = frozenset(
     "a an the on in at for to of with by from as not no yes required optional needed necessary down up wrong right correct incorrect different "
@@ -144,7 +170,7 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
     """
     line_end = text.find("\n", after)
     line_end = len(text) if line_end < 0 else line_end
-    if re.fullmatch(r"[^\n:=]{0,40}[:=][*_`~\s]*", text[after:line_end]):  # "Passcode:" or "Passcode (case sensitive):" ends its line: the value is on the next one
+    if re.fullmatch(r"(?:[^\n:=]|(?<=\d):(?=\d)){0,80}[:=][*_`~\s]*", text[after:line_end]):  # "Passcode:" or "Passcode (case sensitive):" ends its line: the value is on the next one
         following = text.find("\n", line_end + 1)
         line_end = len(text) if following < 0 else following
     limit = min(line_end, after + 200)
@@ -161,10 +187,16 @@ def _passcode_value(text: str, after: int) -> tuple[int, int] | None:
             return None
         if value and len(value[2]) >= 4 and any(ch.isdigit() for ch in value[2]):
             return value[0], value[1]
-        if value and "-" in spaced.group(0) and not _OTHER_NAME.match(clause, after):
-            return value[0], value[1]  # "Passcode-BlueFox", "Passcode-bluefox", but not "password-protected"
+        if value and "-" in spaced.group(0) and not _OTHER_NAME.match(clause, after) and value[2].lower() not in _NOT_A_VALUE:
+            return value[0], value[1]  # "Passcode-BlueFox", "Passcode-bluefox", but not "password-protected" or "password-optional"
 
     if _OTHER_NAME.match(clause, after):
+        # "Password policy: minimum 12 characters", "Password manager: Bitwarden": about something else.
+        # Unless what follows the label is shaped like a secret ("Passcode update: BlueFox42").
+        for mark in _LABEL_MARK.finditer(clause, after, min(len(clause), after + 60)):
+            value = _read_value(clause, mark.end())
+            if value and not settled(value) and (value[3] or _looks_like_a_secret(value[2])):
+                return value[0], value[1]
         return None
     marks = list(_LABEL_MARK.finditer(clause, after))
     comma = clause.find(",", after)
@@ -211,7 +243,38 @@ def _redact_passcodes(text: str) -> str:
             out += [text[done : span[0]], "[removed]"]
             done = span[1]
     out.append(text[done:])
-    return "".join(out)
+    return _secrets_near_the_word("".join(out))
+
+
+def _secrets_near_the_word(text: str) -> str:
+    """A second check that does not depend on wording: near "passcode" or "password", a token shaped like a secret goes.
+
+    It looks up to 6 tokens before the word and 10 after, inside the same line. It catches what
+    the procedure above cannot read ("Use BlueFox42 as the passcode", "Passcode update for the
+    U.S. Team: BlueFox42"), and leaves plain words, short numbers, years and times alone.
+    """
+    hits: list[tuple[int, int]] = []
+    for key in _KEYWORD.finditer(text):
+        start = text.rfind("\n", 0, key.start()) + 1
+        for found in _SENTENCE_BREAK.finditer(text, start, key.start()):
+            start = found.end()  # only the keyword's own sentence
+        end = text.find("\n", key.end())
+        end = len(text) if end < 0 else end
+        stop = _SENTENCE_BREAK.search(text, key.end(), end)
+        end = stop.start() + 1 if stop else end
+        before = list(_TOKEN.finditer(text, start, key.start()))[-6:]
+        after = list(_TOKEN.finditer(text, key.end(), end))[:10]
+        if end < len(text) and text[end : end + 1] == "\n" and not any(_looks_like_a_secret(m.group(0)) for m in after):
+            following = text.find("\n", end + 1)  # the label ends its line: the value may start the next one
+            after += list(_TOKEN.finditer(text, end + 1, len(text) if following < 0 else following))[:2] if text[key.end() : end].rstrip(" *_`~").endswith((":", "=")) else []
+        hits += [(m.start(), m.end()) for m in before if _looks_like_a_secret(m.group(0), before=True) and "http" not in m.group(0).lower()]
+        hits += [(m.start(), m.end()) for m in after if _looks_like_a_secret(m.group(0)) and "http" not in m.group(0).lower()]
+    for start, end in sorted(set(hits), reverse=True):
+        token = text[start:end]
+        core = token.strip(".*_`~-")
+        lead = token.index(core) if core else 0
+        text = text[: start + lead] + "[removed]" + text[start + lead + len(core) :]
+    return text
 
 
 def redact(text: str) -> str:
