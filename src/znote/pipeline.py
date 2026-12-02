@@ -915,31 +915,33 @@ def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: 
         _fail(cfg, state, now, report, state.occurrence(row["key"]), err, used_set)
 
 
-AFTER_THE_END = "Its recording waits for a calendar reading made after the meeting, to be sure it was not canceled."
+AFTER_THE_END = "Waits for a calendar reading made after the meeting, to be sure it was not canceled."
 
 
 def _needs_a_later_reading(cfg: Config, state: State, row: sqlite3.Row, group: list[sqlite3.Row]) -> bool:
-    """True when this would transcribe znote's own recording before a calendar reading made after the meeting's end.
+    """True when this would make the meeting's first note before a calendar reading made after its end covered it.
 
-    The recorder may have found the meeting canceled or declined while the pass still has it as
-    accepted. A file you assigned by hand is your word, and without a calendar there is nothing to wait for.
+    The meeting may have been canceled or declined late (the recorder may have seen it), while the
+    pass still has it as accepted. A finished note is not held back, a file you assigned by hand
+    is your word, and without a calendar there is nothing to wait for.
     """
-    if cfg.calendar_source == "none" or row["series"] == CALLS or any(r["status"] == "assigned" for r in group):
-        return False
-    if not any(Path(name).name.startswith("znote recording ") for r in group for name in json.loads(r["files"])):
+    if row["state"] == "done" or cfg.calendar_source == "none" or row["series"] == CALLS or any(r["status"] == "assigned" for r in group):
         return False
     return not _checked(cfg, state, row)
 
 
 def _awaiting_check(cfg: Config, state: State, now: datetime) -> list[sqlite3.Row]:
-    """Meetings whose recorder audio waits for a calendar reading that covers them (see _needs_a_later_reading).
+    """Meetings whose material waits for a calendar reading that covers them before their first note (see _needs_a_later_reading).
 
     However long ago they ended (a computer that was off over a weekend), the next reading reaches
     back to them. A meeting the calendar has canceled, declined or removed waits no more: it is not processed.
     """
     if cfg.calendar_source == "none":
         return []
-    keys = {row[0] for row in state.db.execute("SELECT DISTINCT occurrence_key FROM material WHERE files LIKE ?", ("%znote recording %",)) if row[0]}
+    found = state.db.execute(
+        "SELECT DISTINCT o.key FROM occurrence o JOIN material m ON m.occurrence_key = o.key WHERE o.state != 'done' AND o.end_utc <= ?", (iso(now),)
+    )
+    keys = {row[0] for row in found if row[0]}
     waiting = []
     for key in sorted(keys):
         row = state.occurrence(key)
@@ -1248,6 +1250,8 @@ def run(
                 sync_calendar(cfg, state, now, report, fetch, force_calendar)
             add_calls(cfg, state, now, report)
             collect(cfg, state, now, report)
+            if _awaiting_check(cfg, state, now):  # material that just came in for a meeting the last reading did not cover after its end
+                sync_calendar(cfg, state, now, report, fetch, force=True)
             process_all(cfg, state, now, report, local_model, transcribe)
             advance(cfg, state, now, report)
             refresh_notes(cfg, state, now, report)

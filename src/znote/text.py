@@ -41,6 +41,11 @@ _SPOKEN_ZOOM = re.compile(
     rf"(?i)\b(?:[a-z0-9-]+\s+dot\s+)?zoom\s+dot\s+(?:us|com)(?:\s+slash\s+(?:(?:j|w|s|wc)\s+slash\s+"
     rf"(?:\d[\d\s,-]{{6,30}}\d|(?:{_DIGIT_WORD}[\s,-]+){{7,13}}{_DIGIT_WORD})|my\s+slash\s+[\w.-]+))?"
 )
+# The rest of a Zoom address read out loud, when "zoom dot us" was said in the caption line before:
+# "slash j slash nine eight one four six two seven three five zero", "j slash 9814627350".
+_SPOKEN_ZOOM_REST = re.compile(
+    rf"(?i)(?:\bslash\s+|^\s*)(?:j|w|s|wc)\s+slash\s+(?:\d[\d\s,-]{{4,30}}\d|(?:{_DIGIT_WORD}[\s,-]+){{5,13}}{_DIGIT_WORD}\b)"
+)
 OTHER_JOIN = re.compile(
     rf"(?:https?://|(?<![\w@/.]))(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
     rf"(?:[a-z0-9-]+\.)*webex\.com(?=[/\s\"'<>)\]?#]|:\d|[.,;:!](?:[\s)\]\"'>]|$)|$))/?{_URL_TAIL}",
@@ -533,7 +538,7 @@ def _join_split_ids(rows: list[tuple[str | None, str]], texts: list[str]) -> Non
             j += 1
         if not runs:
             continue
-        carried = start.group("start").lower() == "[number removed]"  # the number goes on from the line before
+        carried = start.group("start").lower() in ("[number removed]", "[join link removed]")  # the number goes on from what was just removed
         total = _digit_count(start.group("part")) + sum(_digit_count(goes_on.group("rest")) for _, goes_on in runs)
         if total < (3 if carried else _ID_DIGITS):
             continue
@@ -817,7 +822,7 @@ def redact(text: str) -> str:
         return text
     text = _INVISIBLE.sub("", _ODD_SPACE.sub(" ", text))  # so that odd spacing cannot hide a pattern
     text = unwrap_links(text)
-    for pattern in (ZOOM_URL, _WRAPPED_ZOOM, _BARE_ZOOM, OTHER_JOIN, _SPOKEN_ZOOM):
+    for pattern in (ZOOM_URL, _WRAPPED_ZOOM, _BARE_ZOOM, OTHER_JOIN, _SPOKEN_ZOOM, _SPOKEN_ZOOM_REST):
         text = pattern.sub("[join link removed]", text)
     text = _PWD_PARAM.sub("pwd=[removed]", text)
     text = _DIAL.sub("[dial-in removed]", text)

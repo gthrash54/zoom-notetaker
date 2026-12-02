@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import shlex
@@ -1521,3 +1522,19 @@ def test_assigning_one_file_never_brings_in_the_others_of_its_folder(root: Path,
     said = capsys.readouterr().err
     assert "together with host summary.eml" in said and "give the folder" in said and "move it into a folder of its own" in said
     assert _assign(cfg, "2026-12-02T13:46", str(folder), rows(cfg)[JOURNAL]["short"]) == 0  # the whole folder, said so
+
+
+def test_a_meeting_removed_late_gets_no_note_from_a_saved_transcript_also_with_lookback_days_0(root: Path, cfg: Config, model: FakeModel) -> None:
+    import re
+
+    cfg.path.write_text(re.sub(r"(?m)^lookback_days = \\d+", "lookback_days = 0", cfg.path.read_text()))
+    cfg = config_module.load(cfg.path)
+    run_at(cfg, "2026-12-02 11:00", model)  # the calendar read before the meeting
+    fixture = Path(cfg.path).parent / "calendar.json"
+    raw = json.loads(fixture.read_text())
+    raw["value"] = [e for e in raw["value"] if not (e.get("subject", "").startswith("Journal Club") and e["start"]["dateTime"].startswith("2026-12-02"))]
+    fixture.write_text(json.dumps(raw))  # deleted by the organizer at the end
+    demo.put(demo.journal_club_folder(cfg) / "meeting_saved_closed_caption.vtt", demo.data_file("journal-club.vtt"), "2026-12-02 13:02")
+    run_at(cfg, "2026-12-02 13:20", model)
+    journal = rows(cfg)[JOURNAL]
+    assert journal["cal_status"] == "removed" and journal["state"] != "done" and not journal["note_path"]

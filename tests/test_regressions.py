@@ -1186,3 +1186,21 @@ def test_a_meeting_id_split_over_many_short_caption_lines_is_removed() -> None:
     assert scrub_rows([("Ana", "The meeting ID is eight"), ("Ana", "five one"), ("Ana", "four two six zero eight three, see you.")]) == [
         "The meeting ID is [number removed]", "[number removed]", "[number removed], see you."]  # fmt: skip
     assert scrub_rows([("Ana", "The meeting ID is"), ("Ana", "two"), ("Ana", "Bob joins later.")])[1] == "two"  # too short to be one
+
+
+# ---- round 40 ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [("Ana", "Join at zoom dot us"), ("Ana", "slash j slash nine eight one four six two seven three five zero")],
+        [("Ana", "Join at zoom dot us slash"), ("Ana", "j slash nine eight one four six two seven three five zero")],
+        [("Ana", "Join at zoom dot"), ("Ana", "us slash j slash nine eight one four six two"), ("Ana", "seven three five zero")],
+    ],
+)
+def test_a_zoom_address_split_inside_its_words_loses_its_meeting_id(rows: list) -> None:
+    from znote.text import scrub_rows
+
+    out = " ".join(scrub_rows(rows))
+    assert not any(word in out for word in ("nine", "eight", "seven", "zero"))

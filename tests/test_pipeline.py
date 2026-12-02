@@ -10,7 +10,7 @@ import pytest
 
 from conftest import FakeModel, fake_transcribe, note_text, rows, run_at
 from znote import config as config_module
-from znote import demo, graph
+from znote import demo, graph, pipeline
 from znote.config import Config
 from znote.events import parse_event
 from znote.state import Busy, State
@@ -339,7 +339,7 @@ def test_declined_meetings_can_be_followed_as_absent(root: Path, cfg: Config, mo
     assert rows(cfg)[("Journal Club", "12-09 12:00")]["state"] == "waiting"
 
 
-def test_a_calendar_failure_does_not_stop_file_processing(root: Path, cfg: Config, model: FakeModel) -> None:
+def test_a_calendar_failure_holds_first_notes_until_the_calendar_is_read_again(root: Path, cfg: Config, model: FakeModel) -> None:
     run_at(cfg, "2026-11-30 08:00", model)
     demo.add_monday_recordings(root)
 
@@ -348,8 +348,10 @@ def test_a_calendar_failure_does_not_stop_file_processing(root: Path, cfg: Confi
 
     report = run_at(cfg, "2026-11-30 11:45", model, fetch=offline, force_calendar=True)
     assert any("Calendar not read" in line for line in report.lines)
-    assert rows(cfg)[LAB]["state"] == "done"
+    assert rows(cfg)[LAB]["state"] != "done" and rows(cfg)[LAB]["detail"] == pipeline.AFTER_THE_END  # waits: was it canceled meanwhile?
     assert "Calendar: NOT READ. The saved sign-in no longer works." in demo.status_text(cfg, demo.local("2026-11-30 11:45"))
+    run_at(cfg, "2026-11-30 11:50", model)  # the calendar can be read again
+    assert rows(cfg)[LAB]["state"] == "done"
 
 
 def test_unfinished_and_unrelated_recordings_are_ignored(root: Path, cfg: Config, model: FakeModel) -> None:
