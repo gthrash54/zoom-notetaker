@@ -1058,3 +1058,12 @@ def test_zoom_folder_names_are_read_in_this_computers_own_time_zone_by_default(t
     assert system == datetime(2026, 11, 30, 10, 1, 12).astimezone(timezone.utc)  # whatever zone this computer is in
     central = materials.scan_zoom_folder(tmp_path, demo.CHICAGO, now, 120)[0].started
     assert central == datetime(2026, 11, 30, 16, 1, 12, tzinfo=timezone.utc)
+
+
+def test_a_blank_location_or_body_does_not_count_as_a_field_that_came_back() -> None:
+    from znote import report
+
+    blank = {"location": {"displayName": "", "locationType": "default", "uniqueIdType": "unknown", "address": {}}, "body": {"contentType": "html", "content": ""}}
+    line = report.fields_seen([blank])
+    assert "location no" in line and "body no" in line
+    assert "location yes" in report.fields_seen([{"location": {"displayName": "Room 5", "locationType": "default"}}])

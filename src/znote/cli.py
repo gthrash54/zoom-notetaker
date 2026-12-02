@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import plistlib
 import shutil
@@ -410,9 +411,13 @@ def cmd_record(args: argparse.Namespace) -> int:
                 print("It could not be deleted this way: delete the newest `znote recording` file in your inbox folder (by default ~/Documents/Zoom Inbox).")
             print("Fix the config, then turn the recorder on again with: znote record on")
             return done.returncode
+        waits = recorder.waiting(cfg)
         which = recorder.request_stop(cfg, _now(args, cfg), discard_it=args.action == "discard")
         if not which:
             print("Nothing is being recorded.")
+        elif waits:
+            done = "deleted. Nothing of it is kept" if args.action == "discard" else "filed now"
+            print(f"What was recorded of {which} in this call is {done}, and nothing more is recorded until the call ends.")
         elif args.action == "discard":
             print(f"Stopping and deleting the recording of {which}. Nothing of it is kept, and it is not started again for this {'call' if which == pipeline.CALLS else 'meeting'}.")
         else:
@@ -456,9 +461,16 @@ def cmd_record(args: argparse.Namespace) -> int:
     print(f"Series recorded: {', '.join(recordable) if recordable else 'none. Add one with: znote record add NAME'}")
     if "on (every" not in _timer_state():
         print("The recorder learns when meetings are from the calendar readings of `znote run`, and the 5-minute timer that runs it is off. Turn it on with: znote auto on")
-    current = recorder.staging(cfg) / "current.json"
-    if current.exists():
-        print(f"Recording now: {printable(current.read_text(encoding='utf-8'))[:200]}")
+    try:
+        about = json.loads((recorder.staging(cfg) / "current.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        about = None
+    if isinstance(about, dict):
+        what = printable(f"{about.get('series', '')} ({about.get('subject', '')})")[:200]
+        if about.get("waiting"):
+            print(f"Waiting for the call to end: {what}. What was recorded in it is filed then. To delete it all instead: {recorder.discard_command(cfg)}")
+        else:
+            print(f"Recording now: {what}")
     call = recorder.find_call()
     print(f"Zoom call audio on this computer: {'found (speaker ' + call.speaker + ', microphone ' + call.microphone + ')' if call else 'none right now'}")
     print(f"What is recorded: {recorder.scope(cfg)}")

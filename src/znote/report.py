@@ -35,9 +35,12 @@ LINK_FIELDS = ("location", "locations", "onlineMeeting", "onlineMeetingUrl", "bo
 
 
 def _filled(value: object) -> bool:
-    """True when a calendar field holds some text: {"displayName": ""} does not."""
+    """True when a calendar field holds some text: {"displayName": "", "locationType": "default"} does not.
+
+    Keys that only name a kind of value (locationType, contentType) hold no link, so they do not count.
+    """
     if isinstance(value, dict):
-        return any(_filled(v) for v in value.values())
+        return any(_filled(v) for k, v in value.items() if not str(k).endswith("Type"))
     if isinstance(value, list):
         return any(_filled(v) for v in value)
     return value not in (None, "")
@@ -244,10 +247,11 @@ def status(
             out.append(f"    {printable(where)}")
             out.append(f"    If that is right: znote assign {shell_word(where)} {ids[0]}")
         else:
-            out.append(f"  This {item['kind']} fits more than one meeting:")
+            out.append(f"  This {item['kind']} fits more than one meeting. Run the line of the right one:")
             out.append(f"    {printable(where)}")
-            out += [f"      {name}" for name in names]
-            out.append(f"    Assign it with: znote assign {shell_word(where)} ID")
+            for name, short in zip(names, ids):
+                out.append(f"      {name}")
+                out.append(f"        Assign it with: znote assign {shell_word(where)} {short}")
     for item in extra:
         short = item["candidates"].split(",")[0]
         name = _meeting(cfg, by_short[short]) if short in by_short else short

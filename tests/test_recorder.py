@@ -788,7 +788,7 @@ def test_max_hours_holds_across_a_clean_restart_and_a_crash(cfg: Config, notices
     crashed = recorder.begin(cfg, replace(long, key="other|key", short="dddd4444"), CALL, AT("2026-12-02 12:01"), FakeFfmpeg)
     _age(crashed.part, "2026-12-02 12:31")
     after = Watcher(recorded={})
-    recorder._recover(cfg, after, crashed.part, AT("2026-12-02 12:40"))
+    recorder._recover(cfg, after, [crashed.part], AT("2026-12-02 12:40"))
     assert after.recorded["dddd4444"] == timedelta(minutes=30)  # a recording a crash left behind counts too
 
 
@@ -914,5 +914,143 @@ def test_with_every_call_a_new_call_in_a_meetings_grace_time_is_recorded(cfg: Co
     cfg = _every_call(cfg)
     seen = Watcher()
     late = due(cfg, _rows(cfg), AT("2026-12-02 13:10"))  # Journal Club ended at one, its grace time runs to half past
-    assert late and _step(cfg, "2026-12-02 13:10", seen, CALL, late, check=lambda *_: late[0]).startswith(("not on now", "started call"))
-    assert _step(cfg, "2026-12-02 13:10:10", seen, CALL, late).startswith("started call")
+    assert late and _step(cfg, "2026-12-02 13:10", seen, CALL, late, check=lambda *_: late[0]).startswith("started call")  # at once
+    assert _step(cfg, "2026-12-02 13:10:10", seen, CALL, late) == "keep"
+
+
+# ---- round 28 --------------------------------------------------------------------------------
+
+
+def _in(numbers: set[int], call: Call = CALL) -> Call:
+    """The call with Zoom's streams numbered as PipeWire would: a new call gets new numbers."""
+    return Call(call.speaker, call.microphone, streams=frozenset(numbers))
+
+
+def test_find_call_keeps_the_numbers_of_zooms_streams() -> None:
+    found = find_call(_pactl({**DEVICES, "sink-inputs": PLAYING, "source-outputs": HEARING}))
+    assert found is not None and found.streams == {57, 70}  # Zoom's playback and capture, not firefox
+    assert recorder.another_call(found, _in({81, 82})) and not recorder.another_call(found, _in({57, 90}))
+    assert not recorder.another_call(found, CALL) and not recorder.another_call(None, found)  # unknown numbers say nothing
+
+
+def test_a_new_call_right_after_the_end_is_not_added_even_when_no_check_saw_a_gap(cfg: Config, notices: list) -> None:
+    cfg = _every_call(_recording_journal_club(cfg))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    late = due(cfg, _rows(cfg), AT("2026-12-02 13:05"))
+    assert _step(cfg, "2026-12-02 13:05", seen, _in({1, 2}), late) == "keep"  # the meeting runs over
+    assert _step(cfg, "2026-12-02 13:05:10", seen, _in({7, 8}), late).startswith("stopped")  # left and joined another call within 7 seconds
+    assert _step(cfg, "2026-12-02 13:05:20", seen, _in({7, 8}), late).startswith("started call")  # that call gets its own recording
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
+
+
+def test_the_next_call_on_another_headset_after_the_end_is_not_added(cfg: Config, notices: list) -> None:
+    headset = Call(speaker="bluez_output.headset.monitor", microphone="bluez_input.headset")
+    for before, after in [(_in({1, 2}), _in({7, 8}, headset)), (CALL, headset)]:  # new stream numbers, or none known
+        cfg = _recording_journal_club(cfg)
+        recorder.shut_down(cfg, Watcher(), AT("2026-12-02 11:00"))
+        seen = Watcher()
+        _step(cfg, "2026-12-02 12:01", seen, before, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+        late = due(cfg, _rows(cfg), AT("2026-12-02 13:05"))
+        _step(cfg, "2026-12-02 13:05", seen, before, late)
+        assert _step(cfg, "2026-12-02 13:05:10", seen, after, late).startswith("stopped")  # not "devices changed"
+        assert _step(cfg, "2026-12-02 13:05:20", seen, after, late).startswith("not on now")
+        assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
+        for path in demo.journal_club_folder(cfg).glob("*.ogg"):
+            path.unlink()
+
+
+def test_a_headset_that_keeps_zooms_streams_after_the_end_goes_on_in_a_new_file(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    headset = Call(speaker="bluez_output.headset.monitor", microphone="bluez_input.headset", streams=frozenset({1, 2}))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    late = due(cfg, _rows(cfg), AT("2026-12-02 13:05"))
+    _step(cfg, "2026-12-02 13:05", seen, _in({1, 2}), late)
+    assert _step(cfg, "2026-12-02 13:05:10", seen, headset, late).startswith("devices changed")  # PipeWire moved the same streams
+    assert _step(cfg, "2026-12-02 13:05:20", seen, headset, late).startswith("started")
+
+
+def test_a_stop_holds_through_a_short_loss_of_zooms_audio(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen, free = Watcher(), []
+    _step(cfg, "2026-12-02 15:00", seen, _in({1, 2}), free)
+    recorder.request_stop(cfg, AT("2026-12-02 15:10"))
+    assert _step(cfg, "2026-12-02 15:10:05", seen, _in({1, 2}), free).startswith("stopped")
+    assert _step(cfg, "2026-12-02 15:10:15", seen, None, free) == "wait"  # the audio drops for a moment
+    assert _step(cfg, "2026-12-02 15:10:25", seen, _in({3, 4}), free) == "wait"  # and comes back, even as new streams: still stopped
+    for second in (35, 45, 55):
+        assert _step(cfg, f"2026-12-02 15:10:{second}", seen, None, free) == "wait"
+    assert _step(cfg, "2026-12-02 15:11:05", seen, None, free) == "wait"  # 30 seconds without call audio: the call ended
+    assert _step(cfg, "2026-12-02 15:20", seen, _in({5, 6}), free).startswith("started call")
+
+
+def test_a_discard_right_before_leaving_during_a_hand_over_deletes_it_all(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 11:40", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 11:40")))  # a private call
+    assert _step(cfg, "2026-12-02 12:00", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:00"))).startswith("handed over")
+    assert recorder.request_stop(cfg, AT("2026-12-02 12:00:03"), discard_it=True) == pipeline.CALLS
+    assert _step(cfg, "2026-12-02 12:00:10", seen, None, due(cfg, _rows(cfg), AT("2026-12-02 12:00:10"))).startswith("discarded")  # you left at once
+    assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
+
+
+def _back_to_back(cfg: Config, seen: Watcher) -> list[Window]:
+    """Two followed meetings in one call: A at noon, B at one, and nobody leaves at one."""
+    windows = [_window(60, "aaaa1111", "2026-12-02 12:00"), _window(60, "bbbb2222", "2026-12-02 13:00")]
+    same = lambda _cfg, window: window  # noqa: E731  the calendar: both on as planned
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows, check=same)
+    assert _step(cfg, "2026-12-02 13:00", seen, CALL, windows, check=same).startswith("handed over aaaa1111")
+    assert not list(cfg.inbox.rglob("*.ogg"))  # A waits with the rest of the call
+    assert _step(cfg, "2026-12-02 13:00:10", seen, CALL, windows, check=same).startswith("started bbbb2222")
+    return windows
+
+
+def test_discard_reaches_an_earlier_meeting_of_the_same_call(cfg: Config, notices: list) -> None:
+    seen = Watcher()
+    windows = _back_to_back(cfg, seen)
+    recorder.request_stop(cfg, AT("2026-12-02 13:20"), discard_it=True)
+    assert _step(cfg, "2026-12-02 13:20:05", seen, CALL, windows).startswith("discarded")
+    assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
+
+
+def test_at_the_end_of_the_call_each_meeting_gets_its_own_part(cfg: Config, notices: list) -> None:
+    seen = Watcher()
+    windows = _back_to_back(cfg, seen)
+    assert _step(cfg, "2026-12-02 14:00:10", seen, None, windows).startswith("stopped")
+    folders = sorted(p.parent.name.rsplit("(", 1)[-1] for p in cfg.inbox.rglob("*.ogg"))
+    assert folders == ["aaaa1111)", "bbbb2222)"]
+
+
+def test_after_a_crash_the_minute_minimum_counts_the_parts_together(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    first = recorder.begin(cfg, windows[0], CALL, AT("2026-12-02 12:01"), FakeFfmpeg)
+    _age(first.part, "2026-12-02 12:01:40")  # 40 seconds, then a headset switch
+    second = recorder.begin(cfg, windows[0], CALL, AT("2026-12-02 12:01:50"), FakeFfmpeg)
+    _age(second.part, "2026-12-02 12:02:30")  # 40 more seconds, then the computer went down
+    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 12:10"), run=_pactl({}), rounds=1)
+    assert len(list(demo.journal_club_folder(cfg).glob("*.ogg"))) == 2
+
+
+def test_the_status_says_when_parts_wait_for_the_call_to_end(cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, notices: list) -> None:
+    from znote import cli
+
+    class Done:
+        returncode, stdout, stderr = 0, "inactive", ""
+
+    monkeypatch.setattr(cli, "_systemctl", lambda *parts: Done)
+    monkeypatch.setattr(recorder, "find_call", lambda *a: None)
+    cfg = _recording_journal_club(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    args = ["--config", str(cfg.path), "--now", "2026-12-02T12:10", "record"]
+    assert main(args) == 0 and "Recording now: Journal Club" in capsys.readouterr().out
+    config_module.set_series_key(cfg.path, "Journal Club", "enabled", False)  # paused while the call goes on
+    paused = config_module.load(cfg.path)
+    assert "filed when the call ends" in _step(paused, "2026-12-02 12:20", seen, CALL, due(paused, _rows(paused), AT("2026-12-02 12:20")))
+    assert main(args) == 0 and "Waiting for the call to end: Journal Club" in capsys.readouterr().out
+    assert main([*args, "stop"]) == 0 and "is filed now" in capsys.readouterr().out
+    assert _step(paused, "2026-12-02 12:21", seen, CALL, []).startswith("stopped")  # filed at once, nothing more in this call
+    assert _step(paused, "2026-12-02 12:30", seen, None, []) == "wait"  # the call ended
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]

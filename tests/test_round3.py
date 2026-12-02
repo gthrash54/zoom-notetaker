@@ -52,8 +52,9 @@ def test_the_assign_command_in_status_cannot_run_anything_from_a_file_name(root:
     journal = rows(cfg)[JOURNAL]
     confirm = next(line.split("If that is right: ")[1] for line in status.splitlines() if "If that is right: " in line)
     assert shlex.split(confirm) == ["znote", "assign", str(one_meeting), journal["short"]]  # the shell sees one plain argument
-    pick = next(line.split("Assign it with: ")[1] for line in status.splitlines() if "Assign it with: " in line)
-    assert shlex.split(pick) == ["znote", "assign", str(two_meetings), "ID"]
+    picks = [shlex.split(line.split("Assign it with: ")[1]) for line in status.splitlines() if "Assign it with: " in line]
+    assert len(picks) == 2 and all(pick[:3] == ["znote", "assign", str(two_meetings)] for pick in picks)  # one plain argument each
+    assert {pick[3] for pick in picks} <= {row["short"] for row in rows(cfg).values()}  # a real meeting ID, no placeholder
 
 
 # ---- reading only what was put there ---------------------------------------------------------
