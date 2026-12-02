@@ -91,10 +91,34 @@ def fetch_calendar(cfg: Config, start: datetime, end: datetime) -> list[dict]:
     if cfg.calendar_source == "fixture":
         if cfg.calendar_fixture is None:
             raise ConfigError("[calendar] source is \"fixture\" but no fixture file is set.")
-        events = json.loads(cfg.calendar_fixture.read_text(encoding="utf-8"))["value"]
-        parsed = [(parse_event(raw, ""), raw) for raw in events]
-        return [raw for event, raw in parsed if event.start < end and event.end > start]  # what calendarView returns
-    return graph.calendar_view(cfg, graph.access_token(cfg), start, end)
+        data = json.loads(cfg.calendar_fixture.read_text(encoding="utf-8"))
+        parsed = [(parse_event(raw, ""), raw) for raw in data["value"]]
+        masters = data.get("masters") if isinstance(data.get("masters"), dict) else {}  # series masters, as GET /me/events/{id} has them
+        events = [raw for event, raw in parsed if event.start < end and event.end > start]  # what calendarView returns
+        return with_series_titles(cfg, events, lambda ids: {i: str(masters[i]["subject"]) for i in ids if isinstance(masters.get(i), dict) and "subject" in masters[i]})
+    token = graph.access_token(cfg)
+    return with_series_titles(cfg, graph.calendar_view(cfg, token, start, end), lambda ids: graph.series_subjects(cfg, token, ids))
+
+
+def with_series_titles(cfg: Config, events: list[dict], lookup: Callable[[list[str]], dict[str, str]]) -> list[dict]:
+    """Give each meeting of a series whose meetings in view were all changed one by one that series' own title.
+
+    A renamed meeting ("Lab Meeting: budget") hides the title its series has ("Lab Meeting"), and
+    the series' title decides which series of an organizer share a title (events.shared_titles).
+    Asked only for organizers that an entry follows by title alone, since only there it matters.
+    """
+    by_title = {entry.organizer for entry in cfg.series if not entry.series_id and entry.organizer}
+
+    def organizer(raw: dict) -> str:
+        return str(((raw.get("organizer") or {}).get("emailAddress") or {}).get("address") or "").strip().lower()
+
+    plain = {raw.get("seriesMasterId") for raw in events if raw.get("type") == "occurrence"}  # an occurrence has the series' title
+    wanted = sorted({str(raw["seriesMasterId"]) for raw in events if raw.get("type") == "exception" and raw.get("seriesMasterId")
+                     and raw.get("seriesMasterId") not in plain and organizer(raw) in by_title})  # fmt: skip
+    if not wanted:
+        return events
+    titles = lookup(wanted)
+    return [{**raw, "znoteSeriesSubject": titles[raw["seriesMasterId"]]} if raw.get("seriesMasterId") in titles else raw for raw in events]
 
 
 def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetch: Fetch, force: bool = False) -> None:

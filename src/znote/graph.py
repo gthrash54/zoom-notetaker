@@ -25,6 +25,7 @@ import secrets
 import time
 import urllib.error
 import urllib.parse
+from collections.abc import Iterable
 import urllib.request
 import webbrowser
 from contextlib import contextmanager
@@ -350,6 +351,23 @@ def _graph_error(status: int, parsed: dict) -> GraphError:
             "The app may lack the calendar permission, or your organization may need to approve it."
         )
     return GraphError(f"Microsoft Graph returned HTTP {status} ({message}).")
+
+
+def series_subjects(cfg: Config, token: str, ids: Iterable[str], sleep: Callable[[float], None] = time.sleep) -> dict[str, str]:
+    """The titles of these recurring series as their organizer set them (the series master's subject).
+
+    znote asks only about a series whose meetings in view were all changed one by one ("exception"):
+    such a meeting can carry a title of its own, and the series' own title decides which series of
+    an organizer share a title. A series that cannot be read is left out.
+    """
+    headers = {"Authorization": f"Bearer {token}", "Prefer": 'IdType="ImmutableId"', "Accept": "application/json"}
+    found: dict[str, str] = {}
+    for series_id in sorted(set(ids)):
+        url = f"{cfg.graph_api_base}/me/events/{urllib.parse.quote(series_id, safe='')}?{urllib.parse.urlencode({'$select': 'subject'})}"
+        status, parsed = _get_with_retry(url, headers, sleep)
+        if status == 200 and isinstance(parsed.get("subject"), str):
+            found[series_id] = parsed["subject"]
+    return found
 
 
 def calendar_view(

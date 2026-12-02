@@ -513,23 +513,34 @@ def _digit_count(text: str) -> int:
 
 
 def _join_split_ids(rows: list[tuple[str | None, str]], texts: list[str]) -> None:
-    """Remove a meeting ID that a caption split over lines of one speaker: "zoom dot us slash j slash" / "eight five one ...".
+    """Remove a meeting ID that captions split over lines of one speaker: "zoom dot us slash j slash" / "eight five" / "one four ...".
 
-    Each line is redacted on its own first, so the number's part on the next line would stay.
+    Each line is redacted on its own first, so the number's parts on the next lines would stay.
+    The parts are counted together, over as many lines as hold nothing but digits.
     """
     for i in range(len(texts) - 1):
-        if rows[i][0] is None or rows[i + 1][0] != rows[i][0]:
+        if rows[i][0] is None:
             continue
-        start, goes_on = _ID_STARTS.search(texts[i]), _ID_GOES_ON.match(texts[i + 1])
-        if not start or not goes_on:
+        start = _ID_STARTS.search(texts[i])
+        if not start:
             continue
-        part, rest = start.group("part"), goes_on.group("rest")
+        runs: list[tuple[int, re.Match]] = []  # the next lines that go on with the number
+        j = i + 1
+        while j < len(texts) and rows[j][0] == rows[i][0] and (goes_on := _ID_GOES_ON.match(texts[j])):
+            runs.append((j, goes_on))
+            if texts[j][goes_on.end("rest") :].strip(" .,"):
+                break  # the line goes on with words: the number ends there
+            j += 1
+        if not runs:
+            continue
         carried = start.group("start").lower() == "[number removed]"  # the number goes on from the line before
-        if _digit_count(part) + _digit_count(rest) < (3 if carried else _ID_DIGITS):
+        total = _digit_count(start.group("part")) + sum(_digit_count(goes_on.group("rest")) for _, goes_on in runs)
+        if total < (3 if carried else _ID_DIGITS):
             continue
-        if part.strip():
-            texts[i] = texts[i][: start.start("part")] + " [number removed]" + texts[i][start.end("part") :]
-        texts[i + 1] = "[number removed]" + texts[i + 1][goes_on.end("rest") :]
+        if start.group("part").strip():
+            texts[i] = texts[i][: start.start("part")].rstrip() + " [number removed]" + texts[i][start.end("part") :]
+        for j, goes_on in runs:
+            texts[j] = "[number removed]" + texts[j][goes_on.end("rest") :]
 
 
 def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:

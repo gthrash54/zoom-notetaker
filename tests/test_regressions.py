@@ -1127,3 +1127,59 @@ def test_the_services_run_znote_as_a_module_when_it_is_not_on_the_path(root: Pat
     assert main(["--config", str(cfg.path), "record", "on"]) == 0
     written = (tmp_path_units / "znote-recorder.service").read_text()
     assert '"/usr/bin/python3" "-m" "znote"' in written and "__main__" not in written
+
+
+# ---- round 35 ------------------------------------------------------------------------------------
+
+
+def _lab(series_id: str, subject: str, kind: str, day: int) -> dict:
+    return {"id": f"{series_id}-{day}", "subject": subject, "type": kind, "seriesMasterId": series_id,
+            "organizer": {"emailAddress": {"address": "pi@example.edu", "name": "PI"}}, "responseStatus": {"response": "accepted"},
+            "start": {"dateTime": f"2026-12-{day:02d}T15:00:00.0000000", "timeZone": "UTC"},
+            "end": {"dateTime": f"2026-12-{day:02d}T16:00:00.0000000", "timeZone": "UTC"}}  # fmt: skip
+
+
+def test_a_renamed_meeting_does_not_hide_a_second_series_with_the_same_title() -> None:
+    from types import SimpleNamespace
+
+    from znote.config import Series
+    from znote.events import match_series, parse_event, shared_titles
+    from znote.pipeline import with_series_titles
+
+    raw = [_lab("A", "Lab Meeting", "occurrence", 3), _lab("B", "Lab Meeting: budget", "exception", 4)]  # B's only meeting in view was renamed
+    series = (Series(name="Lab Meeting", organizer="pi@example.edu", subject="Lab Meeting"),)  # followed by its title alone
+    asked: list[list[str]] = []
+    enriched = with_series_titles(SimpleNamespace(series=series), raw, lambda ids: asked.append(ids) or {"B": "Lab Meeting"})  # type: ignore[arg-type]
+    assert asked == [["B"]]  # only the series whose meetings were all changed is looked up
+    events = [parse_event(item, "salt") for item in enriched]
+    shared = shared_titles(events, series)
+    assert all(match_series(event, series, shared) is None for event in events)  # neither is followed until one is pinned
+    pinned = (Series(name="Lab Meeting", organizer="pi@example.edu", series_id="A"),)
+    assert with_series_titles(SimpleNamespace(series=pinned), raw, lambda ids: 1 / 0) == raw  # type: ignore[arg-type]  # pinned: nothing to ask
+
+
+def test_graph_asks_for_a_series_title_by_its_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from znote import graph
+
+    asked: list[str] = []
+
+    def answer(url: str, headers: dict, sleep: object) -> tuple[int, dict]:
+        asked.append(url)
+        return (200, {"subject": "Lab Meeting"}) if "AAMk%2Fone%3D" in url else (404, {})
+
+    monkeypatch.setattr(graph, "_get_with_retry", answer)
+    cfg = SimpleNamespace(graph_api_base="https://graph.microsoft.com/v1.0")
+    assert graph.series_subjects(cfg, "token", ["AAMk/one=", "gone"]) == {"AAMk/one=": "Lab Meeting"}  # type: ignore[arg-type]
+    assert asked[0].startswith("https://graph.microsoft.com/v1.0/me/events/AAMk%2Fone%3D?") and "%24select=subject" in asked[0]
+
+
+def test_a_meeting_id_split_over_many_short_caption_lines_is_removed() -> None:
+    from znote.text import scrub_rows
+
+    rows = [("Ana", "zoom dot us slash j slash"), ("Ana", "eight five"), ("Ana", "one four"), ("Ana", "two six"), ("Ana", "zero eight three"), ("Ana", "See you there.")]
+    assert scrub_rows(rows) == ["[join link removed] slash j slash", *["[number removed]"] * 4, "See you there."]
+    assert scrub_rows([("Ana", "The meeting ID is eight"), ("Ana", "five one"), ("Ana", "four two six zero eight three, see you.")]) == [
+        "The meeting ID is [number removed]", "[number removed]", "[number removed], see you."]  # fmt: skip
+    assert scrub_rows([("Ana", "The meeting ID is"), ("Ana", "two"), ("Ana", "Bob joins later.")])[1] == "two"  # too short to be one

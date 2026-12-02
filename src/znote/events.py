@@ -44,6 +44,7 @@ class Event:
     response: str  # accepted, organizer, tentativelyAccepted, declined, notResponded, none
     zoom: ZoomRef | None
     raw_subject: str = field(default="", repr=False)  # as Outlook has it, only for matching. Never stored or shown.
+    series_subject: str = field(default="", repr=False)  # the series' own title, when a renamed meeting hides it. Only for shared_titles.
 
     @property
     def short(self) -> str:
@@ -126,6 +127,7 @@ def parse_event(raw: dict, salt: str) -> Event:
         kind=kind,
         subject=clean_subject(subject),
         raw_subject=re.sub(r"\s+", " ", _CANCELED_PREFIX.sub("", subject)).strip(),
+        series_subject=re.sub(r"\s+", " ", str(raw.get("znoteSeriesSubject") or "")).strip(),
         organizer_email=str(address.get("address", "")).strip().lower(),
         organizer_name=redact(str(address.get("name", "")).strip()),
         start=start,
@@ -152,7 +154,8 @@ def shared_titles(events: Iterable[Event], series: tuple[Series, ...]) -> frozen
     ids: dict[tuple[str, str], set[str]] = {}
     for event in events:
         if event.series_id and event.series_id not in pinned:
-            ids.setdefault(title_key(event.organizer_email, event.raw_subject), set()).add(event.series_id)
+            for subject in {event.raw_subject, event.series_subject} - {""}:  # a renamed meeting still counts under its series' title
+                ids.setdefault(title_key(event.organizer_email, subject), set()).add(event.series_id)
     return frozenset(key for key, found in ids.items() if len(found) > 1)
 
 

@@ -873,8 +873,10 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
          recheck: Callable[[Config, Window], object] | None = None) -> str:  # fmt: skip
     """One check: start, keep or stop. Returns what happened, for the log.
 
-    `check` asks the calendar before a start. `recheck` asks it again while recording (every
-    RECHECK): the watch loop passes an Asker, so that a slow answer never holds up these checks.
+    `check` asks the calendar. The watch loop passes an Asker as `recheck`, which then asks it
+    instead, in the background: before a start (which then waits for the answer, and starts with
+    the call as it is when the answer is in) and again while recording (every RECHECK). So a
+    slow answer never holds up these checks, and never starts a recording after the call ended.
 
     A call is over when Zoom's call audio has been gone for `stop_after_seconds`, or when all of
     its streams are new (another call). Until then what was recorded in it waits, and a stop,
@@ -942,7 +944,9 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
     if action == "start" and seen.hold_call:
         return "wait"  # you stopped or deleted a recording in this call: nothing more until it is over
     if action == "start" and window is not None and call is not None:
-        verdict = check(cfg, window)
+        verdict = (recheck or check)(cfg, window)
+        if verdict is ASKING:
+            return f"asking the calendar about {window.short}"  # started at a later check, if the call is still there then
         # Without the calendar, the last reading decides only when it is recent, and only when it cannot
         # be a tentative meeting: with follow_tentative, "accepted" in the state may mean tentative.
         if verdict is None and (cfg.follow_tentative or synced is None or now - synced >= CALENDAR_FALLBACK_AGE):

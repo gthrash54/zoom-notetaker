@@ -1496,3 +1496,32 @@ def test_with_every_call_ffmpeg_that_keeps_failing_is_tried_three_times_in_a_cal
     assert recorder.step(cfg, start + timedelta(seconds=70), seen, _in({1, 2}), [], start, popen=Broken) == "wait"  # not tried again
     assert sum(1 for title, _ in notices if title == "znote is recording this Zoom call") == 1  # one start notice
     assert recorder.step(cfg, start + timedelta(seconds=80), seen, _in({7, 8}), [], start, popen=FakeFfmpeg).startswith("started call")  # a new call is
+
+
+# ---- round 35 --------------------------------------------------------------------------------
+
+
+def test_a_start_waits_for_the_calendar_and_uses_the_call_as_it_is_then(cfg: Config, notices: list) -> None:
+    import threading
+
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    answer = threading.Event()
+
+    def slow(_cfg: Config, window: Window) -> Window:
+        answer.wait(5)  # Outlook takes its time
+        return window
+
+    ask = recorder.Asker(slow)
+    seen = Watcher()
+    assert _step(cfg, "2026-12-02 12:01", seen, CALL, windows, recheck=ask).startswith("asking the calendar")  # nothing starts yet
+    assert seen.current is None
+    answer.set()
+    for _ in range(200):  # the answer comes in
+        if ask.answers:
+            break
+        import time
+
+        time.sleep(0.01)
+    assert _step(cfg, "2026-12-02 12:01:10", seen, None, windows, recheck=ask) == "wait"  # you left meanwhile: no start
+    assert seen.current is None and not recorder.leftovers(cfg)
