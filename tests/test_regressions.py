@@ -1109,6 +1109,7 @@ def test_a_custom_speech_to_text_command_may_start_a_python_module(monkeypatch: 
     assert whisper.check(("whisper-cli", "-m", str(tmp_path / "ggml-base.en.bin"), "-f", "{wav}")) is None
 
 
+@pytest.mark.skipif(os.name == "nt", reason="systemd units are for Linux paths")
 def test_the_services_run_znote_as_a_module_when_it_is_not_on_the_path(root: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
     from znote import cli
     from znote.cli import main, render_service
