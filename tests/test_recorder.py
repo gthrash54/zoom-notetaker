@@ -1685,3 +1685,31 @@ def test_a_call_of_its_own_back_after_a_dropout_is_not_taken_by_a_meeting_before
     assert _step(cfg, "2026-12-02 12:00", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:00"))).startswith("handed over")  # from its start
     assert _step(cfg, "2026-12-02 12:00:10", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:00:10"))).startswith("started")
     assert seen.current.window.series == "Journal Club"  # type: ignore[union-attr]
+
+
+# ---- round 43 --------------------------------------------------------------------------------
+
+
+def test_a_call_is_handed_to_a_postponed_meeting_only_at_its_new_start(cfg: Config, notices: list) -> None:
+    from dataclasses import replace
+
+    cfg = _every_call(cfg)
+    read = AT("2026-12-02 08:00")  # the pipeline read the calendar this morning: Journal Club at noon
+
+    def at(when: str, call: Call | None, check=None) -> str:
+        now = AT(when)
+        windows = due(cfg, _rows(cfg), now)
+        extra = {"check": check} if check else {}
+        return recorder.step(cfg, now, seen, call, windows, read, popen=FakeFfmpeg, **extra)
+
+    later = lambda _cfg, w: replace(w, start=AT("2026-12-02 12:05"), end=AT("2026-12-02 13:05"))  # noqa: E731  Outlook: moved to 12:05
+    seen = Watcher()
+    assert at("2026-12-02 11:40", _in({1, 2})).startswith("started call")
+    call_note = seen.current.window.short  # type: ignore[union-attr]
+    assert at("2026-12-02 12:00", _in({1, 2})).startswith("handed over")  # at the time the pipeline last read
+    assert at("2026-12-02 12:00:10", _in({1, 2}), later).startswith("started call")  # the calendar says 12:05 now
+    assert seen.current.window.short == call_note  # type: ignore[union-attr]  # the call goes on in its own note
+    assert at("2026-12-02 12:02", _in({1, 2}), later) == "keep"
+    assert at("2026-12-02 12:05", _in({1, 2}), later).startswith("handed over")  # its new start
+    assert at("2026-12-02 12:05:10", _in({1, 2}), later).startswith("started")
+    assert seen.current.window.series == "Journal Club" and seen.current.window.start == AT("2026-12-02 12:05")  # type: ignore[union-attr]

@@ -130,6 +130,7 @@ class Watcher:
     heard: Call | None = None  # Zoom's call audio when it was last found
     gone_since: datetime | None = None  # since when Zoom's call audio has been missing, if it is
     meeting_call: bool = False  # a followed meeting's recording stopped while its call went on: the rest of that call is no call of its own
+    moved: dict[str, tuple[datetime, Window]] = field(default_factory=dict)  # a meeting's times as the calendar gave them when asked, and when
     last_call: tuple[Window, datetime] | None = None  # a call recording that just stopped for the microphone switch, and when
 
 
@@ -939,9 +940,12 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
                     seen.refused[current.window.short] = now
                     saw_off(cfg, current.window.short, now)
                 elif isinstance(verdict, Window):
+                    seen.moved[verdict.short] = (now, verdict)
                     current.window = verdict  # moved: the new times decide from now on
                     if now < verdict.start - timedelta(minutes=cfg.recorder_early_minutes):
                         seen.refused[current.window.short] = now  # moved later: this call is not that meeting
+    # A meeting moved since the pipeline last read the calendar: the times the calendar gave when asked count.
+    windows = [seen.moved[w.short][1] if w.short in seen.moved and (synced is None or seen.moved[w.short][0] > synced) else w for w in windows]
     if current is None and seen.last_call is not None:
         # A call of its own goes on (back after a dropout, ffmpeg ending or a restart): a followed meeting
         # takes it over only from its scheduled start, as it does a call that never stopped.
@@ -976,7 +980,13 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
                 saw_off(cfg, window.short, now)  # earlier parts of it wait: their note must not be made either
             return f"not on the calendar as accepted: {window.short}"
         if isinstance(verdict, Window):  # the calendar's current times, also when the meeting was moved or extended
+            seen.moved[verdict.short] = (now, verdict)
             window = verdict
+        if seen.last_call is not None and now < window.start:
+            # moved to later: the call of its own that it was to take over goes on in its note until the new start
+            if cfg.recorder_every_call and not seen.hold_call and not seen.meeting_call:
+                return _start_call(cfg, now, seen, call, popen)
+            return f"not on now: {window.short}"
         switched = seen.continuing.pop(window.short, None)
         going_on = switched is not None and now - switched <= timedelta(seconds=cfg.recorder_stop_after_seconds)
         last_start = window.end + timedelta(minutes=cfg.recorder_late_minutes) if going_on else window.end
