@@ -45,6 +45,7 @@ import shutil
 import signal
 import sqlite3
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
@@ -63,6 +64,8 @@ DEFAULT_SPEAKER = "@DEFAULT_MONITOR@"  # what this computer plays, when Zoom's o
 DEFAULT_MICROPHONE = "@DEFAULT_SOURCE@"
 MIN_SECONDS = 60  # a capture shorter than this is deleted: a microphone test, a call that never really started
 FAILURES_ALLOWED = 3  # ffmpeg that ends by itself this often for one meeting is not started again for it
+SETTLE = 0.5  # seconds to wait after PipeWire reports a stream event: Zoom opens or closes its two streams one after the other
+LISTEN_RETRY = timedelta(minutes=1)  # how often to try again to follow PipeWire's stream events when that stopped
 RECHECK = timedelta(minutes=5)  # a meeting the calendar says is off is asked about again after this long
 CALENDAR_FALLBACK_AGE = timedelta(hours=1)  # when the calendar cannot be reached, a reading this recent still counts
 SMALLEST_RECORDING = 2048  # bytes. Anything smaller holds no speech.
@@ -124,8 +127,9 @@ class Watcher:
     hold_call: bool = False  # you stopped or deleted a recording (or max_hours): nothing more is recorded until this call ends
     session: list[tuple[Path, datetime]] = field(default_factory=list)  # earlier parts recorded in this call (a switch, a hand-over), with their ends
     switching: Window | None = None  # parts wait in this call and nothing records them now: stop and discard still apply to them
-    heard: Call | None = None  # Zoom's call audio at the last check
+    heard: Call | None = None  # Zoom's call audio when it was last found
     gone_since: datetime | None = None  # since when Zoom's call audio has been missing, if it is
+    meeting_call: bool = False  # a followed meeting's recording stopped while its call went on: the rest of that call is no call of its own
     last_call: tuple[Window, datetime] | None = None  # a call recording that just stopped for the microphone switch, and when
 
 
@@ -403,6 +407,10 @@ def _recover(cfg: Config, seen: Watcher, parts: list[Path], now: datetime) -> No
             hand_over(cfg, part)
             continue
         found.append((part, short, started, ended))
+    if set(stop_requests(cfg, now, "discard")) & {short for _, short, _, _ in found}:
+        for part, *_ in found:
+            discard(part)  # you deleted this call, and the recorder stopped before it could: nothing of it is filed
+        return
     total = sum((max(ended - started, timedelta()) for _, _, started, ended in found), timedelta())
     for part, short, started, ended in found:
         if hand_over(cfg, part, ended, minimum=total < timedelta(seconds=MIN_SECONDS)) is not None:
@@ -498,28 +506,51 @@ def stop_requests(cfg: Config, now: datetime, kind: str = "stop") -> set[str]:
     return found
 
 
-def waiting(cfg: Config) -> bool:
-    """True when nothing records now but parts of this call wait to be filed when it ends."""
+def waiting(cfg: Config | None, folder: Path | None = None) -> bool:
+    """True when nothing records now but parts of this call wait to be filed when it is over."""
     try:
-        return bool(json.loads((staging(cfg) / "current.json").read_text(encoding="utf-8")).get("waiting"))
+        return bool(json.loads(((folder or staging(cfg)) / "current.json").read_text(encoding="utf-8")).get("waiting"))  # type: ignore[arg-type]
     except (OSError, ValueError, AttributeError):
         return False
 
 
-def request_stop(cfg: Config, now: datetime, discard_it: bool = False) -> str | None:
+def request_stop(cfg: Config | None, now: datetime, discard_it: bool = False, folder: Path | None = None) -> str | None:
     """Ask the watcher to stop the recording in progress, and with `discard_it` to delete it.
 
+    `folder` is the recorder's folder when the config cannot be read (see running_folder).
     Returns its series (or "Zoom calls"), or None when nothing is recording.
     """
-    current = staging(cfg) / "current.json"
+    folder = folder or staging(cfg)  # type: ignore[arg-type]
     try:
-        about = json.loads(current.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        about = json.loads((folder / "current.json").read_text(encoding="utf-8"))
+        short = str(about["short"])
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    _private(staging(cfg) / f"stop-{about['short']}", iso(now))
+    _private(folder / f"stop-{short}", iso(now))
     if discard_it:
-        _private(staging(cfg) / f"discard-{about['short']}", iso(now))
-    return str(about["series"])
+        _private(folder / f"discard-{short}", iso(now))
+    return str(about.get("series", ""))
+
+
+def pointer_path() -> Path | None:
+    """A file in your private runtime folder that says where the running recorder keeps its files.
+
+    `znote record stop` and `discard` read it when the config cannot be read. None where there is no such folder.
+    """
+    base = os.environ.get("XDG_RUNTIME_DIR", "")
+    if not base and hasattr(os, "getuid"):
+        base = f"/run/user/{os.getuid()}"
+    return Path(base) / "znote-recorder.json" if base and Path(base).is_dir() else None
+
+
+def running_folder() -> Path | None:
+    """The folder a running recorder records into, from its pointer file. None when no recorder said so."""
+    path = pointer_path()
+    try:
+        folder = Path(json.loads(path.read_text(encoding="utf-8"))["staging"]) if path is not None else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return folder if folder is not None and folder.is_dir() else None
 
 
 def notify(title: str, body: str) -> None:
@@ -597,34 +628,45 @@ def _discard_session(seen: Watcher, current: Recording | None = None) -> None:
     seen.switching = None
 
 
-def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recording, over: bool) -> str:
-    """ffmpeg stopped without being asked: a device went away, or it never got going. The call may go on in a new file.
-
-    `over` is True when the call ended too: then what was recorded is filed now.
-    """
+def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recording, call: Call | None, another: bool) -> str:
+    """ffmpeg stopped without being asked: a device went away, or it never got going. The call may go on in a new file."""
     short = current.window.short
     seen.current = None
     recorded = current.part.exists() and current.part.stat().st_size >= SMALLEST_RECORDING
-    if recorded and not over:
-        _set_aside(cfg, seen, current, now)
-        seen.continuing[short] = now
-        if current.window.series == CALLS:
-            seen.last_call = (current.window, now)
-    elif recorded:
-        _file_session(cfg, seen, current, now)
-        _count(cfg, seen, current, now)
-    else:
+    if not recorded:
         discard(current.part)
-    if not seen.session:
+    if another:  # the call it recorded is over: all of that call is filed
+        _file_session(cfg, seen, current if recorded else None, now)
+        if recorded:
+            _count(cfg, seen, current, now)
+        _clear(cfg)
+    elif recorded:
+        _set_aside(cfg, seen, current, now, waiting=call is None)
+        if call is not None:  # the same call goes on: the next check starts a new file
+            seen.continuing[short] = now
+            if current.window.series == CALLS:
+                seen.last_call = (current.window, now)
+    elif not seen.session:
         seen.switching = None
         _clear(cfg)  # nothing waits: no stale "Recording now"
     if not recorded or (current.process is not None and current.process.returncode not in (0, None)):
         seen.failures[short] = seen.failures.get(short, 0) + 1
         if seen.failures[short] >= FAILURES_ALLOWED:
             seen.given_up.add(short)  # what was recorded waits with the rest of the call, as after any stop
+            if call is not None and current.window.series != CALLS:
+                seen.meeting_call = True
             notify(f"znote could not record {current.window.series}", f"ffmpeg stopped {FAILURES_ALLOWED} times. See {staging(cfg) / 'ffmpeg.log'}.")
             return f"gave up on {short}"
     return f"ffmpeg ended for {short}"
+
+
+def _restart(cfg: Config, now: datetime, seen: Watcher, current: Recording, call: Call, popen: Callable[..., subprocess.Popen]) -> None:
+    """End this file and go on at once in a new one of the same recording: on other devices, or without the microphone."""
+    _set_aside(cfg, seen, current, now)
+    seen.current = begin(cfg, current.window, call, now, popen)
+    seen.current.checked, seen.current.quiet_since = current.checked, current.quiet_since
+    seen.current.before = seen.recorded.get(current.window.short, timedelta())
+    seen.switching = None
 
 
 def _asked(cfg: Config, now: datetime, seen: Watcher) -> str | None:
@@ -667,50 +709,51 @@ def _ends_here(now: datetime, current: Recording, previous: Call | None, call: C
 
 def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: list[Window], synced: datetime | None = None,
          popen: Callable[..., subprocess.Popen] = subprocess.Popen, check: Check = still_on) -> str:  # fmt: skip
-    """One check: start, keep or stop. Returns what happened, for the log."""
-    previous, seen.heard = seen.heard, call
-    another = another_call(previous, call)  # Zoom's audio is all new: the call before ended, even if no check saw a gap
+    """One check: start, keep or stop. Returns what happened, for the log.
+
+    A call is over when Zoom's call audio has been gone for `stop_after_seconds`, or when all of
+    its streams are new (another call). Until then what was recorded in it waits, and a stop,
+    a discard or a followed meeting's end holds for the rest of it.
+    """
+    previous = seen.heard
+    if call is not None:
+        seen.heard = call
+    another = another_call(previous, call)  # Zoom's audio is all new: the call before is over, even if no check saw a gap
     if call is None:
         seen.gone_since = seen.gone_since or now
-    if seen.hold_call and seen.gone_since is not None and now - seen.gone_since >= timedelta(seconds=cfg.recorder_stop_after_seconds):
-        seen.hold_call = False  # Zoom's call audio has been gone a while: the call ended, the next one may be recorded
+    over = seen.gone_since is not None and now - seen.gone_since >= timedelta(seconds=cfg.recorder_stop_after_seconds)
     if call is not None:
         seen.gone_since = None
-    asked = _asked(cfg, now, seen)
+    asked = _asked(cfg, now, seen)  # first, before anything is filed: a discard right before you leave still deletes it all
     if asked is not None:
         return asked
-    current = seen.current
-    if call is None or another:
-        seen.continuing.clear()  # a recording that stopped for a switch does not go on in whatever call comes next
-        seen.last_call = None
-        if current is None and seen.session:
-            _file_session(cfg, seen)  # what waited in that call is filed: it will not go on
+    if over:
+        seen.hold_call = False  # Zoom's call audio has been gone a while: the call is over, the next one may be recorded
+    if over or another:
+        seen.meeting_call = False  # the next call is a call of its own
+        if seen.current is None and seen.session:
+            _file_session(cfg, seen)  # what waited for that call to be over is filed now
             _clear(cfg)
+    if call is None or another:
+        seen.continuing.clear()  # a recording that ffmpeg ended does not go on in whatever call comes next
+        seen.last_call = None
+    current = seen.current
     if current is not None and current.process is not None and current.process.poll() is not None:
-        return _ended_by_itself(cfg, now, seen, current, call is None or another)
+        return _ended_by_itself(cfg, now, seen, current, call, another)
     if current is not None:
         if call is None or _ends_here(now, current, previous, call, another):
             current.quiet_since = current.quiet_since or now
         elif not (current.quiet_since is not None and now >= current.window.end):
             current.quiet_since = None  # a blip during the scheduled time. A gap that reaches past the end is kept: the call that came back is another call
-    if current is not None and current.quiet_since is None and current.microphone and not cfg.recorder_microphone:
-        # [recorder] microphone = false while recording: the microphone stops now, the rest goes on in a new file
-        _set_aside(cfg, seen, current, now)
-        seen.continuing[current.window.short] = now  # the next file may start after the scheduled end, but only right away, in the same call
-        seen.current = None
-        if current.window.series == CALLS:
-            seen.last_call = (current.window, now)  # the same call goes on in a new file of the same note
-        notify(f"znote stopped recording your microphone ({current.window.series})", "The recording goes on without it.")
-        return f"microphone off for {current.window.short}"
-    if current is not None and current.quiet_since is None and call is not None and current.call is not None and call != current.call:
-        # Zoom moved to other devices (a headset plugged in): the call goes on, recorded from them in a new file
-        _set_aside(cfg, seen, current, now)
-        seen.continuing[current.window.short] = now
-        if current.window.series == CALLS:
-            seen.last_call = (current.window, now)
-        seen.current = None
-        return f"devices changed for {current.window.short}"
-    if current is not None:
+        ending = current.quiet_since is not None and (now >= current.window.end or current.window.series == CALLS)
+        if not ending and current.microphone and not cfg.recorder_microphone and current.call is not None:
+            # [recorder] microphone = false while recording: the microphone stops now, also during a dropout, and the rest goes on in a new file
+            _restart(cfg, now, seen, current, current.call, popen)
+            notify(f"znote stopped recording your microphone ({current.window.series})", "The recording goes on without it.")
+            return f"microphone off for {current.window.short}"
+        if current.quiet_since is None and call is not None and current.call is not None and call != current.call:
+            _restart(cfg, now, seen, current, call, popen)  # Zoom moved to other devices (a headset): the call goes on, recorded from them in a new file
+            return f"devices changed for {current.window.short}"
         if current.window.series != CALLS and (current.checked is None or now - current.checked >= RECHECK):  # canceled, declined or moved while recording
             current.checked = now
             verdict = check(cfg, current.window)
@@ -725,10 +768,11 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
     stopped = stop_requests(cfg, now) | seen.given_up | refused | capped
     action, window = decide(cfg, now, windows, call, current, stopped)
     startable = [w for w in windows if w.short not in stopped and now < w.end]  # a meeting past its end, in its grace time, starts nothing
-    if action == "wait" and current is None and call is not None and cfg.recorder_every_call and not startable and not seen.hold_call:
+    own_call = cfg.recorder_every_call and not seen.hold_call and not seen.meeting_call and not startable  # record it as a call of its own
+    if action == "wait" and current is None and call is not None and own_call:
         return _start_call(cfg, now, seen, call, popen)
     if action == "start" and seen.hold_call:
-        return "wait"  # you stopped or deleted a recording in this call: nothing more until it ends
+        return "wait"  # you stopped or deleted a recording in this call: nothing more until it is over
     if action == "start" and window is not None and call is not None:
         verdict = check(cfg, window)
         # Without the calendar, the last reading decides only when it is recent, and only when it cannot
@@ -749,7 +793,7 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         last_start = window.end + timedelta(minutes=cfg.recorder_late_minutes) if going_on else window.end
         if not window.start - timedelta(minutes=cfg.recorder_early_minutes) <= now < last_start:
             seen.refused[window.short] = now
-            if cfg.recorder_every_call and not startable:
+            if own_call:
                 return _start_call(cfg, now, seen, call, popen)  # not that meeting: a call of its own
             return f"not on now: {window.short}"
         seen.current = begin(cfg, window, call, now, popen)
@@ -761,24 +805,26 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
     if action == "stop" and current is not None:
         by_hand = current.window.short in stop_requests(cfg, now)
         at_cap = current.before + (now - current.started) >= timedelta(hours=cfg.recorder_max_hours)
-        if call is not None and current.quiet_since is None and not (by_hand or at_cap):
-            # The call goes on (another meeting begins in it, or this one is over or off): what was
-            # recorded waits with the rest of the call, so that a discard still reaches all of it.
-            _set_aside(cfg, seen, current, now, waiting=True)
+        if by_hand or another or over:  # you stopped it, or its call is over: all of it is filed now
+            finish(current.process)
+            kept = _file_session(cfg, seen, current, now)
+            _count(cfg, seen, current, now)
+            seen.hold_call = seen.hold_call or by_hand  # nothing more until Zoom's call audio has been gone a while
             seen.current = None
-            if any(w.key != current.window.key and w.short not in stopped and w.start <= now < w.end for w in windows):
-                return f"handed over {current.window.short}"
-            notify(f"znote stopped recording {current.window.series}", "What was recorded is filed when the call ends.")
-            return f"stopped {current.window.short}, filed when the call ends"
-        finish(current.process)
-        kept = _file_session(cfg, seen, current, now)
-        _count(cfg, seen, current, now)
-        if by_hand or at_cap:
-            seen.hold_call = True  # stopped by hand or at max_hours: nothing more until Zoom's call audio has been gone a while
+            _clear(cfg)
+            notify(f"znote stopped recording {current.window.series}", "The note follows after the meeting." if kept else "Less than a minute was recorded, so nothing was kept.")
+            return f"stopped {current.window.short}"
+        # The call may go on: another meeting begins in it, this one is over or off, or Zoom's audio just
+        # dropped. What was recorded waits until the call is over, so that a discard still reaches all of it.
+        _set_aside(cfg, seen, current, now, waiting=True)
         seen.current = None
-        _clear(cfg)
-        notify(f"znote stopped recording {current.window.series}", "The note follows after the meeting." if kept else "Less than a minute was recorded, so nothing was kept.")
-        return f"stopped {current.window.short}"
+        seen.hold_call = seen.hold_call or at_cap  # max_hours: nothing more in this call
+        seen.meeting_call = seen.meeting_call or current.window.series != CALLS  # the rest of a followed meeting's call is no call of its own
+        if call is not None and not at_cap and any(w.key != current.window.key and w.short not in stopped and w.start <= now < w.end for w in windows):
+            return f"handed over {current.window.short}"
+        cap = f"It reached max_hours ({cfg.recorder_max_hours:g}). " if at_cap else ""
+        notify(f"znote stopped recording {current.window.series}", f"{cap}What was recorded is filed once the call is over. To delete it instead: {discard_command(cfg)}")
+        return f"stopped {current.window.short}, filed when the call is over"
     return action
 
 
@@ -806,7 +852,7 @@ def _start_call(cfg: Config, now: datetime, seen: Watcher, call: Call, popen: Ca
 
 def watch(config_path: Path, *, check_seconds: float = 10, clock: Callable[[], datetime] | None = None, run: Run = _run,
           rounds: int | None = None, check: Check = still_on) -> None:  # fmt: skip
-    """Check every few seconds until stopped. A shutdown or `znote record off` finishes the file first."""
+    """Check every few seconds, and at once when Zoom's streams change, until stopped. A shutdown or `znote record off` files what it has first."""
     old_mask = os.umask(0o077)  # every file the recorder or ffmpeg makes is readable by you alone
     try:
         _watch(config_path, check_seconds, clock, run, rounds, check)
@@ -814,34 +860,97 @@ def watch(config_path: Path, *, check_seconds: float = 10, clock: Callable[[], d
         os.umask(old_mask)
 
 
+def listen(wake: threading.Event, popen: Callable[..., subprocess.Popen] = subprocess.Popen) -> subprocess.Popen | None:
+    """Wake the watch loop when PipeWire reports a playback or capture stream opening, closing or pausing.
+
+    `pactl subscribe` prints a line for each event ("Event 'remove' on sink-input #5964"), so a call
+    that ends is seen within about a second, not only at the next check. None when pactl cannot run.
+    """
+    try:
+        process = popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+    def read() -> None:
+        for line in process.stdout or []:
+            if "sink-input" in line or "source-output" in line:
+                wake.set()
+
+    threading.Thread(target=read, name="znote-streams", daemon=True).start()
+    return process
+
+
+def _point(cfg: Config) -> Path | None:
+    """Write the pointer file (see pointer_path). Returns it, or None when it could not be written."""
+    path = pointer_path()
+    if path is None:
+        return None
+    try:
+        _private(path, json.dumps({"staging": str(staging(cfg)), "pid": os.getpid()}))
+    except OSError:
+        return None
+    return path
+
+
+def _unpoint(path: Path | None) -> None:
+    try:
+        if path is not None and json.loads(path.read_text(encoding="utf-8")).get("pid") == os.getpid():
+            path.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime] | None, run: Run, rounds: int | None, check: Check) -> None:
     stopping: list[bool] = []
-    signal.signal(signal.SIGTERM, lambda *_: stopping.append(True))
-    signal.signal(signal.SIGINT, lambda *_: stopping.append(True))
+    wake = threading.Event()
+
+    def stop(*_: object) -> None:
+        stopping.append(True)
+        wake.set()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
     now = clock or (lambda: datetime.now(timezone.utc))
     cfg = config_module.load(config_path)
     seen = Watcher(recorded=load_recorded(cfg, now()))  # max_hours counts what earlier runs recorded too
     _recover(cfg, seen, leftovers(cfg), now())
     _clear(cfg)
+    pointer = _point(cfg)
+    listener: subprocess.Popen | None = None
+    tried: datetime | None = None
     done = 0
-    while not stopping and (rounds is None or done < rounds):
-        try:
-            cfg = config_module.load(config_path)  # `znote record add` and `remove` take effect without a restart
-        except ConfigError as err:
-            print(f"Config not read, kept the last one: {err}", flush=True)
-        read = _windows(cfg, now())
-        if read is not None:
-            windows, synced = read
-            what = step(cfg, now(), seen, find_call(run), windows, synced, check=check)
-            if what not in ("wait", "keep"):
-                print(what, flush=True)
-        done += 1
-        time.sleep(check_seconds if rounds is None else 0)
-    shut_down(cfg, seen, now())
+    try:
+        while not stopping and (rounds is None or done < rounds):
+            try:
+                cfg = config_module.load(config_path)  # `znote record add` and `remove` take effect without a restart
+            except ConfigError as err:
+                print(f"Config not read, kept the last one: {err}", flush=True)
+            read = _windows(cfg, now())
+            if read is not None:
+                windows, synced = read
+                what = step(cfg, now(), seen, find_call(run), windows, synced, check=check)
+                if what not in ("wait", "keep"):
+                    print(what, flush=True)
+            done += 1
+            if rounds is None:
+                if (listener is None or listener.poll() is not None) and (tried is None or now() - tried >= LISTEN_RETRY):
+                    tried, listener = now(), listen(wake)
+                if wake.wait(check_seconds) and not stopping:
+                    time.sleep(SETTLE)  # let Zoom open or close its other stream too
+                wake.clear()
+        shut_down(cfg, seen, now())
+    finally:
+        if listener is not None and listener.poll() is None:
+            listener.terminate()
+        _unpoint(pointer)
 
 
 def shut_down(cfg: Config, seen: Watcher, now: datetime) -> None:
-    """The recorder is stopping (`znote record off`, a shutdown): file what it has and count its time."""
+    """The recorder is stopping (`znote record off`, a shutdown): file what it has and count its time.
+
+    A stop or discard you asked for just before is honored first, so a discarded call is never filed.
+    """
+    _asked(cfg, now, seen)
     if seen.current is not None:
         finish(seen.current.process)
         _file_session(cfg, seen, seen.current, now)
@@ -850,3 +959,5 @@ def shut_down(cfg: Config, seen: Watcher, now: datetime) -> None:
     else:
         _file_session(cfg, seen)
     _clear(cfg)
+
+

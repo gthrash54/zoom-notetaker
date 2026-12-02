@@ -249,7 +249,7 @@ def status(
         else:
             out.append(f"  This {item['kind']} fits more than one meeting. Run the line of the right one:")
             out.append(f"    {printable(where)}")
-            for name, short in zip(names, ids):
+            for name, short in zip(names, ids, strict=True):
                 out.append(f"      {name}")
                 out.append(f"        Assign it with: znote assign {shell_word(where)} {short}")
     for item in extra:

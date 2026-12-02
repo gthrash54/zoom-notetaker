@@ -94,7 +94,7 @@ autostart = true       # start `ollama serve` for the summary if it is not runni
 # [recorder]
 # early_minutes = 10        # may start this long before the scheduled start
 # late_minutes = 30         # keeps going this long after the scheduled end, while the call lasts
-# stop_after_seconds = 30   # stops when Zoom's call audio has been gone this long. After a stop or discard, the next call is recorded only after this long without call audio
+# stop_after_seconds = 30   # stops when Zoom's call audio has been gone this long. A call is over after this long without its audio: what was recorded in it is filed then, and after a stop, discard or max_hours the next call is recorded
 # max_hours = 4
 # microphone = true        # false: only what this computer plays is recorded, not your microphone
 # every_call = false       # true: every Zoom call you join is recorded, also one that is no followed meeting.

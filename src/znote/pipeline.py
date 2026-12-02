@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import graph, materials, note, whisper
-from .config import Config, ConfigError
+from .config import CALLS, Config, ConfigError  # CALLS: calls that are no followed meeting
 from .events import Event, by_title, calendar_status, match_series, parse_event, shared_titles, title_key
 from .kinds import DEFAULT_KIND, KINDS, Kind
 from .materials import Found, Slot
@@ -211,7 +211,6 @@ def _day(cfg: Config, row: sqlite3.Row) -> str:
     return f"{strf(_local(cfg, from_iso(row['start_utc'])), '%a %b %-d')}"
 
 
-CALLS = "Zoom calls"  # the series of calls the recorder caught that are not followed meetings (every_call)
 CALL_FILE = ".znote-call.json"  # hidden, so not taken for material. In such a call's inbox folder: when it was, for the pass that makes its note
 
 

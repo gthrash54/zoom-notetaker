@@ -195,8 +195,13 @@ def cmd_series(args: argparse.Namespace) -> int:
         if not event.series_id:
             raise ConfigError("That meeting is a one-off. Only recurring series can be followed.")
         name = args.name or event.subject
+        if name.strip().casefold() == pipeline.CALLS.casefold():
+            raise ConfigError(f'"{pipeline.CALLS}" is the name znote gives calls that are no followed meeting. Give this series another name with --name.')
         if any(s.name.casefold() == name.casefold() for s in cfg.series):
             raise ConfigError(f"A series named {name!r} already exists. Give this one another name with --name.")
+        same = next((s for s in cfg.series if s.series_id and s.series_id == event.series_id), None)
+        if same is not None:
+            raise ConfigError(f"That series is already followed as {same.name!r}. See `znote series list`, and rename it in the config if you want another name.")
         config_module.append_series(cfg.path, Series(name=name, organizer=event.organizer_email, subject=event.subject, series_id=event.series_id, who=args.who or "", topic=args.topic or "", kind=args.kind))
         print(f"Now following {printable(name)!r} (organizer {printable(event.organizer_email)}). Pause it with: znote series pause {shell_word(name)}")
     return 0
@@ -392,6 +397,29 @@ def _recorder_state() -> str:
     return "on. Turn off with: znote record off" if active else "off. Turn on with: znote record on"
 
 
+def _ask_recorder(cfg: Config | None, args: argparse.Namespace, folder: Path | None = None) -> int:
+    """`znote record stop` and `discard`: ask the watcher through its folder, and say what happens.
+
+    `folder` is the running recorder's folder when the config cannot be read.
+    """
+    from . import recorder
+
+    discard_it = args.action == "discard"
+    waits = recorder.waiting(cfg, folder)
+    which = recorder.request_stop(cfg, _now(args, cfg), discard_it=discard_it, folder=folder)
+    what = "call" if which == pipeline.CALLS else "meeting"
+    if not which:
+        print("Nothing is being recorded.")
+    elif waits:
+        done = "deleted. Nothing of it is kept" if discard_it else "filed now"
+        print(f"What was recorded of {which} in this call is {done}, and nothing more is recorded until the call is over.")
+    elif discard_it:
+        print(f"Stopping and deleting the recording of {which}. Nothing of it is kept, and it is not started again for this {what}.")
+    else:
+        print(f"Stopping the recording of {which}. It is not started again for this {what}.")
+    return 0
+
+
 def cmd_record(args: argparse.Namespace) -> int:
     from . import recorder  # imported here: only this command needs it
 
@@ -405,24 +433,17 @@ def cmd_record(args: argparse.Namespace) -> int:
             cfg = _config(args)
         except Exception as err:  # noqa: BLE001  a stop must work whatever is wrong with the config
             print(f"The config could not be read: {err}")
+            folder = recorder.running_folder()  # the running recorder said where it keeps its files
+            if folder is not None:
+                return _ask_recorder(None, args, folder)
+            if args.action == "discard":  # stopping the service would file the recording: never for a discard
+                print("No running recorder was found, so nothing is being recorded.")
+                return 0
             done = _systemctl("stop", "znote-recorder.service")
             print("Ran: systemctl --user stop znote-recorder.service. The recorder files what it has recorded and stops.")
-            if args.action == "discard":
-                print("It could not be deleted this way: delete the newest `znote recording` file in your inbox folder (by default ~/Documents/Zoom Inbox).")
             print("Fix the config, then turn the recorder on again with: znote record on")
             return done.returncode
-        waits = recorder.waiting(cfg)
-        which = recorder.request_stop(cfg, _now(args, cfg), discard_it=args.action == "discard")
-        if not which:
-            print("Nothing is being recorded.")
-        elif waits:
-            done = "deleted. Nothing of it is kept" if args.action == "discard" else "filed now"
-            print(f"What was recorded of {which} in this call is {done}, and nothing more is recorded until the call ends.")
-        elif args.action == "discard":
-            print(f"Stopping and deleting the recording of {which}. Nothing of it is kept, and it is not started again for this {'call' if which == pipeline.CALLS else 'meeting'}.")
-        else:
-            print(f"Stopping the recording of {which}. It is not started again for this {'call' if which == pipeline.CALLS else 'meeting'}.")
-        return 0
+        return _ask_recorder(cfg, args)
     cfg = _config(args)
     if args.action in ("add", "remove"):
         if not args.series:

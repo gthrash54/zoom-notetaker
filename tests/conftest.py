@@ -92,6 +92,12 @@ def fake_transcribe(files: list[Path], workdir: Path, chunk_seconds: int, comman
 
 
 @pytest.fixture(autouse=True)
+def private_runtime_folder(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """The recorder's pointer file goes to a test folder, never to this computer's runtime folder."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path_factory.mktemp("runtime")))
+
+
+@pytest.fixture(autouse=True)
 def no_ffprobe(monkeypatch: pytest.MonkeyPatch) -> None:
     """Recording length is fixed at 25 minutes, so tests do not need ffprobe."""
     monkeypatch.setattr(materials, "media_seconds", lambda path: 25 * 60.0)

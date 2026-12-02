@@ -167,6 +167,9 @@ def _get(table: dict, section: str, key: str, kind: type, default: object) -> ob
     return value
 
 
+CALLS = "Zoom calls"  # the series of recorded calls that are no followed meeting (every_call, or no calendar). Reserved.
+
+
 def _series(raw: dict, index: int, calendar: bool = True) -> Series:
     """One [[series]] table. Without a calendar (source = "none"), a series only names a kind for
     recordings whose Zoom title matches it, so it needs no organizer and no series_id."""
@@ -183,6 +186,8 @@ def _series(raw: dict, index: int, calendar: bool = True) -> Series:
     for key in ("name", "organizer") if calendar else ("name",):
         if not str(raw.get(key, "")).strip():
             raise ConfigError(f"[[series]] number {index + 1} needs a {key!r}.")
+    if str(raw.get("name", "")).strip().casefold() == CALLS.casefold():
+        raise ConfigError(f'[[series]] number {index + 1}: "{CALLS}" is the name znote gives calls that are no followed meeting. Give this series another name.')
     if calendar and not (raw.get("subject") or raw.get("series_id")):
         raise ConfigError(f"[[series]] {raw['name']!r} needs a subject or a series_id to match on.")
     return Series(
