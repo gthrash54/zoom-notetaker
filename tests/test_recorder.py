@@ -1626,19 +1626,32 @@ def test_a_discard_reaches_the_call_also_when_the_new_file_could_not_start(cfg: 
     assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
 
 
-def test_the_reading_after_the_end_covers_the_meeting_also_with_lookback_days_0(cfg: Config, notices: list) -> None:
+def test_after_a_weekend_offline_the_reading_reaches_back_and_a_removed_meeting_is_not_transcribed(cfg: Config, notices: list, model: FakeModel) -> None:
     import re
 
     cfg.path.write_text(re.sub(r"(?m)^lookback_days = \d+", "lookback_days = 0", cfg.path.read_text()))
-    assert config_module.load(cfg.path).lookback_days == 0
     cfg = _recording_journal_club(config_module.load(cfg.path))
+    seen = Watcher()
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    _step(cfg, "2026-12-02 13:02", seen, None, windows)
+    _call_over(cfg, seen, "2026-12-02 13:02:10", windows)
+    for path in demo.journal_club_folder(cfg).glob("*.ogg"):
+        _age(path, "2026-12-02 13:03")
+    with State(cfg.state_dir) as state:  # the laptop was closed before a reading after the end: the file is only collected
+        pipeline.collect(cfg, state, AT("2026-12-02 13:05"), pipeline.Report())
+    journal = _journal_row(cfg)
+    fixture = Path(cfg.path).parent / "calendar.json"
+    raw = json.loads(fixture.read_text())
+    raw["value"] = [e for e in raw["value"] if not (e.get("subject", "").startswith("Journal Club") and e["start"]["dateTime"].startswith("2026-12-02"))]
+    fixture.write_text(json.dumps(raw))  # the organizer deleted it meanwhile
     asked: list[tuple] = []
 
     def fetch(_cfg: Config, start, end) -> list:
         asked.append((start, end))
         return pipeline.fetch_calendar(_cfg, start, end)
 
-    with State(cfg.state_dir) as state:
-        pipeline.sync_calendar(cfg, state, AT("2026-12-02 13:05"), pipeline.Report(), fetch, force=True)
-    journal = _journal_row(cfg)
-    assert asked and asked[0][0] <= from_iso(journal["start_utc"])  # the read reaches back to the recorded meeting
+    pipeline.run(cfg, AT("2026-12-05 09:00"), model=model, use_config_model=False, transcribe=fake_transcribe, fetch=fetch)  # back three days later
+    assert asked and asked[0][0] <= from_iso(journal["start_utc"])  # the reading reaches back to the recorded meeting
+    after = _journal_row(cfg)
+    assert after["cal_status"] == "removed" and after["state"] != "done" and not after["note_path"]  # not transcribed

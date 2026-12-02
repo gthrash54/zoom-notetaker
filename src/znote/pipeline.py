@@ -126,12 +126,12 @@ def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetc
     """Bring the occurrence table in line with the calendar."""
     last = state.get("calendar_synced_utc")
     fresh = last and now - from_iso(last) < timedelta(minutes=cfg.refresh_minutes) and now >= from_iso(last)
-    if not force and fresh and not _recorded_soon(cfg, state, now, last) and not _recorder_news(cfg, last):
+    unchecked = _awaiting_check(cfg, state, now)
+    if not force and fresh and not unchecked and not _recorded_soon(cfg, state, now, last) and not _recorder_news(cfg, last):
         return
     start, end = now - timedelta(days=cfg.lookback_days), now + timedelta(days=cfg.lookahead_days)
-    recorded = _recorded_lately(cfg, state, now)
-    if recorded is not None and recorded < start:
-        start = recorded  # a recorded meeting waiting for its note is always read again, also with lookback_days = 0
+    if unchecked:  # the reading reaches back to every recorded meeting still waiting for it, however long ago it was
+        start = min(start, *(from_iso(row["start_utc"]) for row in unchecked))
     try:
         raw_events = fetch(cfg, start, end)
         events = [parse_event(raw, state.salt()) for raw in raw_events]  # all of it, before anything is changed
@@ -174,8 +174,11 @@ def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetc
         if row["key"] not in seen and is_active(cfg, row):
             state.update_occurrence(row["key"], now, cal_status="removed", note_stale=1)
             report.add(f"{row['series']} on {_day(cfg, row)}: no longer on your calendar.")
+    for row in unchecked:  # this reading covered them, after their end (and after any mark of the recorder)
+        state.put(f"checked-after-end:{row['key']}", iso(now))
     # Recorded last. If the pass is cut short before this line, the next pass reads the calendar again.
     state.put("calendar_error", "")
+    state.put("calendar_read_from_utc", iso(start))  # what this reading covered: see _checked
     state.put("calendar_synced_utc", iso(now))
     resolved(state, "calendar")
 
@@ -925,22 +928,40 @@ def _needs_a_later_reading(cfg: Config, state: State, row: sqlite3.Row, group: l
         return False
     if not any(Path(name).name.startswith("znote recording ") for r in group for name in json.loads(r["files"])):
         return False
-    synced = state.get("calendar_synced_utc")
-    needed = max(from_iso(row["end_utc"]), _recorder_saw_off(cfg, row["short"]) or from_iso(row["end_utc"]))
-    return not synced or from_iso(synced) <= needed
+    return not _checked(cfg, state, row)
 
 
-def _recorded_lately(cfg: Config, state: State, now: datetime) -> datetime | None:
-    """The earliest start of a meeting the recorder may have recorded that ended in the last day and has no finished note.
+def _awaiting_check(cfg: Config, state: State, now: datetime) -> list[sqlite3.Row]:
+    """Meetings whose recorder audio waits for a calendar reading that covers them (see _needs_a_later_reading).
 
-    Every calendar reading reaches back to it, so the reading after its end really says whether it was canceled.
+    However long ago they ended (a computer that was off over a weekend), the next reading reaches
+    back to them. A meeting the calendar has canceled, declined or removed waits no more: it is not processed.
     """
-    names = {s.name for s in cfg.series if s.record or cfg.recorder_every_call}
-    if not names:
-        return None
-    rows = state.occurrences("end_utc >= ? AND start_utc <= ?", (iso(now - timedelta(days=1)), iso(now)))
-    starts = [from_iso(row["start_utc"]) for row in rows if row["series"] in names and row["state"] != "done"]
-    return min(starts) if starts else None
+    if cfg.calendar_source == "none":
+        return []
+    keys = {row[0] for row in state.db.execute("SELECT DISTINCT occurrence_key FROM material WHERE files LIKE ?", ("%znote recording %",)) if row[0]}
+    waiting = []
+    for key in sorted(keys):
+        row = state.occurrence(key)
+        if row is None or row["state"] == "done" or row["series"] == CALLS or from_iso(row["end_utc"]) > now:
+            continue
+        if is_active(cfg, row) and not skip_reason(cfg, row) and not _checked(cfg, state, row):
+            waiting.append(row)
+    return waiting
+
+
+def _checked(cfg: Config, state: State, row: sqlite3.Row) -> bool:
+    """Whether a calendar reading that covered this meeting was made after its end and after any recorder mark.
+
+    Either a reading marked it (it reached back for it), or the last reading's window began before it.
+    """
+    end = from_iso(row["end_utc"])
+    needed = max(end, _recorder_saw_off(cfg, row["short"]) or end)
+    marked = state.get(f"checked-after-end:{row['key']}")
+    if marked and from_iso(marked) > needed:
+        return True
+    last, read_from = state.get("calendar_synced_utc"), state.get("calendar_read_from_utc")
+    return bool(last and read_from) and from_iso(last) > needed and from_iso(read_from) <= from_iso(row["start_utc"])
 
 
 def _recorder_saw_off(cfg: Config, short: str) -> datetime | None:
