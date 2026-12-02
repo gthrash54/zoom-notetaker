@@ -695,7 +695,7 @@ def test_every_call_files_a_followed_meeting_under_that_meeting_and_hands_over_a
     seen = Watcher()
     assert _step(cfg, "2026-12-02 11:40", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 11:40"))).startswith("started call")
     assert _step(cfg, "2026-12-02 11:55", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 11:55"))) == "keep"  # due, not begun
-    assert _step(cfg, "2026-12-02 12:00", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:00"))).startswith("stopped")  # Journal Club takes over
+    assert _step(cfg, "2026-12-02 12:00", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:00"))).startswith("handed over")  # Journal Club takes over
     started = _step(cfg, "2026-12-02 12:00:10", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:00:10")))
     assert started.startswith("started") and seen.current is not None and seen.current.window.series == "Journal Club"
 
@@ -857,3 +857,62 @@ def test_turning_every_call_off_stops_a_call_recording(cfg: Config, notices: lis
     off = config_module.load(cfg.path)
     assert _step(off, "2026-12-02 15:10", seen, CALL, free).startswith("stopped")
     assert _step(off, "2026-12-02 15:10:10", seen, CALL, free) == "wait"
+
+
+
+# ---- round 27 --------------------------------------------------------------------------------
+
+
+def test_discard_reaches_the_start_of_a_call_that_ran_into_a_followed_meeting(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 11:40", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 11:40")))  # a private call
+    assert _step(cfg, "2026-12-02 12:00", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:00"))).startswith("handed over")
+    _step(cfg, "2026-12-02 12:00:10", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:00:10")))  # Journal Club, same call
+    recorder.request_stop(cfg, AT("2026-12-02 12:10"), discard_it=True)
+    assert _step(cfg, "2026-12-02 12:10:05", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:10:05"))).startswith("discarded")
+    assert not [p for p in cfg.inbox.rglob("*.ogg")] and not recorder.leftovers(cfg)  # neither the call's start nor the meeting's part
+
+
+def test_a_stop_during_a_headset_switch_is_not_lost(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen, headset = Watcher(), Call(speaker="bluez_output.headset.monitor", microphone="bluez_input.headset")
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    assert _step(cfg, "2026-12-02 12:20", seen, headset, windows).startswith("devices changed")
+    assert recorder.request_stop(cfg, AT("2026-12-02 12:20:03")) == "Journal Club"  # in the seconds before the next file
+    assert _step(cfg, "2026-12-02 12:20:10", seen, headset, windows).startswith("stopped")
+    assert _step(cfg, "2026-12-02 12:20:20", seen, headset, windows) == "wait"  # and not started again in this call
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
+
+
+def test_a_gap_that_reaches_past_the_end_ends_the_recording(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    assert _step(cfg, "2026-12-02 12:59:55", seen, None, windows) == "keep"  # a gap just before the end: maybe a blip
+    assert _step(cfg, "2026-12-02 13:00:05", seen, CALL, windows).startswith("stopped")  # a call after the end is another call
+
+
+def test_the_minute_minimum_counts_a_whole_recording_split_by_switches(cfg: Config, notices: list) -> None:
+    from datetime import timedelta as minutes
+
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen, headset = Watcher(), Call(speaker="bluez_output.headset.monitor", microphone="bluez_input.headset")
+    start = AT("2026-12-02 12:01")
+    recorder.step(cfg, start, seen, CALL, windows, start, popen=FakeFfmpeg)
+    recorder.step(cfg, start + minutes(seconds=40), seen, headset, windows, start, popen=FakeFfmpeg)  # 40 seconds, then a headset
+    recorder.step(cfg, start + minutes(seconds=45), seen, headset, windows, start, popen=FakeFfmpeg)
+    recorder.request_stop(cfg, start + minutes(seconds=80))
+    recorder.step(cfg, start + minutes(seconds=85), seen, headset, windows, start, popen=FakeFfmpeg)  # 40 more seconds
+    assert len(list(demo.journal_club_folder(cfg).glob("*.ogg"))) == 2  # 80 seconds in all: both parts are kept
+
+
+def test_with_every_call_a_new_call_in_a_meetings_grace_time_is_recorded(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    late = due(cfg, _rows(cfg), AT("2026-12-02 13:10"))  # Journal Club ended at one, its grace time runs to half past
+    assert late and _step(cfg, "2026-12-02 13:10", seen, CALL, late, check=lambda *_: late[0]).startswith(("not on now", "started call"))
+    assert _step(cfg, "2026-12-02 13:10:10", seen, CALL, late).startswith("started call")

@@ -158,7 +158,7 @@ def _recorded_soon(cfg: Config, state: State, now: datetime) -> bool:
     Then the calendar is read on every pass, so that a meeting declined or canceled at the last
     minute is not recorded.
     """
-    names = {s.name for s in cfg.series if s.record and s.enabled}
+    names = {s.name for s in cfg.series if s.enabled and (s.record or cfg.recorder_every_call)}
     if not names:
         return False
     rows = state.occurrences("start_utc <= ? AND end_utc >= ?", (iso(now + timedelta(minutes=20)), iso(now)))

@@ -34,6 +34,15 @@ def _link_note(event: Event, shared: dict[str, set[str]], name: str) -> str:
 LINK_FIELDS = ("location", "locations", "onlineMeeting", "onlineMeetingUrl", "body", "bodyPreview")
 
 
+def _filled(value: object) -> bool:
+    """True when a calendar field holds some text: {"displayName": ""} does not."""
+    if isinstance(value, dict):
+        return any(_filled(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_filled(v) for v in value)
+    return value not in (None, "")
+
+
 def fields_seen(raw_events: list[dict]) -> str:
     """Which of the fields that can hold a join link came back at all, as one line of text.
 
@@ -41,7 +50,7 @@ def fields_seen(raw_events: list[dict]) -> str:
     """
     if not raw_events:
         return ""
-    present = {name: any(event.get(name) not in (None, "", [], {}) for event in raw_events) for name in LINK_FIELDS}
+    present = {name: any(_filled(event.get(name)) for event in raw_events) for name in LINK_FIELDS}
     return "Fields returned by the calendar: " + ", ".join(f"{name} {'yes' if seen else 'no'}" for name, seen in present.items())
 
 

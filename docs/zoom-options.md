@@ -15,11 +15,11 @@ Support articles are cited by number. `KB0085675` means
 | You save the meeting transcript, host permitting | Yes | No | Yes |
 | Host sends you a transcript, recording or summary | Yes for you | Yes | Yes, through the inbox |
 | Host's Zoom AI summary, shared automatically with invitees | Yes for you | Unclear in Zoom's docs. Test it once | Yes, through the inbox |
-| znote records this computer's audio while you attend (`znote record`) | Yes | No | Yes, only for series you mark |
+| znote records this computer's audio while you attend (`znote record`) | Yes | No | Yes, for series you mark, or every call with `every_call` |
 
 ## Recording this computer's audio
 
-This is not a Zoom integration. While your own Zoom app has a call open during a followed meeting you marked, znote records what plays on the speaker or headset Zoom uses and, unless `microphone = false`, the microphone Zoom uses, with ffmpeg through PipeWire or PulseAudio. Nothing joins the meeting and Zoom's recording permission does not apply, so nobody sees a recording notice. You tell the group. It starts only while your own Zoom app has both a playback and a recording stream open (how Zoom opens and pauses these streams has not been checked in a real call), stops about 30 seconds after those streams close or pause, starts a new file when Zoom moves to other devices (a headset), and cannot tell which meeting the call is. See "When you attend, without Zoom's recording" in the README.
+This is not a Zoom integration. While your own Zoom app has a call open during a followed meeting you marked, znote records what plays on the speaker or headset Zoom uses and, unless `microphone = false`, the microphone Zoom uses, with ffmpeg through PipeWire or PulseAudio. Nothing joins the meeting and Zoom's recording permission does not apply, so nobody sees a recording notice. You tell the group. It starts only while your own Zoom app has both a playback and a recording stream open (how Zoom opens and pauses these streams has not been checked in a real call), stops about 30 seconds after those streams close or pause (at once after the scheduled end, or in a call that is no followed meeting), starts a new file when Zoom moves to other devices (a headset), and cannot tell which meeting the call is. See "When you attend, without Zoom's recording" in the README.
 
 ## Routes znote does not use
 
@@ -50,7 +50,7 @@ Sources: <https://developers.zoom.us/docs/rtms/>, <https://developers.zoom.us/do
 - **A Zoom API that lists what was shared with you.** Not found. "List all recordings" lists a user's own cloud recordings. Nothing in the Meetings or Chat API reference mentions recordings, transcripts or summaries shared with the caller.
 - **Zoom's MCP server.** It can read "meetings you hosted or that the host shared with you", but it needs "a licensed user" on a paid Zoom plan, so it is not a zero-cost route for everyone. If your institution gives you a licensed seat, it could one day fill the inbox automatically. znote does not use it.
 - **Zoom "My Notes".** It transcribes a meeting you joined, not one you missed, and its requirements list Windows and macOS, not Linux.
-- **Recording the meeting some other way.** Unless you turn on the optional recorder for a series, znote does not capture system audio. It never captures the screen. Zoom's own recording "will always notify meeting participants that a meeting is being recorded" (KB0068228). A side recording would not, and recording laws and your institution's rules apply to you whatever tool you use.
+- **Recording the meeting some other way.** Unless you turn on the optional recorder, znote does not capture system audio. It never captures the screen. Zoom's own recording "will always notify meeting participants that a meeting is being recorded" (KB0068228). A side recording would not, and recording laws and your institution's rules apply to you whatever tool you use.
 
 ## Routes znote uses
 
