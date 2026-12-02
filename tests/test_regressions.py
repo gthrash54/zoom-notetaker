@@ -1235,3 +1235,17 @@ def test_a_renamed_meeting_belongs_to_its_series_whatever_the_order_of_the_entri
     lab = Series(name="Lab Meeting", organizer="pi@example.edu", subject="Lab Meeting")
     journal = Series(name="Journal Club", organizer="pi@example.edu", subject="Journal Club")
     assert by_title(event, (journal, lab)) is lab and by_title(event, (lab, journal)) is lab
+
+
+# ---- round 44 ------------------------------------------------------------------------------------
+
+
+def test_a_meeting_renamed_like_another_followed_series_does_not_join_it() -> None:
+    from znote.config import Series
+    from znote.events import by_title, parse_event
+
+    raw = dict(_lab("W", "Quarterly Review", "exception", 3), znoteSeriesSubject="Weekly Sync")  # a weekly meeting given the quarterly title
+    quarterly = Series(name="Quarterly Review", organizer="pi@example.edu", subject="Quarterly Review", record=True)
+    assert by_title(parse_event(raw, "salt"), (quarterly,)) is None  # its series is the weekly one: not followed, not recorded
+    plain = _lab("Q", "Quarterly Review", "occurrence", 4)
+    assert by_title(parse_event(plain, "salt"), (quarterly,)) is quarterly

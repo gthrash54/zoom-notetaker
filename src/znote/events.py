@@ -168,13 +168,10 @@ def by_title(event: Event, series: tuple[Series, ...]) -> Series | None:
     """
     if not event.series_id:
         return None
-    for subject in (event.series_subject, event.raw_subject):  # the series' own title first: it says which series this is
-        if subject:
-            key = title_key(event.organizer_email, subject)
-            entry = next((entry for entry in series if not entry.series_id and title_key(entry.organizer, entry.subject) == key), None)
-            if entry is not None:
-                return entry
-    return None
+    # When the series' own title is known, it alone says which series this is: a meeting renamed like
+    # another followed series does not join that one. Otherwise the meeting's title as Outlook has it.
+    key = title_key(event.organizer_email, event.series_subject or event.raw_subject)
+    return next((entry for entry in series if not entry.series_id and title_key(entry.organizer, entry.subject) == key), None)
 
 
 def match_series(event: Event, series: tuple[Series, ...], shared: frozenset[tuple[str, str]] = frozenset()) -> Series | None:
