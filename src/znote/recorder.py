@@ -942,6 +942,10 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
                     current.window = verdict  # moved: the new times decide from now on
                     if now < verdict.start - timedelta(minutes=cfg.recorder_early_minutes):
                         seen.refused[current.window.short] = now  # moved later: this call is not that meeting
+    if current is None and seen.last_call is not None:
+        # A call of its own goes on (back after a dropout, ffmpeg ending or a restart): a followed meeting
+        # takes it over only from its scheduled start, as it does a call that never stopped.
+        windows = [w for w in windows if w.start <= now]
     refused = {short for short, when in seen.refused.items() if now - when < RECHECK}
     capped = {short for short, total in seen.recorded.items() if total >= timedelta(hours=cfg.recorder_max_hours)}
     stopped = stop_requests(cfg, now) | seen.given_up | refused | capped

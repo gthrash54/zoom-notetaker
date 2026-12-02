@@ -1669,3 +1669,19 @@ def test_a_call_handed_to_a_meeting_that_does_not_start_stays_in_one_note(cfg: C
     assert _step(cfg, "2026-12-02 12:00:20", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:00:20"))).startswith("started call")
     _call_over(cfg, seen, "2026-12-02 12:30", [])
     assert len([p for p in cfg.inbox.iterdir() if "Zoom call" in p.name]) == 1  # one call, one note
+
+
+# ---- round 42 --------------------------------------------------------------------------------
+
+
+def test_a_call_of_its_own_back_after_a_dropout_is_not_taken_by_a_meeting_before_its_start(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    assert _step(cfg, "2026-12-02 11:45", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 11:45"))).startswith("started call")
+    first = seen.current.window.short  # type: ignore[union-attr]
+    assert _step(cfg, "2026-12-02 11:52", seen, None, due(cfg, _rows(cfg), AT("2026-12-02 11:52"))).startswith("stopped")  # a dropout
+    back = _step(cfg, "2026-12-02 11:52:10", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 11:52:10")))
+    assert back.startswith("started call") and seen.current.window.short == first  # type: ignore[union-attr]  # not Journal Club, ten minutes early
+    assert _step(cfg, "2026-12-02 12:00", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:00"))).startswith("handed over")  # from its start
+    assert _step(cfg, "2026-12-02 12:00:10", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:00:10"))).startswith("started")
+    assert seen.current.window.series == "Journal Club"  # type: ignore[union-attr]
