@@ -374,7 +374,7 @@ def test_a_recording_left_by_a_crash_is_handed_over_when_the_watcher_starts(cfg:
     assert recorder.leftovers(cfg) == [rec.part]
     mask = os.umask(0o022)
     try:
-        recorder.watch(cfg.path, clock=_ticking("2026-12-03 09:00"), run=_pactl({}), rounds=2)  # no call: filed once it has been over 30 seconds
+        recorder.watch(cfg.path, clock=_ticking("2026-12-03 09:00"), run=_pactl({}), rounds=2, popen=FakeFfmpeg)  # no call: filed once it has been over 30 seconds
         assert os.name == "nt" or os.umask(0o022) == 0o022  # the watcher put the old mask back (Windows keeps no such mask)
     finally:
         os.umask(mask)
@@ -1052,7 +1052,7 @@ def test_after_a_crash_the_minute_minimum_counts_the_parts_together(cfg: Config,
     _age(first.part, "2026-12-02 12:01:40")  # 40 seconds, then a headset switch
     second = recorder.begin(cfg, windows[0], CALL, AT("2026-12-02 12:01:50"), FakeFfmpeg)
     _age(second.part, "2026-12-02 12:02:30")  # 40 more seconds, then the computer went down
-    recorder.watch(cfg.path, clock=_ticking("2026-12-02 12:10"), run=_pactl({}), rounds=2)
+    recorder.watch(cfg.path, clock=_ticking("2026-12-02 12:10"), run=_pactl({}), rounds=2, popen=FakeFfmpeg)
     assert len(list(demo.journal_club_folder(cfg).glob("*.ogg"))) == 2
 
 
@@ -1098,7 +1098,7 @@ def test_a_discard_before_a_crash_is_honored_when_the_recorder_starts_again(cfg:
     _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
     _age(seen.current.part, "2026-12-02 12:30")  # type: ignore[union-attr]
     recorder.request_stop(cfg, AT("2026-12-02 12:30"), discard_it=True)  # then the computer went down
-    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 12:35"), run=_pactl({}), rounds=1)
+    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 12:35"), run=_pactl({}), rounds=1, popen=FakeFfmpeg)
     assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
 
 
@@ -1181,7 +1181,7 @@ def test_discard_reaches_the_running_recorder_when_the_config_is_broken(cfg: Con
 
 def test_the_watcher_points_to_its_folder_only_while_it_runs(cfg: Config, notices: list) -> None:
     cfg = _recording_journal_club(cfg)
-    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 15:00"), run=_pactl({}), rounds=1)
+    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 15:00"), run=_pactl({}), rounds=1, popen=FakeFfmpeg)
     assert recorder.running_folder() is None  # removed when it stopped
 
 
@@ -1298,7 +1298,7 @@ def test_a_discard_is_honored_after_more_than_a_day_offline(cfg: Config, notices
     cfg = _recording_journal_club(cfg)
     _crash_during_the_call(cfg)
     recorder.request_stop(cfg, AT("2026-12-02 12:30"), discard_it=True)
-    recorder.watch(cfg.path, clock=lambda: AT("2026-12-05 09:00"), run=_pactl({}), rounds=1)  # back on three days later
+    recorder.watch(cfg.path, clock=lambda: AT("2026-12-05 09:00"), run=_pactl({}), rounds=1, popen=FakeFfmpeg)  # back on three days later
     assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
 
 
@@ -1387,7 +1387,7 @@ def test_record_off_files_what_the_recorder_has(cfg: Config, notices: list) -> N
         recorder.turn_off(recorder.staging(cfg))  # `znote record off` while it checks
         return ""
 
-    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 12:31"), run=off_meanwhile, rounds=1)
+    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 12:31"), run=off_meanwhile, rounds=1, popen=FakeFfmpeg)
     assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
     assert not recorder.leftovers(cfg) and not (recorder.staging(cfg) / "off").exists()
 
@@ -1455,3 +1455,44 @@ def test_record_off_files_what_a_recorder_that_was_not_running_left(cfg: Config,
     assert main(["--config", str(cfg.path), "--now", "2026-12-02T12:35", "record", "off"]) == 0
     assert "What it had recorded is filed" in capsys.readouterr().out
     assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"] and not recorder.leftovers(cfg)
+
+
+# ---- round 33 --------------------------------------------------------------------------------
+
+
+def test_after_record_off_a_different_call_is_recorded_when_the_recorder_is_on_again(cfg: Config, notices: list, monkeypatch: pytest.MonkeyPatch) -> None:
+    from znote import cli
+
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    monkeypatch.setattr(cli, "_systemctl", lambda *parts: Done)
+    cfg = _every_call(_recording_journal_club(cfg))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    _age(seen.current.part, "2026-12-02 12:30")  # type: ignore[union-attr]
+    recorder.shut_down(cfg, seen, AT("2026-12-02 12:30"), final=False)  # stopped between two runs
+    assert main(["--config", str(cfg.path), "--now", "2026-12-02T12:35", "record", "off"]) == 0  # files the meeting's part
+    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 15:00"), run=_pactl({**DEVICES, "sink-inputs": PLAYING, "source-outputs": HEARING}), rounds=1, popen=FakeFfmpeg)
+    staged = [json.loads(recorder._sidecar(part).read_text()) for part in recorder.leftovers(cfg)]
+    assert [about["series"] for about in staged] == [pipeline.CALLS]  # on again in another call (streams 57 and 70): recorded
+
+
+def test_with_every_call_ffmpeg_that_keeps_failing_is_tried_three_times_in_a_call(cfg: Config, notices: list) -> None:
+    class Broken(FakeFfmpeg):
+        def __init__(self, args: list[str], **kw: object) -> None:
+            super().__init__(args, **kw)
+            Path(args[-1]).write_bytes(b"")
+            self.returncode = 1
+
+    cfg = _every_call(cfg)
+    seen, start = Watcher(), AT("2026-12-02 15:00")
+    said = []
+    for i in range(6):
+        later = start + timedelta(seconds=10 * i)
+        said.append(recorder.step(cfg, later, seen, _in({1, 2}), [], later, popen=Broken))
+    assert [w.split()[0] for w in said[:6]] == ["started", "ffmpeg", "started", "ffmpeg", "started", "gave"]
+    assert len({w.split()[-1] for w in said if w.startswith("gave") or w.startswith("ffmpeg")}) == 1  # one call, one ID
+    assert recorder.step(cfg, start + timedelta(seconds=70), seen, _in({1, 2}), [], start, popen=Broken) == "wait"  # not tried again
+    assert sum(1 for title, _ in notices if title == "znote is recording this Zoom call") == 1  # one start notice
+    assert recorder.step(cfg, start + timedelta(seconds=80), seen, _in({7, 8}), [], start, popen=FakeFfmpeg).startswith("started call")  # a new call is

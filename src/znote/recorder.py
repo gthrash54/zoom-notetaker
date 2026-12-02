@@ -504,27 +504,26 @@ def _window_of(about: Mapping) -> Window:
 def _hold(cfg: Config, seen: Watcher, on: bool, now: datetime) -> None:
     """Hold or free this call: after a stop, a discard or max_hours nothing more is recorded until it is over.
 
-    Kept in the recorder's folder too, so a restart of the recorder during the call keeps it.
+    Kept in the recorder's folder too, with the call's stream numbers, so a restart of the recorder during the call keeps it.
     """
     seen.hold_call = on
-    _keep(cfg, "hold", on, now)
+    _keep(cfg, "hold", on, now, seen.heard)
 
 
 def _meeting_call(cfg: Config, seen: Watcher, on: bool, now: datetime) -> None:
-    """Mark this call as a followed meeting's whose recording stopped while it went on: the rest of it is no call of its own.
-
-    Kept over a restart, as the hold is.
+    """Mark this call as no call of its own: a followed meeting's call whose recording stopped while it went on,
+    or a call ffmpeg kept failing on. Kept over a restart, as the hold is, and freed by all-new streams too.
     """
     seen.meeting_call = on
-    _keep(cfg, "meeting-call", on, now)
+    _keep(cfg, "meeting-call", on, now, seen.heard)
 
 
-def _keep(cfg: Config, name: str, on: bool, now: datetime) -> None:
+def _keep(cfg: Config, name: str, on: bool, now: datetime, call: Call | None) -> None:
     path = staging(cfg) / name
     try:
         if on:
             staging(cfg).mkdir(parents=True, exist_ok=True)
-            _private(path, iso(now))
+            _private(path, json.dumps({"at": iso(now), "streams": sorted(call.streams) if call is not None else []}))
         else:
             path.unlink(missing_ok=True)
     except OSError as err:
@@ -533,10 +532,24 @@ def _keep(cfg: Config, name: str, on: bool, now: datetime) -> None:
 
 def _held(cfg: Config, now: datetime, name: str = "hold") -> bool:
     """Whether the hold (or "meeting-call") was saved less than a day ago (see _hold)."""
+    saved = _saved(cfg, name)
+    return saved is not None and now - saved[0] < timedelta(days=1)
+
+
+def _saved(cfg: Config, name: str) -> tuple[datetime, frozenset[int]] | None:
+    """When a flag was saved, and the stream numbers of the call it is for. None when it is not saved."""
     try:
-        return now - from_iso((staging(cfg) / name).read_text(encoding="utf-8").strip()) < timedelta(days=1)
-    except (OSError, ValueError):
-        return False
+        text = (staging(cfg) / name).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    try:
+        data = json.loads(text)
+        return from_iso(data["at"]), frozenset(n for n in data.get("streams", []) if isinstance(n, int))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        try:
+            return from_iso(text), frozenset()  # saved by an earlier version: a time only
+        except ValueError:
+            return None
 
 
 def _add_time(cfg: Config, seen: Watcher, short: str, length: timedelta, now: datetime) -> None:
@@ -772,7 +785,11 @@ def _discard_session(seen: Watcher, current: Recording | None = None) -> None:
 
 
 def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recording, call: Call | None, another: bool) -> str:
-    """ffmpeg stopped without being asked: a device went away, or it never got going. The call may go on in a new file."""
+    """ffmpeg stopped without being asked: a device went away, or it never got going. The call may go on in a new file.
+
+    A retry in the same call is for the same meeting or note, so after FAILURES_ALLOWED tries znote gives up on it,
+    and the rest of that call is not recorded as a call of its own either.
+    """
     short = current.window.short
     seen.current = None
     recorded = current.part.exists() and current.part.stat().st_size >= SMALLEST_RECORDING
@@ -783,20 +800,21 @@ def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recordi
         if recorded:
             _count(cfg, seen, current, now)
         _clear(cfg)
-    elif recorded:
-        _set_aside(cfg, seen, current, now, waiting=call is None)
-        if call is not None:  # the same call goes on: the next check starts a new file
+    else:
+        if recorded:
+            _set_aside(cfg, seen, current, now, waiting=call is None)
+        if call is not None:  # the same call goes on: the next check tries again, for the same meeting or note
             seen.continuing[short] = now
             if current.window.series == CALLS:
                 seen.last_call = (current.window, now)
-    elif not seen.session:
-        seen.switching = None
-        _clear(cfg)  # nothing waits: no stale "Recording now"
+        if not seen.session:
+            seen.switching = None
+            _clear(cfg)  # nothing waits: no stale "Recording now"
     if not recorded or (current.process is not None and current.process.returncode not in (0, None)):
         seen.failures[short] = seen.failures.get(short, 0) + 1
         if seen.failures[short] >= FAILURES_ALLOWED:
             seen.given_up.add(short)  # what was recorded waits with the rest of the call, as after any stop
-            if call is not None and current.window.series != CALLS:
+            if call is not None:
                 _meeting_call(cfg, seen, True, now)
             notify(f"znote could not record {current.window.series}", f"ffmpeg stopped {FAILURES_ALLOWED} times. See {staging(cfg) / 'ffmpeg.log'}.")
             return f"gave up on {short}"
@@ -950,6 +968,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         seen.current.checked = now
         seen.current.before = seen.recorded.get(window.short, timedelta())
         seen.switching = None
+        if switched is not None:  # the same recording goes on: you were told when it started
+            return f"started {window.short}, going on"
         notify(f"znote is recording {window.series}", f"{scope(cfg)} No one in the meeting sees a notice. Tell the group, for example: \"{TELL_THE_GROUP}\" To stop: {stop_command(cfg)}. To stop and delete it: {discard_command(cfg)}")
         return f"started {window.short}"
     if action == "stop" and current is not None:
@@ -990,9 +1010,13 @@ def _start_call(cfg: Config, now: datetime, seen: Watcher, call: Call, popen: Ca
     """Record a call that is not a followed meeting (every_call). Its note is made from its own inbox folder."""
     window = None
     if seen.last_call is not None and now - seen.last_call[1] <= timedelta(seconds=cfg.recorder_stop_after_seconds):
-        window = seen.last_call[0]  # the same call, after the microphone switch: same note
+        window = seen.last_call[0]  # the same call goes on (after a dropout, a restart or ffmpeg ending): same note
     seen.last_call = None
+    going_on = window is not None
     window = window or call_window(cfg, now)
+    if window.short in seen.given_up:
+        _meeting_call(cfg, seen, True, now)
+        return f"gave up on {window.short}"
     if seen.recorded.get(window.short, timedelta()) >= timedelta(hours=cfg.recorder_max_hours):
         _hold(cfg, seen, True, now)
         return f"call at max_hours: {window.short}"
@@ -1000,6 +1024,8 @@ def _start_call(cfg: Config, now: datetime, seen: Watcher, call: Call, popen: Ca
     seen.current.checked = now
     seen.current.before = seen.recorded.get(window.short, timedelta())
     seen.switching = None
+    if going_on:
+        return f"started call {window.short}, going on"
     notify(
         "znote is recording this Zoom call",
         f"It is not a followed meeting, so it gets a note of its own. {scope(cfg)} No one in the meeting sees a notice. "
@@ -1009,11 +1035,11 @@ def _start_call(cfg: Config, now: datetime, seen: Watcher, call: Call, popen: Ca
 
 
 def watch(config_path: Path, *, check_seconds: float = 10, clock: Callable[[], datetime] | None = None, run: Run = _run,
-          rounds: int | None = None, check: Check = still_on) -> None:  # fmt: skip
+          rounds: int | None = None, check: Check = still_on, popen: Callable[..., subprocess.Popen] = subprocess.Popen) -> None:  # fmt: skip
     """Check every few seconds, and at once when Zoom's streams change, until stopped. A shutdown or `znote record off` files what it has first."""
     old_mask = os.umask(0o077)  # every file the recorder or ffmpeg makes is readable by you alone
     try:
-        _watch(config_path, check_seconds, clock, run, rounds, check)
+        _watch(config_path, check_seconds, clock, run, rounds, check, popen)
     finally:
         os.umask(old_mask)
 
@@ -1058,7 +1084,8 @@ def _unpoint(path: Path | None) -> None:
         pass
 
 
-def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime] | None, run: Run, rounds: int | None, check: Check) -> None:
+def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime] | None, run: Run, rounds: int | None, check: Check,
+           popen: Callable[..., subprocess.Popen] = subprocess.Popen) -> None:  # fmt: skip
     stopping: list[bool] = []
     wake = threading.Event()
 
@@ -1075,6 +1102,10 @@ def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime
     _recover(cfg, seen, leftovers(cfg), now())
     if not seen.session:
         _clear(cfg)
+    if seen.heard is None:  # the call a saved flag is for, so that a new call frees what only the old one held
+        known = frozenset().union(*[saved[1] for name in ("hold", "meeting-call") if (saved := _saved(cfg, name)) is not None])
+        if known:
+            seen.heard = Call("", "", streams=known)
     pointer = _point(cfg)
     recheck = Asker(check)
     listener: subprocess.Popen | None = None
@@ -1089,7 +1120,7 @@ def _watch(config_path: Path, check_seconds: float, clock: Callable[[], datetime
             read = _windows(cfg, now())
             if read is not None:
                 windows, synced = read
-                what = step(cfg, now(), seen, find_call(run), windows, synced, check=check, recheck=recheck)
+                what = step(cfg, now(), seen, find_call(run), windows, synced, popen=popen, check=check, recheck=recheck)
                 if what not in ("wait", "keep"):
                     print(what, flush=True)
             done += 1
