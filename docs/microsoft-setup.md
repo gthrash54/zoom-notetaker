@@ -78,7 +78,7 @@ znote works without seeing the link, because it matches files to meetings by tim
 - No password. For the meetings of the series you follow, and only those, znote's state folder holds the title, time, organizer, whether you accepted, an ID built from Outlook's series ID and the original start time, and the name of the field that held the Zoom link (not the link). Your notes carry the title, time and organizer.
 - To end the access: `znote auth logout` deletes the saved token from this computer. Then delete the app registration in the Entra admin center (App registrations, your app, Overview, Delete). Deleting the registration is what ends the access on Microsoft's side. If IT registered the app for you, ask them to delete it. Your notes and znote's state folder (by default `~/.local/state/znote`) stay until you delete them, also for a series you no longer follow.
 
-`login_base` and `api_base` under `[graph]` exist for tests against a stand-in server. znote sends the sign-in and its token to whatever address they name, so leave them out of a real config.
+`login_base` and `api_base` under `[graph]` exist for tests against a stand-in server. znote sends the sign-in and its token to whatever HTTPS address they name (plain HTTP only to this computer), so leave them out of a real config.
 
 ## Note for your IT desk
 

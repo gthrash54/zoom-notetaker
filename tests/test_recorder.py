@@ -100,6 +100,17 @@ class Watched(FakeFfmpeg):
         super().__init__(args, **kw)
 
 
+def _ticking(start: str, seconds: float = 20):
+    """A clock for the watch loop that moves on `seconds` every time it is read."""
+    moment = [AT(start)]
+
+    def clock():
+        moment[0] += timedelta(seconds=seconds)
+        return moment[0]
+
+    return clock
+
+
 def _age(path: Path, when: str) -> None:
     stamp = AT(when).timestamp()
     os.utime(path, (stamp, stamp))
@@ -363,7 +374,7 @@ def test_a_recording_left_by_a_crash_is_handed_over_when_the_watcher_starts(cfg:
     assert recorder.leftovers(cfg) == [rec.part]
     mask = os.umask(0o022)
     try:
-        recorder.watch(cfg.path, clock=lambda: AT("2026-12-03 09:00"), run=_pactl({}), rounds=1)
+        recorder.watch(cfg.path, clock=_ticking("2026-12-03 09:00"), run=_pactl({}), rounds=2)  # no call: filed once it has been over 30 seconds
         assert os.name == "nt" or os.umask(0o022) == 0o022  # the watcher put the old mask back (Windows keeps no such mask)
     finally:
         os.umask(mask)
@@ -1041,7 +1052,7 @@ def test_after_a_crash_the_minute_minimum_counts_the_parts_together(cfg: Config,
     _age(first.part, "2026-12-02 12:01:40")  # 40 seconds, then a headset switch
     second = recorder.begin(cfg, windows[0], CALL, AT("2026-12-02 12:01:50"), FakeFfmpeg)
     _age(second.part, "2026-12-02 12:02:30")  # 40 more seconds, then the computer went down
-    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 12:10"), run=_pactl({}), rounds=1)
+    recorder.watch(cfg.path, clock=_ticking("2026-12-02 12:10"), run=_pactl({}), rounds=2)
     assert len(list(demo.journal_club_folder(cfg).glob("*.ogg"))) == 2
 
 
@@ -1301,3 +1312,81 @@ def test_a_stop_holds_across_a_restart_of_the_recorder(cfg: Config, notices: lis
     assert _step(cfg, "2026-12-02 15:11", again, _in({1, 2}), []) == "wait"
     _call_over(cfg, again, "2026-12-02 15:20", [])
     assert not recorder._held(cfg, AT("2026-12-02 15:21")) and _step(cfg, "2026-12-02 15:30", again, _in({5, 6}), []).startswith("started call")
+
+
+
+# ---- round 31 --------------------------------------------------------------------------------
+
+
+def test_a_discard_during_the_restart_also_keeps_the_rest_of_the_call_unrecorded(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 15:00", seen, _in({1, 2}), [])
+    _age(seen.current.part, "2026-12-02 15:20")  # type: ignore[union-attr]
+    recorder.request_stop(cfg, AT("2026-12-02 15:20:10"), discard_it=True)  # while the recorder was down
+    again = Watcher(hold_call=recorder._held(cfg, AT("2026-12-02 15:20:30")))
+    recorder._recover(cfg, again, recorder.leftovers(cfg), AT("2026-12-02 15:20:30"))
+    assert not recorder.leftovers(cfg) and not list(cfg.inbox.rglob("*.ogg"))
+    assert _step(cfg, "2026-12-02 15:20:30", again, _in({1, 2}), []) == "wait"  # the same call: not recorded again
+
+
+def test_a_paused_meeting_stays_unrecorded_across_a_restart(cfg: Config, notices: list) -> None:
+    cfg = _every_call(_recording_journal_club(cfg))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    config_module.set_series_key(cfg.path, "Journal Club", "enabled", False)
+    paused = config_module.load(cfg.path)
+    assert "filed when the call is over" in _step(paused, "2026-12-02 12:20", seen, _in({1, 2}), due(paused, _rows(paused), AT("2026-12-02 12:20")))
+    recorder.shut_down(paused, seen, AT("2026-12-02 12:21"), final=False)  # the recorder restarts
+    again = Watcher(hold_call=recorder._held(paused, AT("2026-12-02 12:21")), meeting_call=recorder._held(paused, AT("2026-12-02 12:21"), "meeting-call"))
+    recorder._recover(paused, again, recorder.leftovers(paused), AT("2026-12-02 12:21"))
+    assert _step(paused, "2026-12-02 12:21:10", again, _in({1, 2}), []) == "wait"  # not a call of its own
+
+
+def test_a_restart_during_a_private_call_keeps_all_of_it_discardable_in_one_note(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 15:00", seen, _in({1, 2}), [])
+    first = seen.current.window.short  # type: ignore[union-attr]
+    _age(seen.current.part, "2026-12-02 15:20")  # type: ignore[union-attr]
+    recorder.shut_down(cfg, seen, AT("2026-12-02 15:20"), final=False)  # a restart, not `znote record off`
+    assert not list(cfg.inbox.rglob("*.ogg")) and len(recorder.leftovers(cfg)) == 1  # nothing filed: it waits
+    again = Watcher(recorded=recorder.load_recorded(cfg, AT("2026-12-02 15:20:30")))
+    recorder._recover(cfg, again, recorder.leftovers(cfg), AT("2026-12-02 15:20:30"))
+    assert again.recorded == seen.recorded  # its 20 minutes are not counted twice
+    assert _step(cfg, "2026-12-02 15:20:30", again, _in({1, 2}), []).startswith("started call")
+    assert again.current is not None and again.current.window.short == first  # the same call goes on in the same note
+    _call_over(cfg, again, "2026-12-02 15:40", [])
+    assert len([p for p in cfg.inbox.iterdir() if "Zoom call" in p.name]) == 1  # one call, one folder, one note
+    assert len(list(_call_folder(cfg).glob("*.ogg"))) == 2
+
+
+def test_after_a_restart_a_discard_deletes_the_whole_private_call(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 15:00", seen, _in({1, 2}), [])
+    _age(seen.current.part, "2026-12-02 15:20")  # type: ignore[union-attr]
+    recorder.shut_down(cfg, seen, AT("2026-12-02 15:20"), final=False)
+    again = Watcher()
+    recorder._recover(cfg, again, recorder.leftovers(cfg), AT("2026-12-02 15:20:30"))
+    _step(cfg, "2026-12-02 15:20:30", again, _in({1, 2}), [])
+    recorder.request_stop(cfg, AT("2026-12-02 15:30"), discard_it=True)
+    assert _step(cfg, "2026-12-02 15:30:05", again, _in({1, 2}), []).startswith("discarded")
+    assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
+
+
+def test_record_off_files_what_the_recorder_has(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    _age(seen.current.part, "2026-12-02 12:30")  # type: ignore[union-attr]
+    recorder.shut_down(cfg, seen, AT("2026-12-02 12:30"), final=False)  # the recorder went down in the call
+
+    def off_meanwhile(command: list[str]) -> str:
+        recorder.turn_off(recorder.staging(cfg))  # `znote record off` while it checks
+        return ""
+
+    recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 12:31"), run=off_meanwhile, rounds=1)
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
+    assert not recorder.leftovers(cfg) and not (recorder.staging(cfg) / "off").exists()

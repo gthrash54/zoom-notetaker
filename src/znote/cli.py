@@ -424,9 +424,12 @@ def cmd_record(args: argparse.Namespace) -> int:
     from . import recorder  # imported here: only this command needs it
 
     if args.action == "off":
+        folder = recorder.running_folder()
+        if folder is not None:
+            recorder.turn_off(folder)  # off, not a restart: it files what it has
         done = _systemctl("disable", "--now", "znote-recorder.service")
         print("Ran: systemctl --user disable --now znote-recorder.service")
-        print("The recorder is off. Nothing is recorded." if done.returncode == 0 else done.stderr.strip())
+        print("The recorder is off. What it had recorded is filed, and nothing more is recorded." if done.returncode == 0 else done.stderr.strip())
         return done.returncode
     if args.action in ("stop", "discard"):
         try:
