@@ -1204,3 +1204,34 @@ def test_a_zoom_address_split_inside_its_words_loses_its_meeting_id(rows: list) 
 
     out = " ".join(scrub_rows(rows))
     assert not any(word in out for word in ("nine", "eight", "seven", "zero"))
+
+
+# ---- round 41 ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rows, kept",
+    [
+        ([("Ana", "Join at zoom dot us slash j slash nine eight one four six two seven three"), ("Ana", "five zero")], None),  # 8 + 2
+        ([("Ana", "Join at zoom dot us slash j slash nine eight one four six two seven three five zero and see you")], "and see you"),  # cues merged
+        ([("Ana", "Join at zoom.us/j/9814627350 10 minutes early.")], "10 minutes early"),  # an ordinary number stays
+    ],
+)
+def test_no_trailing_digits_of_a_split_meeting_id_are_left(rows: list, kept: str | None) -> None:
+    from znote.text import scrub_rows
+
+    out = " ".join(scrub_rows(rows))
+    assert not any(word in out for word in ("nine", "eight", "five", "zero", "9814"))
+    if kept:
+        assert kept in out
+
+
+def test_a_renamed_meeting_belongs_to_its_series_whatever_the_order_of_the_entries() -> None:
+    from znote.config import Series
+    from znote.events import by_title, parse_event
+
+    raw = dict(_lab("L", "Journal Club", "exception", 3), znoteSeriesSubject="Lab Meeting")  # a lab meeting renamed like the other series
+    event = parse_event(raw, "salt")
+    lab = Series(name="Lab Meeting", organizer="pi@example.edu", subject="Lab Meeting")
+    journal = Series(name="Journal Club", organizer="pi@example.edu", subject="Journal Club")
+    assert by_title(event, (journal, lab)) is lab and by_title(event, (lab, journal)) is lab

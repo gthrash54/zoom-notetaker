@@ -1527,8 +1527,9 @@ def test_assigning_one_file_never_brings_in_the_others_of_its_folder(root: Path,
 def test_a_meeting_removed_late_gets_no_note_from_a_saved_transcript_also_with_lookback_days_0(root: Path, cfg: Config, model: FakeModel) -> None:
     import re
 
-    cfg.path.write_text(re.sub(r"(?m)^lookback_days = \\d+", "lookback_days = 0", cfg.path.read_text()))
+    cfg.path.write_text(re.sub(r"(?m)^lookback_days = \d+", "lookback_days = 0", cfg.path.read_text()))
     cfg = config_module.load(cfg.path)
+    assert cfg.lookback_days == 0
     run_at(cfg, "2026-12-02 11:00", model)  # the calendar read before the meeting
     fixture = Path(cfg.path).parent / "calendar.json"
     raw = json.loads(fixture.read_text())

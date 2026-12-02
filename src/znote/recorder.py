@@ -1016,6 +1016,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         if current.window.series != CALLS:
             _meeting_call(cfg, seen, True, now)  # the rest of a followed meeting's call is no call of its own
         if call is not None and not at_cap and any(w.key != current.window.key and w.short not in stopped and w.start <= now < w.end for w in windows):
+            if current.window.series == CALLS:
+                seen.last_call = (current.window, now)  # if that meeting does not take the call after all, it goes on in this note
             return f"handed over {current.window.short}"
         cap = f"It reached max_hours ({cfg.recorder_max_hours:g}). " if at_cap else ""
         notify(f"znote stopped recording {current.window.series}", f"{cap}What was recorded is filed once the call is over. To delete it instead: {discard_command(cfg)}")
@@ -1050,8 +1052,8 @@ def _waiting_shorts(seen: Watcher) -> set[str]:
 def _start_call(cfg: Config, now: datetime, seen: Watcher, call: Call, popen: Callable[..., subprocess.Popen]) -> str:
     """Record a call that is not a followed meeting (every_call). Its note is made from its own inbox folder."""
     window = None
-    if seen.last_call is not None and now - seen.last_call[1] <= timedelta(seconds=cfg.recorder_stop_after_seconds):
-        window = seen.last_call[0]  # the same call goes on (after a dropout, a restart or ffmpeg ending): same note
+    if seen.last_call is not None:  # cleared when the call is over or another call is there: this is the same call
+        window = seen.last_call[0]  # it goes on (after a dropout, a restart, ffmpeg ending or a hand-over that did not happen): same note
     seen.last_call = None
     going_on = window is not None
     window = window or call_window(cfg, now)

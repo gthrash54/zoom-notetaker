@@ -168,8 +168,13 @@ def by_title(event: Event, series: tuple[Series, ...]) -> Series | None:
     """
     if not event.series_id:
         return None
-    keys = {title_key(event.organizer_email, subject) for subject in (event.raw_subject, event.series_subject) if subject}
-    return next((entry for entry in series if not entry.series_id and title_key(entry.organizer, entry.subject) in keys), None)
+    for subject in (event.series_subject, event.raw_subject):  # the series' own title first: it says which series this is
+        if subject:
+            key = title_key(event.organizer_email, subject)
+            entry = next((entry for entry in series if not entry.series_id and title_key(entry.organizer, entry.subject) == key), None)
+            if entry is not None:
+                return entry
+    return None
 
 
 def match_series(event: Event, series: tuple[Series, ...], shared: frozenset[tuple[str, str]] = frozenset()) -> Series | None:

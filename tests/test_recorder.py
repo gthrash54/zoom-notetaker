@@ -1655,3 +1655,17 @@ def test_after_a_weekend_offline_the_reading_reaches_back_and_a_removed_meeting_
     assert asked and asked[0][0] <= from_iso(journal["start_utc"])  # the reading reaches back to the recorded meeting
     after = _journal_row(cfg)
     assert after["cal_status"] == "removed" and after["state"] != "done" and not after["note_path"]  # not transcribed
+
+# ---- round 41 --------------------------------------------------------------------------------
+
+
+def test_a_call_handed_to_a_meeting_that_does_not_start_stays_in_one_note(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 11:40", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 11:40")))
+    assert _step(cfg, "2026-12-02 12:00", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:00"))).startswith("handed over")
+    refused = _step(cfg, "2026-12-02 12:00:10", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:00:10")), check=lambda *_: False)
+    assert refused.startswith("not on the calendar")  # the meeting was declined meanwhile
+    assert _step(cfg, "2026-12-02 12:00:20", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:00:20"))).startswith("started call")
+    _call_over(cfg, seen, "2026-12-02 12:30", [])
+    assert len([p for p in cfg.inbox.iterdir() if "Zoom call" in p.name]) == 1  # one call, one note

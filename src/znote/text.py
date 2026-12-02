@@ -46,6 +46,9 @@ _SPOKEN_ZOOM = re.compile(
 _SPOKEN_ZOOM_REST = re.compile(
     rf"(?i)(?:\bslash\s+|^\s*)(?:j|w|s|wc)\s+slash\s+(?:\d[\d\s,-]{{4,30}}\d|(?:{_DIGIT_WORD}[\s,-]+){{5,13}}{_DIGIT_WORD}\b)"
 )
+# Digits right after a removed join link go on with its meeting ID: caption cues merged into one
+# line ("[join link removed] seven three five zero"). Two or more digit words, or three or more digits.
+_LINK_THEN_DIGITS = re.compile(rf"(?i)\[join link removed\](?:(?:[\s,-]+{_DIGIT_WORD}\b){{2,}}|[\s,-]+\d(?:[\s,-]*\d){{2,}})")
 OTHER_JOIN = re.compile(
     rf"(?:https?://|(?<![\w@/.]))(?:teams\.microsoft\.com/(?:l/meetup-join|meet)|teams\.live\.com/meet|meet\.google\.com|"
     rf"(?:[a-z0-9-]+\.)*webex\.com(?=[/\s\"'<>)\]?#]|:\d|[.,;:!](?:[\s)\]\"'>]|$)|$))/?{_URL_TAIL}",
@@ -540,7 +543,8 @@ def _join_split_ids(rows: list[tuple[str | None, str]], texts: list[str]) -> Non
             continue
         carried = start.group("start").lower() in ("[number removed]", "[join link removed]")  # the number goes on from what was just removed
         total = _digit_count(start.group("part")) + sum(_digit_count(goes_on.group("rest")) for _, goes_on in runs)
-        if total < (3 if carried else _ID_DIGITS):
+        whole = all(not texts[j][goes_on.end("rest") :].strip(" .,") for j, goes_on in runs)  # the next lines hold nothing but the digits
+        if total < ((2 if whole else 3) if carried else _ID_DIGITS):
             continue
         if start.group("part").strip():
             texts[i] = texts[i][: start.start("part")].rstrip() + " [number removed]" + texts[i][start.end("part") :]
@@ -822,7 +826,7 @@ def redact(text: str) -> str:
         return text
     text = _INVISIBLE.sub("", _ODD_SPACE.sub(" ", text))  # so that odd spacing cannot hide a pattern
     text = unwrap_links(text)
-    for pattern in (ZOOM_URL, _WRAPPED_ZOOM, _BARE_ZOOM, OTHER_JOIN, _SPOKEN_ZOOM, _SPOKEN_ZOOM_REST):
+    for pattern in (ZOOM_URL, _WRAPPED_ZOOM, _BARE_ZOOM, OTHER_JOIN, _SPOKEN_ZOOM, _SPOKEN_ZOOM_REST, _LINK_THEN_DIGITS):
         text = pattern.sub("[join link removed]", text)
     text = _PWD_PARAM.sub("pwd=[removed]", text)
     text = _DIAL.sub("[dial-in removed]", text)
