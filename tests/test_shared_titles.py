@@ -171,3 +171,34 @@ def test_a_meeting_further_ahead_than_35_days_can_be_pinned_by_its_id(cfg: Confi
     short = parse_event(far, "preview").short
     assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting", short]) == 0
     assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == "AAMkDEMO-series-rivera-spring"
+
+
+# ---- Codex round 36 ------------------------------------------------------------------------------
+
+
+def _with_renamed_twin() -> dict:
+    """The demo calendar with a second lab meeting series whose meetings in view were all renamed, and that series' own title."""
+    _, both = _with_noon_twin()
+    renamed = [dict(e, type="exception", subject="Rivera Lab Meeting: budget") if e.get("seriesMasterId") == NOON else e for e in both]
+    return {"value": renamed, "masters": {NOON: {"subject": "Rivera Lab Meeting"}}}
+
+
+def test_series_pin_asks_also_when_the_twin_series_was_renamed(cfg: Config, capsys: pytest.CaptureFixture) -> None:
+    cfg = _follow_by_title(cfg)
+    (Path(cfg.path).parent / "calendar.json").write_text(json.dumps(_with_renamed_twin()))
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 2  # never a guess
+    assert "2 recurring series titled like" in capsys.readouterr().err
+    assert main(["--config", str(cfg.path), "--now", NOW, "upcoming", "--all"]) == 0
+    hints = [line for line in capsys.readouterr().out.splitlines() if "znote series pin" in line]
+    assert len(hints) == 2  # one command for each series, also the renamed one
+
+
+def test_a_series_followed_by_title_keeps_its_renamed_meetings(cfg: Config) -> None:
+    cfg = _follow_by_title(cfg)
+    raw = demo.calendar(1)["value"]
+    first = next(e for e in raw if e.get("seriesMasterId") == LAB)
+    renamed = [dict(e, type="exception", subject="Rivera Lab Meeting: guest talk") if e is first else e for e in raw]
+    events = [parse_event(item, "salt") for item in pipeline.with_series_titles(cfg, renamed, lambda ids: {})]
+    shared = shared_titles(events, cfg.series)
+    talk = next(e for e in events if e.raw_subject == "Rivera Lab Meeting: guest talk")
+    assert match_series(talk, cfg.series, shared) is not None and match_series(talk, cfg.series, shared).name == "Rivera Lab Meeting"

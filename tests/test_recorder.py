@@ -21,7 +21,7 @@ from znote import demo, graph, pipeline, recorder
 from znote.cli import main, render_service
 from znote.config import Config, ConfigError
 from znote.recorder import Call, Recording, Watcher, Window, decide, due, find_call
-from znote.state import State, from_iso
+from znote.state import State, from_iso, iso
 
 CALL = Call(speaker="alsa_output.headset.monitor", microphone="alsa_input.headset")
 AT = demo.local
@@ -1525,3 +1525,28 @@ def test_a_start_waits_for_the_calendar_and_uses_the_call_as_it_is_then(cfg: Con
         time.sleep(0.01)
     assert _step(cfg, "2026-12-02 12:01:10", seen, None, windows, recheck=ask) == "wait"  # you left meanwhile: no start
     assert seen.current is None and not recorder.leftovers(cfg)
+
+
+# ---- round 36 --------------------------------------------------------------------------------
+
+
+def test_a_recording_waits_for_a_calendar_reading_after_the_meeting(cfg: Config, notices: list, model: FakeModel, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = _recording_journal_club(cfg)  # the calendar was read at 8:00
+    seen = Watcher()
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    _step(cfg, "2026-12-02 13:02", seen, None, windows)
+    _call_over(cfg, seen, "2026-12-02 13:02:10", windows)
+    for path in demo.journal_club_folder(cfg).glob("*.ogg"):
+        _age(path, "2026-12-02 13:03")
+    with State(cfg.state_dir) as state:
+        state.put("calendar_synced_utc", iso(AT("2026-12-02 12:30")))  # read before the end, while it was on
+    unread = pipeline.Report()
+    with State(cfg.state_dir) as state:  # a pass that did not read the calendar again (it was fresh)
+        pipeline.collect(cfg, state, AT("2026-12-02 13:30"), unread)
+        pipeline.process_all(cfg, state, AT("2026-12-02 13:30"), unread, model, fake_transcribe)
+    row = next(r for r in _rows(cfg) if r["series"] == "Journal Club" and r["start_utc"].startswith("2026-12-02"))
+    assert row["state"] != "done" and row["detail"] == pipeline.AFTER_THE_END  # not transcribed on an old reading
+    pipeline.run(cfg, AT("2026-12-02 13:35"), model=model, use_config_model=False, transcribe=fake_transcribe)  # reads the calendar after the end
+    row = next(r for r in _rows(cfg) if r["series"] == "Journal Club" and r["start_utc"].startswith("2026-12-02"))
+    assert row["state"] == "done"

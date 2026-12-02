@@ -31,7 +31,7 @@ from .kinds import DEFAULT_KIND, KINDS, Kind
 from .materials import Found, Slot
 from .state import State, from_iso, iso
 from .summarize import LocalModel, Ollama, Summary, summarize
-from .text import atomic_write, printable, redact, redact_title, safe_filename, scrub, strf
+from .text import atomic_write, printable, redact, redact_title, safe_filename, scrub, shell_word, strf
 from .transcript import Line, Transcript, apply_terms, parse_transcript, read_document, redacted
 from .whisper import Unavailable
 
@@ -112,20 +112,21 @@ def with_series_titles(cfg: Config, events: list[dict], lookup: Callable[[list[s
     def organizer(raw: dict) -> str:
         return str(((raw.get("organizer") or {}).get("emailAddress") or {}).get("address") or "").strip().lower()
 
-    plain = {raw.get("seriesMasterId") for raw in events if raw.get("type") == "occurrence"}  # an occurrence has the series' title
-    wanted = sorted({str(raw["seriesMasterId"]) for raw in events if raw.get("type") == "exception" and raw.get("seriesMasterId")
-                     and raw.get("seriesMasterId") not in plain and organizer(raw) in by_title})  # fmt: skip
-    if not wanted:
+    renamed = [raw for raw in events if raw.get("type") == "exception" and raw.get("seriesMasterId") and organizer(raw) in by_title]
+    if not renamed:
         return events
-    titles = lookup(wanted)
-    return [{**raw, "znoteSeriesSubject": titles[raw["seriesMasterId"]]} if raw.get("seriesMasterId") in titles else raw for raw in events]
+    titles = {str(raw["seriesMasterId"]): str(raw.get("subject") or "") for raw in events if raw.get("type") == "occurrence" and raw.get("seriesMasterId")}
+    wanted = sorted({str(raw["seriesMasterId"]) for raw in renamed} - set(titles))  # no plain meeting of the series in view: ask
+    if wanted:
+        titles.update(lookup(wanted))
+    return [{**raw, "znoteSeriesSubject": titles[raw["seriesMasterId"]]} if raw in renamed and raw["seriesMasterId"] in titles else raw for raw in events]
 
 
 def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetch: Fetch, force: bool = False) -> None:
     """Bring the occurrence table in line with the calendar."""
     last = state.get("calendar_synced_utc")
     fresh = last and now - from_iso(last) < timedelta(minutes=cfg.refresh_minutes) and now >= from_iso(last)
-    if not force and fresh and not _recorded_soon(cfg, state, now):
+    if not force and fresh and not _recorded_soon(cfg, state, now, last):
         return
     start, end = now - timedelta(days=cfg.lookback_days), now + timedelta(days=cfg.lookahead_days)
     try:
@@ -176,16 +177,18 @@ def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetc
     resolved(state, "calendar")
 
 
-def _recorded_soon(cfg: Config, state: State, now: datetime) -> bool:
-    """True when a meeting the recorder may record starts within 20 minutes or is on now.
+def _recorded_soon(cfg: Config, state: State, now: datetime, last: str | None = None) -> bool:
+    """True when a meeting the recorder may record starts within 20 minutes, is on now, or ended since the last reading.
 
     Then the calendar is read on every pass, so that a meeting declined or canceled at the last
-    minute is not recorded.
+    minute is not recorded, and once after its end, so that a recording of a meeting canceled
+    meanwhile is not transcribed (see _process_one).
     """
     names = {s.name for s in cfg.series if s.enabled and (s.record or cfg.recorder_every_call)}
     if not names:
         return False
-    rows = state.occurrences("start_utc <= ? AND end_utc >= ?", (iso(now + timedelta(minutes=20)), iso(now)))
+    since = min(now, from_iso(last)) if last else now
+    rows = state.occurrences("start_utc <= ? AND end_utc >= ?", (iso(now + timedelta(minutes=20)), iso(since)))
     return any(row["series"] in names for row in rows)
 
 
@@ -624,6 +627,13 @@ def reassign(cfg: Config, state: State, now: datetime, path: Path, target: sqlit
                 f"{given.name} is in a folder that znote reads as one recording, and from that folder it uses {reads}. "
                 f"Move {given.name} into a folder of its own, or into the inbox folder of the meeting it belongs to."
             )
+        others = [p.name for p in (*whole.files, *whole.summaries) if p != given]
+        if others:  # assigning this file would bring the others in with it
+            raise ConfigError(
+                f"{given.name} is in a folder that znote reads as one recording, together with {', '.join(others)}. "
+                f"To use them all, give the folder: znote assign {shell_word(str(path))} {target['short']}. "
+                f"To use {given.name} alone, move it into a folder of its own first."
+            )
     inside = [m for m in state.all_materials() if path in Path(m["path"]).parents]
     if len(inside) > 1:
         raise ConfigError(f"{path} holds {len(inside)} recordings. Give one meeting's own folder or file.")
@@ -861,6 +871,10 @@ def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: 
             state.update_occurrence(row["key"], now, detail=STILL_CHANGING)
         return
     cached = _cached_for(_work(cfg, row))
+    if rows and _needs_a_later_reading(cfg, state, row, _pick_group(rows, row["used_set"])):
+        if row["state"] in ("scheduled", "waiting") and row["detail"] != AFTER_THE_END:
+            state.update_occurrence(row["key"], now, detail=AFTER_THE_END)
+        return
     if rows:
         group = _pick_group(rows, row["used_set"])
         used_set = ",".join(f"{r['id']}:{r['fingerprint']}" for r in group)
@@ -893,6 +907,23 @@ def _process_one(cfg: Config, state: State, now: datetime, report: Report, row: 
         _process_one(cfg, state, now, report, state.occurrence(row["key"]), model, transcribe)  # with what is left
     except Exception as err:  # noqa: BLE001 (recorded, reported and retried: see _fail)
         _fail(cfg, state, now, report, state.occurrence(row["key"]), err, used_set)
+
+
+AFTER_THE_END = "Its recording waits for a calendar reading made after the meeting, to be sure it was not canceled."
+
+
+def _needs_a_later_reading(cfg: Config, state: State, row: sqlite3.Row, group: list[sqlite3.Row]) -> bool:
+    """True when this would transcribe znote's own recording before a calendar reading made after the meeting's end.
+
+    The recorder may have found the meeting canceled or declined while the pass still has it as
+    accepted. A file you assigned by hand is your word, and without a calendar there is nothing to wait for.
+    """
+    if cfg.calendar_source == "none" or row["series"] == CALLS or any(r["status"] == "assigned" for r in group):
+        return False
+    if not any(Path(name).name.startswith("znote recording ") for r in group for name in json.loads(r["files"])):
+        return False
+    synced = state.get("calendar_synced_utc")
+    return not synced or from_iso(synced) < from_iso(row["end_utc"])
 
 
 def process_all(cfg: Config, state: State, now: datetime, report: Report, model: LocalModel | None, transcribe: Transcribe) -> None:

@@ -160,15 +160,16 @@ def shared_titles(events: Iterable[Event], series: tuple[Series, ...]) -> frozen
 
 
 def by_title(event: Event, series: tuple[Series, ...]) -> Series | None:
-    """The entry without a pinned ID whose title is this event's title as Outlook has it.
+    """The entry without a pinned ID whose title is this event's title as Outlook has it, or its series' own title.
 
-    Never the cleaned title: "Orientation (PIN # 4821, new students)" and "Orientation (PIN #
-    7614, returning students)" clean to the same text.
+    A renamed meeting of the series ("Lab Meeting: budget") still belongs to it by the series'
+    title (see pipeline.with_series_titles). Never the cleaned title: "Orientation (PIN # 4821,
+    new students)" and "Orientation (PIN # 7614, returning students)" clean to the same text.
     """
     if not event.series_id:
         return None
-    key = title_key(event.organizer_email, event.raw_subject)
-    return next((entry for entry in series if not entry.series_id and title_key(entry.organizer, entry.subject) == key), None)
+    keys = {title_key(event.organizer_email, subject) for subject in (event.raw_subject, event.series_subject) if subject}
+    return next((entry for entry in series if not entry.series_id and title_key(entry.organizer, entry.subject) in keys), None)
 
 
 def match_series(event: Event, series: tuple[Series, ...], shared: frozenset[tuple[str, str]] = frozenset()) -> Series | None:
@@ -183,7 +184,7 @@ def match_series(event: Event, series: tuple[Series, ...], shared: frozenset[tup
         if entry.series_id and entry.series_id == event.series_id and entry.organizer == event.organizer_email:
             return entry
     entry = by_title(event, series)
-    if entry is not None and title_key(event.organizer_email, event.raw_subject) in shared:
+    if entry is not None and title_key(entry.organizer, entry.subject) in shared:
         return None  # two series share this title: neither is followed until one is pinned
     return entry
 

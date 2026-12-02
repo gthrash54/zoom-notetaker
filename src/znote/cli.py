@@ -180,7 +180,8 @@ def cmd_series(args: argparse.Namespace) -> int:
             wanted = title_key(series.organizer, series.subject or series.name)
             twins: dict[str, Event] = {}
             for e in events:
-                if e.series_id and e.series_id not in others and wanted in (title_key(e.organizer_email, e.raw_subject), title_key(e.organizer_email, e.subject)):
+                titles = (title_key(e.organizer_email, e.raw_subject), title_key(e.organizer_email, e.subject), title_key(e.organizer_email, e.series_subject))
+                if e.series_id and e.series_id not in others and wanted in titles:  # also a series whose meetings in view were renamed
                     twins.setdefault(e.series_id, e)
             if not twins:
                 raise ConfigError(f"No upcoming occurrence of {series.name!r} was found to pin.")

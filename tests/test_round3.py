@@ -1507,3 +1507,17 @@ def test_commands_on_a_demo_in_another_folder_use_the_demo_clock(tmp_path: Path,
     capsys.readouterr()
     assert main(["--config", str(target / "config.toml"), "upcoming", "--all"]) == 0
     assert capsys.readouterr().out.startswith("Upcoming meetings, Sat Dec 5")  # where the demo's story ended, not today
+
+
+# ---- Codex round 36 --------------------------------------------------------------------------
+
+
+def test_assigning_one_file_never_brings_in_the_others_of_its_folder(root: Path, cfg: Config, model: FakeModel, capsys: pytest.CaptureFixture) -> None:
+    run_at(cfg, "2026-12-02 13:30", model)
+    folder = demo.journal_club_folder(cfg)
+    demo.put(folder / "a journal club.vtt", demo.data_file("journal-club.vtt"), "2026-12-02 13:32")
+    demo.put(folder / "host summary.eml", "From: host@example.edu\nSubject: Summary\nContent-Type: text/plain\n\nWe discussed the paper.\n", "2026-12-02 13:32")
+    assert _assign(cfg, "2026-12-02T13:45", str(folder / "a journal club.vtt"), rows(cfg)[JOURNAL]["short"]) == 2
+    said = capsys.readouterr().err
+    assert "together with host summary.eml" in said and "give the folder" in said and "move it into a folder of its own" in said
+    assert _assign(cfg, "2026-12-02T13:46", str(folder), rows(cfg)[JOURNAL]["short"]) == 0  # the whole folder, said so
