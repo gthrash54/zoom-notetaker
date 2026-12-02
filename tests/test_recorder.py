@@ -1203,3 +1203,101 @@ def test_a_series_already_followed_is_not_added_again_under_another_name(cfg: Co
     args = ["--config", str(cfg.path), "--now", "2026-12-02T08:05", "series", "add", lab.short, "--name", "Lab again"]
     assert main(args) == 2 and "already followed as 'Rivera Lab Meeting'" in "".join(capsys.readouterr())
     assert main([*args[:-1], "Zoom Calls"]) == 2 and "Zoom calls" in "".join(capsys.readouterr())
+
+
+# ---- round 30 --------------------------------------------------------------------------------
+
+
+def test_a_slow_calendar_answer_never_keeps_the_recording_going_into_the_next_call(cfg: Config, notices: list) -> None:
+    import threading
+
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    answer = threading.Event()
+    asked: list[str] = []
+
+    def slow(_cfg: Config, window: Window) -> Window:
+        asked.append(window.short)
+        answer.wait(5)  # Outlook takes its time
+        return window
+
+    recheck = recorder.Asker(slow)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), windows)
+    late = due(cfg, _rows(cfg), AT("2026-12-02 13:06"))
+    assert _step(cfg, "2026-12-02 13:06", seen, _in({1, 2}), late, recheck=recheck) == "keep"  # the recheck is on its way, the check goes on
+    assert _step(cfg, "2026-12-02 13:06:01", seen, _in({7, 8}), late, recheck=recheck).startswith("stopped")  # another call: stopped at once
+    assert asked and not answer.is_set()  # while Outlook had not answered yet
+    answer.set()
+
+
+def test_the_asker_answers_once_its_answer_is_in() -> None:
+    import time as clock
+
+    window = _window()
+    recheck = recorder.Asker(lambda _cfg, w: False)
+    assert recheck(None, window) is recorder.ASKING  # type: ignore[arg-type]
+    for _ in range(200):
+        verdict = recheck(None, window)  # type: ignore[arg-type]
+        if verdict is not recorder.ASKING:
+            break
+        clock.sleep(0.01)
+    assert verdict is False  # canceled
+    failing = recorder.Asker(lambda _cfg, w: 1 / 0)
+    failing(None, window)  # type: ignore[arg-type]
+    for _ in range(200):
+        verdict = failing(None, window)  # type: ignore[arg-type]
+        if verdict is not recorder.ASKING:
+            break
+        clock.sleep(0.01)
+    assert verdict is None  # an answer that failed says nothing
+
+
+def _crash_during_the_call(cfg: Config) -> list[Window]:
+    """Journal Club recorded from noon, then the recorder went down at 12:30 while the call went on."""
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), windows)
+    _age(seen.current.part, "2026-12-02 12:30")  # type: ignore[union-attr]
+    return windows
+
+
+def test_after_a_restart_during_the_call_a_discard_still_deletes_all_of_it(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = _crash_during_the_call(cfg)
+    again = Watcher()
+    recorder._recover(cfg, again, recorder.leftovers(cfg), AT("2026-12-02 12:31"))
+    assert recorder.waiting(cfg) and not list(cfg.inbox.rglob("*.ogg"))  # the start of the call waits with it
+    assert _step(cfg, "2026-12-02 12:31", again, _in({1, 2}), windows).startswith("started")  # the same call: recorded on
+    recorder.request_stop(cfg, AT("2026-12-02 12:40"), discard_it=True)
+    assert _step(cfg, "2026-12-02 12:40:05", again, _in({1, 2}), windows).startswith("discarded")
+    assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
+
+
+def test_after_a_restart_in_another_call_the_old_part_is_filed(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    windows = _crash_during_the_call(cfg)
+    again = Watcher()
+    recorder._recover(cfg, again, recorder.leftovers(cfg), AT("2026-12-02 12:31"))
+    _step(cfg, "2026-12-02 12:31", again, _in({7, 8}), windows)  # new streams: the call before is over
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
+
+
+def test_a_discard_is_honored_after_more_than_a_day_offline(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    _crash_during_the_call(cfg)
+    recorder.request_stop(cfg, AT("2026-12-02 12:30"), discard_it=True)
+    recorder.watch(cfg.path, clock=lambda: AT("2026-12-05 09:00"), run=_pactl({}), rounds=1)  # back on three days later
+    assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
+
+
+def test_a_stop_holds_across_a_restart_of_the_recorder(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 15:00", seen, _in({1, 2}), [])
+    recorder.request_stop(cfg, AT("2026-12-02 15:10"))
+    assert _step(cfg, "2026-12-02 15:10:05", seen, _in({1, 2}), []).startswith("stopped")
+    again = Watcher(hold_call=recorder._held(cfg, AT("2026-12-02 15:11")))  # `znote record off`, then on, in the same call
+    assert _step(cfg, "2026-12-02 15:11", again, _in({1, 2}), []) == "wait"
+    _call_over(cfg, again, "2026-12-02 15:20", [])
+    assert not recorder._held(cfg, AT("2026-12-02 15:21")) and _step(cfg, "2026-12-02 15:30", again, _in({5, 6}), []).startswith("started call")
