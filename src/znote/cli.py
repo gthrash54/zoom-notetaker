@@ -427,10 +427,19 @@ def cmd_record(args: argparse.Namespace) -> int:
         folder = recorder.running_folder()
         if folder is not None:
             recorder.turn_off(folder)  # off, not a restart: it files what it has
-        done = _systemctl("disable", "--now", "znote-recorder.service")
+        done = _systemctl("disable", "--now", "znote-recorder.service")  # waits until the recorder has stopped
         print("Ran: systemctl --user disable --now znote-recorder.service")
-        print("The recorder is off. What it had recorded is filed, and nothing more is recorded." if done.returncode == 0 else done.stderr.strip())
-        return done.returncode
+        if done.returncode != 0:
+            print(done.stderr.strip())
+            return done.returncode
+        try:
+            cfg = _config(args)
+            recorder.file_leftovers(cfg, _now(args, cfg))  # what a recorder that was not running left behind
+        except Exception as err:  # noqa: BLE001  off must work whatever is wrong with the config
+            print(f"The config could not be read ({err}), so anything the recorder left in its private folder stays there. Fix it, then run: znote record off")
+            return 0
+        print("The recorder is off. What it had recorded is filed, and nothing more is recorded.")
+        return 0
     if args.action in ("stop", "discard"):
         try:
             cfg = _config(args)
@@ -443,8 +452,8 @@ def cmd_record(args: argparse.Namespace) -> int:
                 print("No running recorder was found, so nothing is being recorded.")
                 return 0
             done = _systemctl("stop", "znote-recorder.service")
-            print("Ran: systemctl --user stop znote-recorder.service. The recorder files what it has recorded and stops.")
-            print("Fix the config, then turn the recorder on again with: znote record on")
+            print("No running recorder was found. Ran: systemctl --user stop znote-recorder.service, to be sure.")
+            print("Anything it recorded stays in its private folder. Fix the config, then go on with: znote record on (or file it with: znote record off)")
             return done.returncode
         return _ask_recorder(cfg, args)
     cfg = _config(args)

@@ -335,6 +335,14 @@ class Asker:
 # ---- the calendar, asked again right before a start ---------------------------------------------
 
 
+def same_call(before: Call | None, now: Call | None) -> bool:
+    """True when Zoom's call audio now shares a stream with `before`: the same call, back after a dropout.
+
+    Unknown stream numbers never count as the same call, so a call that cannot be told apart is not joined to one before it.
+    """
+    return before is not None and now is not None and bool(before.streams) and bool(now.streams) and bool(before.streams & now.streams)
+
+
 def still_on(cfg: Config, window: Window) -> Window | bool | None:
     """The meeting as the calendar has it now: the window with its current times when it is
     accepted (or yours) and not canceled. A meeting that was moved comes back with its new times.
@@ -483,6 +491,7 @@ def _recover(cfg: Config, seen: Watcher, parts: list[Path], now: datetime) -> No
         seen.last_call = (seen.switching, now)  # the same call goes on in the same note
     else:
         seen.continuing[seen.switching.short] = now  # the same meeting goes on, also in its time after the end
+        _meeting_call(cfg, seen, True, now)  # and if it cannot (paused meanwhile), the rest of its call is no call of its own
     _private(staging(cfg) / "current.json", json.dumps({**last, "waiting": True}))
 
 
@@ -595,6 +604,19 @@ def hand_over(cfg: Config, part: Path, ended: datetime | None = None, minimum: b
     target.chmod(0o600)
     about_path.unlink(missing_ok=True)
     return target
+
+
+def file_leftovers(cfg: Config, now: datetime) -> int:
+    """File what an earlier run left in the recorder's folder, after `znote record off` stopped it.
+
+    A discard you asked for deletes it instead. Returns the number of parts filed or deleted.
+    """
+    parts = leftovers(cfg)
+    seen = Watcher(recorded=load_recorded(cfg, now))
+    _recover(cfg, seen, parts, now)
+    _file_session(cfg, seen)
+    _clear(cfg)
+    return len(parts)
 
 
 def turn_off(folder: Path) -> None:
@@ -844,6 +866,7 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
     if call is not None:
         seen.heard = call
     another = another_call(previous, call)  # Zoom's audio is all new: the call before is over, even if no check saw a gap
+    back = call is not None and seen.gone_since is not None  # Zoom's call audio is back after a gap
     if call is None:
         seen.gone_since = seen.gone_since or now
     over = seen.gone_since is not None and now - seen.gone_since >= timedelta(seconds=cfg.recorder_stop_after_seconds)
@@ -860,8 +883,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         if seen.current is None and seen.session:
             _file_session(cfg, seen)  # what waited for that call to be over is filed now
             _clear(cfg)
-    if call is None or another:
-        seen.continuing.clear()  # a recording that ffmpeg ended does not go on in whatever call comes next
+    if over or another or (back and not same_call(previous, call)):
+        seen.continuing.clear()  # what may go on goes on only in the same call, known by its streams
         seen.last_call = None
     current = seen.current
     if current is not None and current.process is not None and current.process.poll() is not None:
@@ -946,6 +969,11 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         # dropped. What was recorded waits until the call is over, so that a discard still reaches all of it.
         _set_aside(cfg, seen, current, now, waiting=True)
         seen.current = None
+        if call is None:  # Zoom's audio is gone: if the same call comes back soon, it goes on in a new file of the same meeting or note
+            if current.window.series == CALLS:
+                seen.last_call = (current.window, now)
+            else:
+                seen.continuing[current.window.short] = now
         if at_cap:
             _hold(cfg, seen, True, now)  # max_hours: nothing more in this call
         if current.window.series != CALLS:

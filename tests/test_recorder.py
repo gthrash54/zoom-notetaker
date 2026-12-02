@@ -443,7 +443,7 @@ def test_record_stop_works_when_the_config_is_broken(cfg: Config, monkeypatch: p
     assert main(["--config", str(cfg.path), "record", "stop"]) == 0
     assert ("stop", "znote-recorder.service") in ran
     out = capsys.readouterr().out
-    assert "The config could not be read" in out and "files what it has recorded" in out
+    assert "The config could not be read" in out and "stays in its private folder" in out
 
 
 def test_without_the_calendar_tentative_meetings_and_hour_old_readings_do_not_start(cfg: Config, notices: list) -> None:
@@ -1390,3 +1390,68 @@ def test_record_off_files_what_the_recorder_has(cfg: Config, notices: list) -> N
     recorder.watch(cfg.path, clock=lambda: AT("2026-12-02 12:31"), run=off_meanwhile, rounds=1)
     assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
     assert not recorder.leftovers(cfg) and not (recorder.staging(cfg) / "off").exists()
+
+
+# ---- round 32 --------------------------------------------------------------------------------
+
+
+def test_a_meeting_paused_during_a_restart_leaves_the_rest_of_its_call_unrecorded(cfg: Config, notices: list) -> None:
+    cfg = _every_call(_recording_journal_club(cfg))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    _age(seen.current.part, "2026-12-02 12:20")  # type: ignore[union-attr]
+    recorder.shut_down(cfg, seen, AT("2026-12-02 12:20"), final=False)  # the recorder restarts
+    config_module.set_series_key(cfg.path, "Journal Club", "enabled", False)  # paused meanwhile
+    paused = config_module.load(cfg.path)
+    again = Watcher()
+    recorder._recover(paused, again, recorder.leftovers(paused), AT("2026-12-02 12:20:30"))
+    assert _step(paused, "2026-12-02 12:20:30", again, _in({1, 2}), due(paused, _rows(paused), AT("2026-12-02 12:20:30"))) == "wait"
+    assert recorder._held(paused, AT("2026-12-02 12:20:40"), "meeting-call")  # also across another restart
+
+
+def test_the_same_call_back_after_a_dropout_past_the_end_goes_on_in_a_new_file(cfg: Config, notices: list) -> None:
+    cfg = _recording_journal_club(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    late = due(cfg, _rows(cfg), AT("2026-12-02 13:10"))
+    assert _step(cfg, "2026-12-02 13:10", seen, None, late).startswith("stopped")  # a dropout in the overrun
+    assert _step(cfg, "2026-12-02 13:10:10", seen, _in({1, 2}), late).startswith("started")  # the same streams: the same meeting goes on
+    _call_over(cfg, seen, "2026-12-02 13:20", late)
+    assert sorted(p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")) == ["znote recording 12.01.00.ogg", "znote recording 13.10.10.ogg"]
+
+
+def test_another_call_after_a_dropout_past_the_end_is_not_the_meeting(cfg: Config, notices: list) -> None:
+    cfg = _every_call(_recording_journal_club(cfg))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    late = due(cfg, _rows(cfg), AT("2026-12-02 13:10"))
+    _step(cfg, "2026-12-02 13:10", seen, None, late)
+    assert _step(cfg, "2026-12-02 13:10:10", seen, _in({7, 8}), late).startswith("started call")  # new streams: a call of its own
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"]
+
+
+def test_the_same_call_back_after_a_dropout_keeps_one_note(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 15:00", seen, _in({1, 2}), [])
+    assert _step(cfg, "2026-12-02 15:20", seen, None, []).startswith("stopped")
+    assert _step(cfg, "2026-12-02 15:20:10", seen, _in({1, 2}), []).startswith("started call")
+    _call_over(cfg, seen, "2026-12-02 15:40", [])
+    assert len(list(_call_folder(cfg).glob("*.ogg"))) == 2  # one call, one folder, one note
+
+
+def test_record_off_files_what_a_recorder_that_was_not_running_left(cfg: Config, notices: list, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    from znote import cli
+
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    monkeypatch.setattr(cli, "_systemctl", lambda *parts: Done)
+    cfg = _recording_journal_club(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    _age(seen.current.part, "2026-12-02 12:30")  # type: ignore[union-attr]
+    recorder.shut_down(cfg, seen, AT("2026-12-02 12:30"), final=False)  # stopped between two runs
+    assert main(["--config", str(cfg.path), "--now", "2026-12-02T12:35", "record", "off"]) == 0
+    assert "What it had recorded is filed" in capsys.readouterr().out
+    assert [p.name for p in demo.journal_club_folder(cfg).glob("*.ogg")] == ["znote recording 12.01.00.ogg"] and not recorder.leftovers(cfg)
