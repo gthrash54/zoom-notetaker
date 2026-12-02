@@ -1601,3 +1601,44 @@ def test_ffmpeg_ending_in_a_dropout_keeps_the_same_call_in_its_note(cfg: Config,
     assert _step(cfg, "2026-12-02 15:10", seen, None, []).startswith("ffmpeg ended")
     assert _step(cfg, "2026-12-02 15:10:10", seen, _in({1, 2}), []).startswith("started call")  # the same streams back
     assert seen.current is not None and seen.current.window.short == first
+
+
+# ---- round 38 --------------------------------------------------------------------------------
+
+
+def test_a_discard_reaches_the_call_also_when_the_new_file_could_not_start(cfg: Config, notices: list) -> None:
+    class Broken(FakeFfmpeg):
+        def __init__(self, args: list[str], **kw: object) -> None:
+            super().__init__(args, **kw)
+            Path(args[-1]).write_bytes(b"")
+            self.returncode = 1  # the new headset cannot be opened
+
+    cfg = _recording_journal_club(cfg)
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    headset = Call(speaker="bluez_output.headset.monitor", microphone="bluez_input.headset")
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, windows)
+    assert recorder.step(cfg, AT("2026-12-02 12:20"), seen, headset, windows, AT("2026-12-02 12:20"), popen=Broken).startswith("devices changed")
+    assert _step(cfg, "2026-12-02 12:20:10", seen, headset, windows).startswith("ffmpeg ended")
+    assert recorder.request_stop(cfg, AT("2026-12-02 12:20:15"), discard_it=True) == "Journal Club"
+    assert _step(cfg, "2026-12-02 12:20:20", seen, headset, windows).startswith("discarded")
+    _call_over(cfg, seen, "2026-12-02 12:30", windows)
+    assert not list(cfg.inbox.rglob("*.ogg")) and not recorder.leftovers(cfg)
+
+
+def test_the_reading_after_the_end_covers_the_meeting_also_with_lookback_days_0(cfg: Config, notices: list) -> None:
+    import re
+
+    cfg.path.write_text(re.sub(r"(?m)^lookback_days = \d+", "lookback_days = 0", cfg.path.read_text()))
+    assert config_module.load(cfg.path).lookback_days == 0
+    cfg = _recording_journal_club(config_module.load(cfg.path))
+    asked: list[tuple] = []
+
+    def fetch(_cfg: Config, start, end) -> list:
+        asked.append((start, end))
+        return pipeline.fetch_calendar(_cfg, start, end)
+
+    with State(cfg.state_dir) as state:
+        pipeline.sync_calendar(cfg, state, AT("2026-12-02 13:05"), pipeline.Report(), fetch, force=True)
+    journal = _journal_row(cfg)
+    assert asked and asked[0][0] <= from_iso(journal["start_utc"])  # the read reaches back to the recorded meeting

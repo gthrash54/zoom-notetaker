@@ -808,7 +808,9 @@ def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recordi
         seen.continuing[short] = now
         if current.window.series == CALLS:
             seen.last_call = (current.window, now)
-        if not seen.session:
+        if seen.session:
+            seen.switching = seen.switching or current.window  # what was recorded in this call waits: stop and discard still reach it
+        else:
             seen.switching = None
             _clear(cfg)  # nothing waits: no stale "Recording now"
     if not recorded or (current.process is not None and current.process.returncode not in (0, None)):
@@ -837,6 +839,11 @@ def _asked(cfg: Config, now: datetime, seen: Watcher) -> str | None:
     Checked first, before anything is filed: a discard right before you leave the call still deletes it all.
     """
     window = seen.current.window if seen.current is not None else seen.switching
+    if window is None and seen.session:  # parts wait, also when nothing said which recording they are: the last one's
+        try:
+            window = _window_of(json.loads(_sidecar(seen.session[-1][0]).read_text(encoding="utf-8")))
+        except (OSError, ValueError, KeyError, TypeError):
+            window = None
     if window is None:
         return None
     if window.short in stop_requests(cfg, now, "discard"):

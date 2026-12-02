@@ -129,6 +129,9 @@ def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetc
     if not force and fresh and not _recorded_soon(cfg, state, now, last) and not _recorder_news(cfg, last):
         return
     start, end = now - timedelta(days=cfg.lookback_days), now + timedelta(days=cfg.lookahead_days)
+    recorded = _recorded_lately(cfg, state, now)
+    if recorded is not None and recorded < start:
+        start = recorded  # a recorded meeting waiting for its note is always read again, also with lookback_days = 0
     try:
         raw_events = fetch(cfg, start, end)
         events = [parse_event(raw, state.salt()) for raw in raw_events]  # all of it, before anything is changed
@@ -925,6 +928,19 @@ def _needs_a_later_reading(cfg: Config, state: State, row: sqlite3.Row, group: l
     synced = state.get("calendar_synced_utc")
     needed = max(from_iso(row["end_utc"]), _recorder_saw_off(cfg, row["short"]) or from_iso(row["end_utc"]))
     return not synced or from_iso(synced) <= needed
+
+
+def _recorded_lately(cfg: Config, state: State, now: datetime) -> datetime | None:
+    """The earliest start of a meeting the recorder may have recorded that ended in the last day and has no finished note.
+
+    Every calendar reading reaches back to it, so the reading after its end really says whether it was canceled.
+    """
+    names = {s.name for s in cfg.series if s.record or cfg.recorder_every_call}
+    if not names:
+        return None
+    rows = state.occurrences("end_utc >= ? AND start_utc <= ?", (iso(now - timedelta(days=1)), iso(now)))
+    starts = [from_iso(row["start_utc"]) for row in rows if row["series"] in names and row["state"] != "done"]
+    return min(starts) if starts else None
 
 
 def _recorder_saw_off(cfg: Config, short: str) -> datetime | None:

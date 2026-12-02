@@ -718,7 +718,10 @@ def test_upcoming_says_which_calendar_fields_came_back_and_how_to_follow_a_recre
     assert "Rivera Lab Meeting     accepted" not in shown  # the new series is not followed until you say so
 
     (root / "calendar.json").write_text(text.join(['{"value": ', "}"]))
-    assert main(["--config", str(cfg.path), "--now", "2026-11-30T08:00", "series", "pin", "Rivera Lab Meeting"]) == 0
+    assert main(["--config", str(cfg.path), "--now", "2026-11-30T08:00", "series", "pin", "Rivera Lab Meeting"]) == 2  # a pin is changed by an ID only
+    command = next(line for line in shown.splitlines() if "If it replaced the old one: znote series pin" in line).split("If it replaced the old one: ")[1]
+    meeting = command.split()[-1]  # the ID the hint printed
+    assert main(["--config", str(cfg.path), "--now", "2026-11-30T08:00", "series", "pin", "Rivera Lab Meeting", meeting]) == 0
     assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == "AAMkDEMO-series-rivera-lab-meeting-v2"
 
 

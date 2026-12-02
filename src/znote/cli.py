@@ -177,9 +177,9 @@ def cmd_series(args: argparse.Namespace) -> int:
             if event.series_id in others:
                 raise ConfigError("That meeting's series is already followed under another name. See `znote series list`.")
         else:
-            if series.series_id and any(e.series_id == series.series_id for e in events):
+            if series.series_id:  # your earlier choice is replaced only by a new choice, never by a title search
                 raise ConfigError(
-                    f"{series.name!r} is pinned to an Outlook series that still has meetings. To pin it to another one, "
+                    f"{series.name!r} is already pinned to an Outlook series. To pin it to another one, "
                     f"give a meeting ID of that one: znote series pin {shell_word(series.name)} ID (the IDs: znote upcoming --all)."
                 )
             wanted = title_key(series.organizer, series.subject or series.name)

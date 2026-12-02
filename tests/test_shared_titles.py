@@ -132,7 +132,9 @@ def test_a_recreated_series_whose_title_held_a_pin_can_be_pinned_again(cfg: Conf
     shown = report.upcoming(cfg, [parse_event(e, "s") for e in moved], demo.local("2026-11-30 08:00"), 15, False)
     assert "If it replaced the old one: znote series pin 'Rivera Lab Meeting' " in shown
     (Path(cfg.path).parent / "calendar.json").write_text(json.dumps({"value": moved}))
-    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 0
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 2  # a pin is changed by an ID only
+    meeting = next(line for line in shown.splitlines() if "If it replaced the old one: znote series pin" in line).split()[-1]
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting", meeting]) == 0
     assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == "AAMkDEMO-series-rivera-v2"
 
 
@@ -208,5 +210,14 @@ def test_series_pin_without_an_id_never_replaces_a_pin_that_still_has_meetings(c
     raw, _ = _with_noon_twin()
     (Path(cfg.path).parent / "calendar.json").write_text(json.dumps({"value": raw}))
     assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 2  # pinned in the demo config
-    assert "still has meetings" in capsys.readouterr().err
+    assert "already pinned" in capsys.readouterr().err
+    assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == LAB
+
+
+def test_series_pin_without_an_id_keeps_a_pin_also_during_its_series_break(cfg: Config, capsys: pytest.CaptureFixture) -> None:
+    _, both = _with_noon_twin()
+    only_the_twin = [e for e in both if e.get("seriesMasterId") != LAB]  # the pinned series has no meetings in view
+    (Path(cfg.path).parent / "calendar.json").write_text(json.dumps({"value": only_the_twin}))
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 2
+    assert "already pinned" in capsys.readouterr().err
     assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == LAB
