@@ -47,7 +47,7 @@ GONE = [
  ("The passcode for the 10 a.m. session: bluebird", "bluebird"), ("Passcode: 4242 3131.", "3131"), ("passcode 424242 is fine", "424242"),
  ("The passcode is BlueFox93 for today", "BlueFox93"), ("passcode for next week is tiger-lily. Bring snacks.", "tiger-lily"), ("Passcode: BlueFox93", "BlueFox93"),
  ("Passcode — 424242", "424242"), ("the passcode will be tiger.", "tiger"), ("Passcode: `x9!`", "x9"), ("passcode for today: Xy_9*@-z.", "Xy_9"),
- ("link https://example.com/r?u=https%3A%2F%2Fuab.zoom.us%2Fj%2F912%3Fpwd%3DAbC123%2Bz", "AbC123"), ("see pwd%3DAbC123%2Bz here", "2Bz"),
+ ("link https://example.com/r?u=https%3A%2F%2Fschool.zoom.us%2Fj%2F912%3Fpwd%3DAbC123%2Bz", "AbC123"), ("see pwd%3DAbC123%2Bz here", "2Bz"),
  ("Passcode-RedPine42", "RedPine42"), ("| Passcode for 10:30 a.m. | BlueFox42 |", "BlueFox42"), ("| **Passcode:** | BlueFox42 |", "BlueFox42"),
  ("Password: “Blue Fox 42” (include the spaces).", "Fox 42"), ("Password: O'Brien42", "Brien42"), ("Passcode for the 10:30 a.m. session: BlueFox42", "BlueFox42"),
  ("Password for the 10:30 meeting: bluebird", "bluebird"), ("The passcode is BlueFox42, valid until 4:30 p.m.", "BlueFox42"), ("Passcode:\nBlueFox42", "BlueFox42"),

@@ -8,7 +8,8 @@ names = ["Your first name", "Your full name"]
 timezone = "America/Chicago"
 
 [calendar]
-source = "graph"          # "graph" reads Outlook. "fixture" reads a JSON file (demo and tests).
+source = "graph"          # "graph" reads Outlook. "none": no calendar, every Zoom recording or transcript
+                          # becomes a note of its own (no Microsoft setup). "fixture" reads a JSON file (demo and tests).
 lookback_days = 14        # how far back a meeting is still picked up after the computer was off
 lookahead_days = 14
 refresh_minutes = 30      # how often the calendar is read. Files are checked on every run.

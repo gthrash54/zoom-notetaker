@@ -26,12 +26,12 @@ from typing import Callable
 
 from . import graph, materials, note, whisper
 from .config import Config, ConfigError
-from .events import Event, by_title, calendar_status, match_series, parse_event, shared_titles
+from .events import Event, by_title, calendar_status, match_series, parse_event, shared_titles, title_key
 from .kinds import DEFAULT_KIND, KINDS, Kind
 from .materials import Found, Slot
 from .state import State, from_iso, iso
 from .summarize import LocalModel, Ollama, Summary, summarize
-from .text import atomic_write, printable, redact, safe_filename, scrub, strf
+from .text import atomic_write, printable, redact, redact_title, safe_filename, scrub, strf
 from .transcript import Line, Transcript, apply_terms, parse_transcript, read_document, redacted
 from .whisper import Unavailable
 
@@ -85,7 +85,9 @@ def resolved(state: State, key: str) -> None:
 
 
 def fetch_calendar(cfg: Config, start: datetime, end: datetime) -> list[dict]:
-    """Raw calendarView events from the configured source."""
+    """Raw calendarView events from the configured source. None without a calendar."""
+    if cfg.calendar_source == "none":
+        return []
     if cfg.calendar_source == "fixture":
         if cfg.calendar_fixture is None:
             raise ConfigError("[calendar] source is \"fixture\" but no fixture file is set.")
@@ -218,6 +220,48 @@ def is_active(cfg: Config, row: sqlite3.Row) -> bool:
     return row["series"] == CALLS or any(s.name == row["series"] and s.enabled for s in cfg.series)
 
 
+def _topic(path: Path) -> str:
+    """The meeting's name from a Zoom folder or file name: "2026-12-02 12.01.00 Journal Club" gives "Journal Club"."""
+    known = {".vtt", ".srt", ".txt", ".md", ".html", ".htm", ".eml", *materials.AUDIO_EXT, *materials.VIDEO_EXT}
+    name = path.stem if path.suffix.lower() in known else path.name  # "12.01.00 Journal Club" has no extension
+    for stamp in (materials._ZOOM_FOLDER, materials._GMT_STAMP, materials._LOCAL_STAMP):
+        name = stamp.sub(" ", name)
+    name = re.sub(r"(?i)\b(?:recording|meeting_saved_closed_caption|closed_caption|transcript|captions?|audio\d*|video\d*)\b", " ", name.replace("_", " "))
+    return redact_title(re.sub(r"\s+", " ", name).strip(" -.")) or "Zoom meeting"
+
+
+def add_file_meetings(cfg: Config, state: State, now: datetime, report: Report, scanned: list[Found]) -> None:
+    """Without a calendar (source = "none"): each recording or transcript found is a meeting of its own.
+
+    It is titled from Zoom's folder or file name and filed to that meeting at once, so nothing is
+    matched by time. A [[series]] whose name or subject is that title gives it its kind.
+    """
+    for item in scanned:
+        if item.short or state.material_at(item.path) is not None:
+            continue  # a meeting's own inbox folder (a recorded call), or filed already
+        files = [p for p in item.files if p.exists()]
+        when = item.started or item.saved  # the time in the name, or when a loose Zoom file was saved
+        if when is None and item.day:  # only a date: noon that day
+            when = (datetime.combine(item.day, datetime.min.time(), cfg.tz) + timedelta(hours=12)).astimezone(timezone.utc)
+        if when is None:  # nothing in the name: when the file was written
+            when = datetime.fromtimestamp(min(p.stat().st_mtime for p in files), timezone.utc) if files else now
+        try:
+            length = _duration(item)
+        except (OSError, ValueError):
+            length = None
+        topic = _topic(item.path)
+        series = next((s.name for s in cfg.series if s.enabled and title_key("", s.subject or s.name) == title_key("", topic)), CALLS)
+        key = f"file|{hashlib.sha1(str(item.path).encode()).hexdigest()[:16]}"
+        if state.occurrence(key) is None:
+            state.insert_occurrence(
+                key=key, short=hashlib.sha1(key.encode()).hexdigest()[:8], series=series, subject=topic,
+                organizer="", organizer_name="", start_utc=iso(when), end_utc=iso(when + timedelta(seconds=length or 0)),
+                moved_from_utc=None, cal_status="accepted", link_field=None, state="scheduled", updated_utc=iso(now),
+            )
+            report.add(f"{topic} on {strf(_local(cfg, when), '%a %b %-d')}: found a {item.kind}. Its note follows.")
+        save_material(state, now, item, "assigned", key, "")
+
+
 def add_calls(cfg: Config, state: State, now: datetime, report: Report) -> None:
     """A meeting for each call the recorder filed that is not a followed meeting (every_call).
 
@@ -264,7 +308,7 @@ def _work(cfg: Config, row: sqlite3.Row) -> Path:
 
 def _kind(cfg: Config, row: sqlite3.Row) -> Kind:
     series = next((s for s in cfg.series if s.name == row["series"]), None)
-    return KINDS[series.kind if series else DEFAULT_KIND]
+    return KINDS[series.kind if series else "general" if row["series"] == CALLS else DEFAULT_KIND]
 
 
 def watched(cfg: Config) -> list[Path]:
@@ -374,6 +418,8 @@ def collect(cfg: Config, state: State, now: datetime, report: Report) -> None:
     states = {r["key"]: r["state"] for r in state.occurrences()}
     over = [slot for slot in slots if slot.end <= now]
     scanned = _scan(cfg, state, now, report)
+    if cfg.calendar_source == "none":
+        add_file_meetings(cfg, state, now, report, scanned)
     here = {str(item.path) for item in scanned}
     for key in state.problems():
         if key.startswith("material:") and key[len("material:") :] not in here:
@@ -1085,7 +1131,8 @@ def run(
     local_model = model if model is not None or not use_config_model else make_model(cfg)
     with State(cfg.state_dir) as state:
         try:
-            sync_calendar(cfg, state, now, report, fetch, force_calendar)
+            if cfg.calendar_source != "none":
+                sync_calendar(cfg, state, now, report, fetch, force_calendar)
             add_calls(cfg, state, now, report)
             collect(cfg, state, now, report)
             process_all(cfg, state, now, report, local_model, transcribe)

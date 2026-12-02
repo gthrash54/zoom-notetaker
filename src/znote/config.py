@@ -167,7 +167,9 @@ def _get(table: dict, section: str, key: str, kind: type, default: object) -> ob
     return value
 
 
-def _series(raw: dict, index: int) -> Series:
+def _series(raw: dict, index: int, calendar: bool = True) -> Series:
+    """One [[series]] table. Without a calendar (source = "none"), a series only names a kind for
+    recordings whose Zoom title matches it, so it needs no organizer and no series_id."""
     known = {"name", "organizer", "subject", "series_id", "who", "topic", "project", "kind", "enabled", "record"}
     extra = set(raw) - known
     if extra:
@@ -178,14 +180,14 @@ def _series(raw: dict, index: int) -> Series:
     for key, default in (("enabled", True), ("record", False)):
         if not isinstance(raw.get(key, default), bool):
             raise ConfigError(f"[[series]] number {index + 1}: {key} must be true or false (got {raw[key]!r}).")
-    for key in ("name", "organizer"):
+    for key in ("name", "organizer") if calendar else ("name",):
         if not str(raw.get(key, "")).strip():
             raise ConfigError(f"[[series]] number {index + 1} needs a {key!r}.")
-    if not (raw.get("subject") or raw.get("series_id")):
+    if calendar and not (raw.get("subject") or raw.get("series_id")):
         raise ConfigError(f"[[series]] {raw['name']!r} needs a subject or a series_id to match on.")
     return Series(
         name=str(raw["name"]).strip(),
-        organizer=str(raw["organizer"]).strip().lower(),
+        organizer=str(raw.get("organizer", "")).strip().lower(),
         subject=str(raw.get("subject", "")).strip(),
         series_id=str(raw.get("series_id", "")).strip(),
         who=str(raw.get("who", "")).strip(),
@@ -275,7 +277,8 @@ def load(path: Path | None = None) -> Config:
     listed = data.get("series", [])
     if not isinstance(listed, list) or not all(isinstance(raw, dict) for raw in listed):
         raise ConfigError("Each followed meeting needs its own [[series]] table, with double brackets.")
-    series = tuple(_series(raw, i) for i, raw in enumerate(listed))
+    source = _choice(str(_get(cal, "calendar", "source", str, "graph")), ("graph", "fixture", "none"), "[calendar] source")
+    series = tuple(_series(raw, i, calendar=source != "none") for i, raw in enumerate(listed))
     labels = [s.name.casefold() for s in series]
     if len(labels) != len(set(labels)):
         raise ConfigError("Two [[series]] entries have the same name. Names must be unique.")
@@ -291,7 +294,7 @@ def load(path: Path | None = None) -> Config:
         state_dir=_path(paths["state"], base) if _get(paths, "paths", "state", str, "") else default_state_dir(),
         me_names=names,
         tz=tz,
-        calendar_source=_choice(str(_get(cal, "calendar", "source", str, "graph")), ("graph", "fixture"), "[calendar] source"),
+        calendar_source=source,
         calendar_fixture=_path(fixture, base) if fixture else None,
         lookback_days=number(cal, "calendar", "lookback_days", 14, 0, 366),
         lookahead_days=number(cal, "calendar", "lookahead_days", 14, 0, 366),

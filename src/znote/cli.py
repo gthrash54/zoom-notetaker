@@ -108,7 +108,8 @@ def cmd_init(args: argparse.Namespace) -> int:
 def cmd_auth(args: argparse.Namespace) -> int:
     cfg = _config(args)
     if cfg.calendar_source != "graph":
-        print("This config reads the calendar from a fixture file, so there is nothing to sign in to.")
+        print("This config reads no calendar (source = \"none\"), so there is nothing to sign in to." if cfg.calendar_source == "none"
+              else "This config reads the calendar from a fixture file, so there is nothing to sign in to.")
         return 0
     if args.action == "login":
         (graph.login_device if args.device or cfg.graph_login == "device" else graph.login_browser)(cfg)
@@ -127,6 +128,9 @@ def cmd_auth(args: argparse.Namespace) -> int:
 
 def cmd_upcoming(args: argparse.Namespace) -> int:
     cfg = _config(args)
+    if cfg.calendar_source == "none":
+        print('No calendar ([calendar] source = "none"): every Zoom recording or transcript znote finds becomes a note of its own. There is nothing to preview.')
+        return 0
     now = _now(args, cfg)
     days = args.days or cfg.lookahead_days
     # from as far back as `znote run` reads, so that a series sharing a title in the past window shows up here too
@@ -147,6 +151,8 @@ def _find_event(cfg: Config, now: datetime, short: str) -> Event:
 
 def cmd_series(args: argparse.Namespace) -> int:
     cfg = _config(args)
+    if cfg.calendar_source == "none" and args.action in ("add", "pin"):
+        raise ConfigError('Without a calendar ([calendar] source = "none") a series is written into the config by hand: a name and a kind are enough. It gives its kind to recordings whose Zoom title is that name.')
     if args.action == "list":
         for series in cfg.series:
             pinned = "pinned" if series.series_id else "matched by subject"
@@ -488,7 +494,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         check("Inbox", False, f"{cfg.inbox} is a file, not a folder. Set [inbox] path to a folder")
     else:
         check("Inbox", True, f"{cfg.inbox} (made when first needed)" if not cfg.inbox.exists() else str(cfg.inbox))
-    if cfg.calendar_source == "fixture":
+    if cfg.calendar_source == "none":
+        check("Calendar", True, "none: every Zoom recording or transcript becomes a note of its own (no Microsoft setup)")
+    elif cfg.calendar_source == "fixture":
         check("Calendar", bool(cfg.calendar_fixture and cfg.calendar_fixture.exists()), f"fixture file {cfg.calendar_fixture}")
     else:  # in the order you do them
         scope = graph.signed_in_scope(cfg)
@@ -500,7 +508,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         else:
             check("Calendar sign-in", bool(scope), f"signed in, {scope}" if scope else "run `znote auth login`" if ready else "after the app registration: `znote auth login`")
     on, paused = sum(s.enabled for s in cfg.series), sum(not s.enabled for s in cfg.series)
-    check("Series to follow", bool(on), f"{on} on, {paused} paused" if cfg.series else "none yet. After sign-in: `znote upcoming --all`, then `znote series add ID`")
+    if cfg.calendar_source == "none":
+        check("Series (optional)", True, f"{on} give a kind to recordings with their title" if cfg.series else "none. Every recording gets the general kind")
+    else:
+        check("Series to follow", bool(on), f"{on} on, {paused} paused" if cfg.series else "none yet. After sign-in: `znote upcoming --all`, then `znote series add ID`")
     problem = whisper.check(cfg.whisper_command) if cfg.whisper_backend != "none" else "turned off in the config"
     check("Local speech to text", problem is None, whisper.model_name(cfg.whisper_command) if problem is None else problem)
     if cfg.summary_backend == "ollama":

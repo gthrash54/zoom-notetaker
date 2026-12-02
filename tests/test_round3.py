@@ -1151,7 +1151,7 @@ def test_a_known_recording_waits_while_zoom_still_writes_its_own_files(root: Pat
         ('The passcode is the same as last week: "bluebird"', "bluebird"),
         ("The passcode is unchanged: 424242, if you need it.", "424242"),  # the word after "is" must not hide the value
         ("Passcode: Optional", "Optional"),
-        ("link https://example.com/r?u=https%3A%2F%2Fuab.zoom.us%2Flaunch%2Fjoin%3Fpwd%3DAbC123x", "AbC123x"),
+        ("link https://example.com/r?u=https%3A%2F%2Fschool.zoom.us%2Flaunch%2Fjoin%3Fpwd%3DAbC123x", "AbC123x"),
     ],
 )
 def test_a_passcode_after_a_later_colon_is_removed_whatever_follows_it(dirty: str, secret: str) -> None:
