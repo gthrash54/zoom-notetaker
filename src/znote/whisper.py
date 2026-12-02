@@ -33,21 +33,35 @@ _LOG_LINE = re.compile(r"^\d{4}-\d{2}-\d{2}T\S+\s+(?:TRACE|DEBUG|INFO|WARN|ERROR
 _NOISE_TAG = re.compile(r"\[(?:BLANK_AUDIO|MUSIC|NOISE|SILENCE|INAUDIBLE)[^\]]*\]|\((?:silence|music|inaudible)\)", re.I)
 
 
+_MODEL_SUFFIXES = {".bin", ".gguf", ".ggml", ".pt", ".onnx"}
+
+
+def model_file(command: tuple[str, ...]) -> str | None:
+    """The model file a whisper.cpp command names after -m. None when -m starts a Python module (`python -m package`)."""
+    if "-m" not in command[:-1]:
+        return None
+    value = command[command.index("-m") + 1]
+    names_a_file = "/" in value or "\\" in value or value.startswith("~") or Path(value).suffix.lower() in _MODEL_SUFFIXES
+    return value if names_a_file else None
+
+
 def check(command: tuple[str, ...]) -> str | None:
     """None when audio can be transcribed here, else the reason it cannot."""
     for tool in (command[0], "ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             return f"`{tool}` is not installed"
-    if "-m" in command[:-1] and not Path(command[command.index("-m") + 1]).is_file():
-        return f"the speech-to-text model file is missing: {command[command.index('-m') + 1]}"
+    model = model_file(command)
+    if model is not None and not Path(model).expanduser().is_file():
+        return f"the speech-to-text model file is missing: {model}"
     return None
 
 
 def model_name(command: tuple[str, ...]) -> str:
     """What did the transcribing, for the note's source line."""
     if command[0] != "voxtype":
-        if "-m" in command[:-1]:  # whisper.cpp: the program and the model file
-            return f"{Path(command[0]).name}, {Path(command[command.index('-m') + 1]).name}"
+        model = model_file(command)
+        if model is not None:  # whisper.cpp: the program and the model file
+            return f"{Path(command[0]).name}, {Path(model).name}"
         return Path(command[0]).name
     base = Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser()
     try:

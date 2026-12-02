@@ -497,6 +497,41 @@ def _replace(text: str, spans: list[tuple[int, int]], drop: set[int], logins: fr
     return "".join(parts)
 
 
+# A Zoom address, a meeting ID label or a removed number at the end of a line, with none or part of the
+# number after it: the rest of the number can start the speaker's next caption line.
+_ID_STARTS = re.compile(
+    rf"(?i)(?P<start>\[(?:join link|number) removed\]|\bslash\s+(?:j|w|s|wc)\s+slash|"
+    rf"\b(?:meeting|conference|webinar|participant|attendee)\s*(?:id|number)\b(?:\s+is)?\s*[:#=]?)"
+    rf"(?P<part>(?:[\s,-]*(?:\d+|{_DIGIT_WORD}\b))*)[\s,.-]*$"
+)
+_ID_GOES_ON = re.compile(rf"(?i)^\s*(?P<rest>(?:\d+|{_DIGIT_WORD}\b)(?:[\s,-]*(?:\d+|{_DIGIT_WORD}\b))*)")
+_ID_DIGITS = 6  # at least this many digits in all: a Zoom meeting ID has 9 to 11
+
+
+def _digit_count(text: str) -> int:
+    return sum(len(t) if t.isdigit() else 1 for t in re.findall(rf"(?i)\d+|{_DIGIT_WORD}\b", text))
+
+
+def _join_split_ids(rows: list[tuple[str | None, str]], texts: list[str]) -> None:
+    """Remove a meeting ID that a caption split over lines of one speaker: "zoom dot us slash j slash" / "eight five one ...".
+
+    Each line is redacted on its own first, so the number's part on the next line would stay.
+    """
+    for i in range(len(texts) - 1):
+        if rows[i][0] is None or rows[i + 1][0] != rows[i][0]:
+            continue
+        start, goes_on = _ID_STARTS.search(texts[i]), _ID_GOES_ON.match(texts[i + 1])
+        if not start or not goes_on:
+            continue
+        part, rest = start.group("part"), goes_on.group("rest")
+        carried = start.group("start").lower() == "[number removed]"  # the number goes on from the line before
+        if _digit_count(part) + _digit_count(rest) < (3 if carried else _ID_DIGITS):
+            continue
+        if part.strip():
+            texts[i] = texts[i][: start.start("part")] + " [number removed]" + texts[i][start.end("part") :]
+        texts[i + 1] = "[number removed]" + texts[i + 1][goes_on.end("rest") :]
+
+
 def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
     """New texts for a run of rows: (speaker, text) for each line of a transcript or a document.
 
@@ -504,6 +539,7 @@ def scrub_rows(rows: list[tuple[str | None, str]]) -> list[str]:
     (a blank line) belongs to nothing. redact() is applied first.
     """
     texts = [redact(text) for _, text in rows]
+    _join_split_ids(rows, texts)
     out = list(texts)
 
     def together(a: int, b: int) -> bool:

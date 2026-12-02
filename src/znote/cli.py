@@ -331,14 +331,19 @@ def _timer_state() -> str:
     return "on (every 5 minutes). Turn off with: znote auto off" if on else "off. Turn on with: znote auto on"
 
 
-def render_service(program: str, config_path: Path, alert_on_failure: bool, unit: str = "znote.service") -> str:
-    """The text of a znote systemd unit (znote.service or znote-recorder.service) for this program and config file."""
-    for value in (program, str(config_path)):
+def render_service(program: str | list[str], config_path: Path, alert_on_failure: bool, unit: str = "znote.service") -> str:
+    """The text of a znote systemd unit (znote.service or znote-recorder.service) for this program and config file.
+
+    `program` is the `znote` program, or the words that start it (python, -m, znote): see znote_command().
+    """
+    words = [program] if isinstance(program, str) else list(program)
+    for value in (*words, str(config_path)):
         if any(ch in value for ch in '"\\\n'):
             raise ConfigError(f"Cannot put this path in a systemd unit, it contains a quote, backslash or line break: {value}")
     text = resources.files("znote").joinpath("units").joinpath(unit).read_text(encoding="utf-8")
-    # "%" starts a systemd specifier, so a literal percent sign in a path is written "%%".
-    text = text.replace("@PROGRAM@", program.replace("%", "%%")).replace("@CONFIG@", str(config_path).replace("%", "%%"))
+    # Each word is quoted. "%" starts a systemd specifier, so a literal percent sign is written "%%".
+    start = " ".join(f'"{word.replace("%", "%%")}"' for word in words)
+    text = text.replace('"@PROGRAM@"', start).replace("@CONFIG@", str(config_path).replace("%", "%%"))
     return text.replace("@ONFAILURE@\n", "OnFailure=notify-failure@%n.service\n" if alert_on_failure else "")
 
 
@@ -361,7 +366,7 @@ def cmd_auto(args: argparse.Namespace) -> int:
         print("Auto-run is off. Nothing runs until you type `znote run` or `znote auto on`." if done.returncode == 0 else done.stderr.strip())
         return done.returncode
     cfg = _config(args)  # fail early if the config is broken
-    program = os.path.normpath(shutil.which("znote") or str(Path(sys.argv[0]).resolve()))
+    program = znote_command()  # the `znote` program, or python -m znote when it is not on the PATH
     if kind == "launchd":
         LAUNCH_AGENT.parent.mkdir(parents=True, exist_ok=True)
         LAUNCH_AGENT.write_text(render_launch_agent(znote_command(), cfg.path, cfg.state_dir / "auto-run.log", os.environ.get("PATH", "")), encoding="utf-8")
@@ -478,7 +483,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         for tool in ("ffmpeg", "pactl"):
             if not shutil.which(tool):
                 raise ConfigError(f"`{tool}` was not found. The recorder needs ffmpeg and pactl (PipeWire or PulseAudio).")
-        program = os.path.normpath(shutil.which("znote") or str(Path(sys.argv[0]).resolve()))
+        program = znote_command()  # the `znote` program, or python -m znote when it is not on the PATH
         UNIT_DIR.mkdir(parents=True, exist_ok=True)
         (UNIT_DIR / "znote-recorder.service").write_text(render_service(program, cfg.path, False, "znote-recorder.service"), encoding="utf-8")
         _systemctl("daemon-reload")

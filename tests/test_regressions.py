@@ -1067,3 +1067,62 @@ def test_a_blank_location_or_body_does_not_count_as_a_field_that_came_back() -> 
     line = report.fields_seen([blank])
     assert "location no" in line and "body no" in line
     assert "location yes" in report.fields_seen([{"location": {"displayName": "Room 5", "locationType": "default"}}])
+
+
+# ---- round 34 ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rows, cleaned",
+    [
+        ([("Ana", "You can join at zoom dot us slash j slash"), ("Ana", "eight five one four two six zero eight three"), ("Ana", "I'll post the procedure.")],
+         ["You can join at [join link removed] slash j slash", "[number removed]", "I'll post the procedure."]),
+        ([("Ana", "The link is zoom dot us slash j slash eight five one"), ("Ana", "four two six zero eight three, see you there.")],
+         ["The link is [join link removed] slash j slash [number removed]", "[number removed], see you there."]),
+        ([("Ana", "The meeting ID is"), ("Ana", "eight five one four two six zero eight three.")], ["The meeting ID is", "[number removed]."]),
+        ([("Ana", "Join at zoom.us/j/"), ("Ana", "85142608 3.")], ["Join at [join link removed]", "[number removed]."]),
+        ([("Ana", "zoom dot us slash j slash"), ("Ana", "eight five one four two six"), ("Ana", "zero eight three")],
+         ["[join link removed] slash j slash", "[number removed]", "[number removed]"]),
+        ([("Ana", "The meeting ID is"), ("Ana", "one sec, let me find it.")], ["The meeting ID is", "one sec, let me find it."]),  # not a number
+        ([("Ana", "Here's the link: zoom.us/j/85142608"), ("Ana", "2 things before we start.")], ["Here's the link: [join link removed]", "2 things before we start."]),
+        ([("Ana", "The meeting ID is"), ("Ben", "eight five one four two six zero eight three.")], None),  # another speaker: not joined (README, Privacy)
+    ],
+)
+def test_a_meeting_id_split_over_caption_lines_of_one_speaker_is_removed(rows: list, cleaned: list | None) -> None:
+    from znote.text import scrub_rows
+
+    out = scrub_rows(rows)
+    if cleaned is None:
+        assert out[1] == rows[1][1]
+    else:
+        assert out == cleaned
+
+
+def test_a_custom_speech_to_text_command_may_start_a_python_module(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from znote import whisper
+
+    monkeypatch.setattr(whisper.shutil, "which", lambda name: f"/usr/bin/{name}")
+    assert whisper.check(("python3", "-m", "mytranscriber", "{wav}")) is None  # -m starts a module here
+    assert whisper.model_name(("python3", "-m", "mytranscriber", "{wav}")) == "python3"
+    assert "model file is missing" in (whisper.check(("whisper-cli", "-m", str(tmp_path / "ggml-base.en.bin"), "-f", "{wav}")) or "")
+    (tmp_path / "ggml-base.en.bin").write_bytes(b"model")
+    assert whisper.check(("whisper-cli", "-m", str(tmp_path / "ggml-base.en.bin"), "-f", "{wav}")) is None
+
+
+def test_the_services_run_znote_as_a_module_when_it_is_not_on_the_path(root: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    from znote import cli
+    from znote.cli import main, render_service
+
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    unit = render_service(["/usr/bin/python3", "-m", "znote"], Path("/home/u/50% done/config.toml"), False, "znote-recorder.service")
+    assert 'ExecStart="/usr/bin/python3" "-m" "znote" --config "/home/u/50%% done/config.toml" record watch' in unit
+    monkeypatch.setattr(cli.sys, "executable", "/usr/bin/python3")  # a systemd unit is for Linux paths, also when the tests run elsewhere
+    monkeypatch.setattr(cli, "UNIT_DIR", tmp_path_units := root / "units")
+    monkeypatch.setattr(cli, "_systemctl", lambda *parts: Done)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None if name == "znote" else f"/usr/bin/{name}")  # run as python -m znote
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    assert main(["--config", str(cfg.path), "record", "on"]) == 0
+    written = (tmp_path_units / "znote-recorder.service").read_text()
+    assert '"/usr/bin/python3" "-m" "znote"' in written and "__main__" not in written
