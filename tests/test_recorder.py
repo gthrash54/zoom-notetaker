@@ -1550,3 +1550,54 @@ def test_a_recording_waits_for_a_calendar_reading_after_the_meeting(cfg: Config,
     pipeline.run(cfg, AT("2026-12-02 13:35"), model=model, use_config_model=False, transcribe=fake_transcribe)  # reads the calendar after the end
     row = next(r for r in _rows(cfg) if r["series"] == "Journal Club" and r["start_utc"].startswith("2026-12-02"))
     assert row["state"] == "done"
+
+
+# ---- round 37 --------------------------------------------------------------------------------
+
+
+def _journal_row(cfg: Config) -> dict:
+    return next(r for r in _rows(cfg) if r["series"] == "Journal Club" and r["start_utc"].startswith("2026-12-02"))
+
+
+def test_a_cancellation_the_recorder_saw_in_the_overrun_holds_back_the_note(cfg: Config, notices: list, model: FakeModel) -> None:
+    cfg = _recording_journal_club(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, CALL, due(cfg, _rows(cfg), AT("2026-12-02 12:01")))
+    late = due(cfg, _rows(cfg), AT("2026-12-02 13:06"))
+    with State(cfg.state_dir) as state:
+        state.put("calendar_synced_utc", iso(AT("2026-12-02 13:04")))  # read after the end: still accepted then
+    assert _step(cfg, "2026-12-02 13:06", seen, CALL, late, check=lambda *_: False).startswith("stopped")  # canceled in the overrun
+    _call_over(cfg, seen, "2026-12-02 13:07", late)
+    for path in demo.journal_club_folder(cfg).glob("*.ogg"):
+        _age(path, "2026-12-02 13:08")
+    with State(cfg.state_dir) as state:  # a pass that did not read the calendar again
+        report = pipeline.Report()
+        pipeline.collect(cfg, state, AT("2026-12-02 13:20"), report)
+        pipeline.process_all(cfg, state, AT("2026-12-02 13:20"), report, model, fake_transcribe)
+    assert _journal_row(cfg)["state"] != "done" and _journal_row(cfg)["detail"] == pipeline.AFTER_THE_END
+    with State(cfg.state_dir) as state:
+        assert pipeline._recorder_news(cfg, state.get("calendar_synced_utc"))  # so the next pass reads it again
+    pipeline.run(cfg, AT("2026-12-02 13:25"), model=model, use_config_model=False, transcribe=fake_transcribe)
+    assert _journal_row(cfg)["state"] == "done"  # the reading after it still has the meeting on: the note is made
+
+
+def test_with_every_call_a_meeting_you_stopped_is_not_recorded_as_a_call_of_its_own(cfg: Config, notices: list) -> None:
+    cfg = _every_call(_recording_journal_club(cfg))
+    windows = due(cfg, _rows(cfg), AT("2026-12-02 12:01"))
+    seen = Watcher()
+    _step(cfg, "2026-12-02 12:01", seen, _in({1, 2}), windows)
+    recorder.request_stop(cfg, AT("2026-12-02 12:10"))
+    assert _step(cfg, "2026-12-02 12:10:05", seen, _in({1, 2}), windows).startswith("stopped")
+    _call_over(cfg, seen, "2026-12-02 12:20", windows)  # you left for a while
+    assert _step(cfg, "2026-12-02 12:30", seen, _in({7, 8}), windows) == "wait"  # and joined the same meeting again
+
+
+def test_ffmpeg_ending_in_a_dropout_keeps_the_same_call_in_its_note(cfg: Config, notices: list) -> None:
+    cfg = _every_call(cfg)
+    seen = Watcher()
+    _step(cfg, "2026-12-02 15:00", seen, _in({1, 2}), [])
+    first = seen.current.window.short  # type: ignore[union-attr]
+    seen.current.process.returncode = 1  # type: ignore[union-attr]  # ffmpeg ends while Zoom's audio is gone
+    assert _step(cfg, "2026-12-02 15:10", seen, None, []).startswith("ffmpeg ended")
+    assert _step(cfg, "2026-12-02 15:10:10", seen, _in({1, 2}), []).startswith("started call")  # the same streams back
+    assert seen.current is not None and seen.current.window.short == first

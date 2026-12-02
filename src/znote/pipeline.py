@@ -126,7 +126,7 @@ def sync_calendar(cfg: Config, state: State, now: datetime, report: Report, fetc
     """Bring the occurrence table in line with the calendar."""
     last = state.get("calendar_synced_utc")
     fresh = last and now - from_iso(last) < timedelta(minutes=cfg.refresh_minutes) and now >= from_iso(last)
-    if not force and fresh and not _recorded_soon(cfg, state, now, last):
+    if not force and fresh and not _recorded_soon(cfg, state, now, last) and not _recorder_news(cfg, last):
         return
     start, end = now - timedelta(days=cfg.lookback_days), now + timedelta(days=cfg.lookahead_days)
     try:
@@ -923,7 +923,29 @@ def _needs_a_later_reading(cfg: Config, state: State, row: sqlite3.Row, group: l
     if not any(Path(name).name.startswith("znote recording ") for r in group for name in json.loads(r["files"])):
         return False
     synced = state.get("calendar_synced_utc")
-    return not synced or from_iso(synced) < from_iso(row["end_utc"])
+    needed = max(from_iso(row["end_utc"]), _recorder_saw_off(cfg, row["short"]) or from_iso(row["end_utc"]))
+    return not synced or from_iso(synced) <= needed
+
+
+def _recorder_saw_off(cfg: Config, short: str) -> datetime | None:
+    """When the recorder last found this meeting off the calendar while recording it (recorder.saw_off), if it did."""
+    try:
+        return from_iso((cfg.state_dir / "recorder" / f"calendar-off-{short}").read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _recorder_news(cfg: Config, last: str | None) -> bool:
+    """True when the recorder found a meeting off the calendar after the last reading: read it again now."""
+    folder = cfg.state_dir / "recorder"
+    for path in folder.glob("calendar-off-*") if folder.is_dir() else []:
+        try:
+            seen = from_iso(path.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            continue
+        if not last or seen >= from_iso(last):
+            return True
+    return False
 
 
 def process_all(cfg: Config, state: State, now: datetime, report: Report, model: LocalModel | None, transcribe: Transcribe) -> None:

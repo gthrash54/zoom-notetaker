@@ -202,3 +202,11 @@ def test_a_series_followed_by_title_keeps_its_renamed_meetings(cfg: Config) -> N
     shared = shared_titles(events, cfg.series)
     talk = next(e for e in events if e.raw_subject == "Rivera Lab Meeting: guest talk")
     assert match_series(talk, cfg.series, shared) is not None and match_series(talk, cfg.series, shared).name == "Rivera Lab Meeting"
+
+
+def test_series_pin_without_an_id_never_replaces_a_pin_that_still_has_meetings(cfg: Config, capsys: pytest.CaptureFixture) -> None:
+    raw, _ = _with_noon_twin()
+    (Path(cfg.path).parent / "calendar.json").write_text(json.dumps({"value": raw}))
+    assert main(["--config", str(cfg.path), "--now", NOW, "series", "pin", "Rivera Lab Meeting"]) == 2  # pinned in the demo config
+    assert "still has meetings" in capsys.readouterr().err
+    assert config_module.load(cfg.path).find_series("Rivera Lab Meeting").series_id == LAB

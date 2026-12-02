@@ -803,10 +803,11 @@ def _ended_by_itself(cfg: Config, now: datetime, seen: Watcher, current: Recordi
     else:
         if recorded:
             _set_aside(cfg, seen, current, now, waiting=call is None)
-        if call is not None:  # the same call goes on: the next check tries again, for the same meeting or note
-            seen.continuing[short] = now
-            if current.window.series == CALLS:
-                seen.last_call = (current.window, now)
+        # The same call may go on (also back from a dropout, known by its streams): the next check
+        # tries again, for the same meeting or note.
+        seen.continuing[short] = now
+        if current.window.series == CALLS:
+            seen.last_call = (current.window, now)
         if not seen.session:
             seen.switching = None
             _clear(cfg)  # nothing waits: no stale "Recording now"
@@ -929,6 +930,7 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
                 current.checked = now
                 if verdict is False:
                     seen.refused[current.window.short] = now
+                    saw_off(cfg, current.window.short, now)
                 elif isinstance(verdict, Window):
                     current.window = verdict  # moved: the new times decide from now on
                     if now < verdict.start - timedelta(minutes=cfg.recorder_early_minutes):
@@ -938,7 +940,9 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
     stopped = stop_requests(cfg, now) | seen.given_up | refused | capped
     action, window = decide(cfg, now, windows, call, current, stopped)
     startable = [w for w in windows if w.short not in stopped and now < w.end]  # a meeting past its end, in its grace time, starts nothing
-    own_call = cfg.recorder_every_call and not seen.hold_call and not seen.meeting_call and not startable  # record it as a call of its own
+    asked_off = stop_requests(cfg, now) | stop_requests(cfg, now, "discard")
+    stopped_meeting = any(w.short in asked_off and w.series != CALLS and holds(cfg, w, now) for w in windows)  # you stopped it: also not as a call of its own
+    own_call = cfg.recorder_every_call and not seen.hold_call and not seen.meeting_call and not startable and not stopped_meeting
     if action == "wait" and current is None and call is not None and own_call:
         return _start_call(cfg, now, seen, call, popen)
     if action == "start" and seen.hold_call:
@@ -957,6 +961,8 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
             return f"calendar unknown for {window.short}"
         if verdict is False:
             seen.refused[window.short] = now
+            if window.short in _waiting_shorts(seen):
+                saw_off(cfg, window.short, now)  # earlier parts of it wait: their note must not be made either
             return f"not on the calendar as accepted: {window.short}"
         if isinstance(verdict, Window):  # the calendar's current times, also when the meeting was moved or extended
             window = verdict
@@ -1008,6 +1014,30 @@ def step(cfg: Config, now: datetime, seen: Watcher, call: Call | None, windows: 
         notify(f"znote stopped recording {current.window.series}", f"{cap}What was recorded is filed once the call is over. To delete it instead: {discard_command(cfg)}")
         return f"stopped {current.window.short}, filed when the call is over"
     return action
+
+
+def saw_off(cfg: Config, short: str, now: datetime) -> None:
+    """Tell the pipeline that the calendar had this meeting off (canceled, declined, moved) while it was recorded.
+
+    The pipeline then reads the calendar again, and makes nothing of the recording until a reading
+    made after this one (see pipeline._needs_a_later_reading). Forgotten after a day.
+    """
+    try:
+        staging(cfg).mkdir(parents=True, exist_ok=True)
+        _private(staging(cfg) / f"calendar-off-{short}", iso(now))
+    except OSError as err:
+        print(f"calendar-off mark not saved: {err}", flush=True)
+
+
+def _waiting_shorts(seen: Watcher) -> set[str]:
+    """The meetings that parts waiting in this call were recorded for."""
+    found = set()
+    for part, _ in seen.session:
+        try:
+            found.add(str(json.loads(_sidecar(part).read_text(encoding="utf-8"))["short"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return found
 
 
 def _start_call(cfg: Config, now: datetime, seen: Watcher, call: Call, popen: Callable[..., subprocess.Popen]) -> str:
